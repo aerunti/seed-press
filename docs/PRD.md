@@ -1,272 +1,270 @@
 # SeedPress — PRD
 
-Status: rascunho de produto (2026-12-17)  
-Produto: SeedPress — CMS básico em Seed + SeedWeb  
-Versão de referência: MVP experimental `0.1.0`  
-Responsável: product owner do SeedPress
+Status: product draft (2026-12-17)  
+Product: SeedPress — basic CMS in Seed + SeedWeb  
+Reference version: experimental MVP `0.1.0`  
+Owner: SeedPress product owner
 
-## 1. Visão e posicionamento
+## 1. Vision and positioning
 
-SeedPress é um CMS auto-hospedado para **sites institucionais e blogs**, escrito
-em Seed puro sobre o SeedWeb, com conteúdo guardado em PostgreSQL, editor
-visual WYSIWYG que persiste Markdown, RBAC e operação simples em um único
-servidor.
+SeedPress is a self-hosted CMS for **institutional sites and blogs**, written
+in pure Seed on top of SeedWeb, with content stored in PostgreSQL, a WYSIWYG
+editor that persists Markdown, RBAC and simple operation on a single server.
 
-Posicionamento: **“o CMS institucional seguro, simples e auditável para quem
-não quer um WordPress com dezenas de plugins”**. Não é um clone do WordPress e
-não deve competir por paridade de ecossistema no curto prazo. O diferencial é
-uma base pequena e legível, segurança fail-closed, conteúdo em Markdown,
-personalização por templates/tema, documentação e skill para agentes de IA.
+Positioning: **"the secure, simple and auditable institutional CMS for teams
+that do not want a WordPress with dozens of plugins."** It is not a WordPress
+clone and should not compete on ecosystem parity in the short term. The
+differentiator is a small, legible base, fail-closed security, Markdown
+content, template/theme customization, documentation and an AI-agent skill.
 
-## 2. Problema e público
+## 2. Problem and audience
 
-### Problema
-- WordPress/Joomla/Drupal resolvem amplitude, mas trazem complexidade de
-  plugins/temas, manutenção, superfície de ataque e dependência de hosting.
-- Geradores estáticos (Hugo, Eleventy) são rápidos e seguros, mas não oferecem
-  admin/editor para pessoas não técnicas nem fluxo de publicação no banco.
-- Pequenas organizações e agências precisam de um site institucional + blog
-  que seja fácil de adaptar, seguro por padrão e operável por uma equipe
-  pequena.
+### Problem
+- WordPress/Joomla/Drupal deliver breadth but bring plugin/theme complexity,
+  maintenance, attack surface and hosting dependency.
+- Static generators (Hugo, Eleventy) are fast and secure but do not offer an
+  admin/editor for non-technical people or a database-backed publishing flow.
+- Small organizations and agencies need an institutional site + blog that is
+  easy to adapt, secure by default and operable by a small team.
 
-### Público inicial
-- Pequenas e médias empresas, agências e equipes internas que mantêm sites
-  institucionais/blogs e querem um CMS auto-hospedado e de baixa manutenção.
-- Desenvolvedores/consultores que querem adaptar templates e identidade visual
-  sem manter um stack PHP/plugins.
-- Usuários técnicos e agentes de IA que precisam de uma base documentada e
-  previsível para gerar/evoluir o site.
+### Initial audience
+- Small and medium companies, agencies and internal teams maintaining
+  institutional sites/blogs that want a self-hosted, low-maintenance CMS.
+- Developers/consultants who want to adapt templates and branding without
+  maintaining a PHP/plugin stack.
+- Technical users and AI agents who need a documented, predictable base to
+  generate/evolve the site.
 
-### Premissas de porte (confirmadas com o solicitante)
-- Operação em **um servidor**, PostgreSQL local/gerenciado e processo SeedWeb
-  atrás de proxy TLS.
-- Meta aspiracional de **10–100k req/s** teóricos no máximo possível de um
-  servidor; o baseline reprodutível atual é **~800 req/s** para home com
-  banco no host de laboratório (32 workers, p95 ~50 ms), explicitamente um
-  baseline de MVP e não uma promessa de produção.
-- Customização do MVP = **tema configurável + templates editáveis no projeto**
-  (não page builder visual).
+### Scale assumptions (confirmed with the requester)
+- Operation on **one server**, local/managed PostgreSQL and a SeedWeb process
+  behind a TLS proxy.
+- Aspirational target of **10–100k req/s** theoretical maximum on a single
+  server; the current reproducible baseline is **~800 req/s** for a
+  DB-backed home page on the lab host (32 workers, p95 ~50 ms), explicitly an
+  MVP baseline and not a production promise.
+- MVP customization = **configurable theme + editable templates in the
+  project** (not a visual page builder).
 
-## 3. Estado atual (MVP 0.1)
+## 3. Current state (MVP 0.1)
 
-Implementado e verificado localmente:
-- site institucional modelo com conteúdo briefing semeado (páginas `Sobre`,
-  `Serviços`, `Contato` e artigo de boas-vindas);
-- páginas e blog em PostgreSQL (`seedpress_pages`, `seedpress_posts`,
-  `seedpress_settings`) com migração versionada;
-- admin `/admin` com CRUD de páginas/artigos, rascunho/publicado, configurações
-  de marca (nome, assinatura, cor `#RRGGBB`, hero, rodapé, título do blog);
-- editor WYSIWYG sem dependências que salva **Markdown**; renderização
-  server-side segura com escape e allowlist de URLs;
-- autenticação local (Argon2id, sessões revogáveis, CSRF, rate limit de login),
-  RBAC `admin`/`editor`, opção OIDC herdada do starter SeedWeb;
-- templates público/admin, `style.css` e login no layout padrão;
-- documentação (`README`, `AGENTS.md`, skill `seedpress.md`, `docs/ADMIN.md`,
-  `docs/SECURITY.md`, `docs/CODEMAP.md`, `docs/LOAD_TEST.md`);
-- `tools/smoke-test.sh` e `tools/load-test.sh`; smoke cobre RBAC, CSRF, XSS,
-  Markdown no banco e renderização;
-- verificação de segurança interna com headers CSP/frame/referrer e senha
-  bootstrap mínima de 12 bytes.
+Implemented and verified locally:
+- institutional site template with seeded briefing content (`Sobre`/About,
+  `Serviços`/Services, `Contato`/Contact pages and a welcome post; the default
+  seeded UI/content is in Portuguese as proper product content);
+- pages and blog in PostgreSQL (`seedpress_pages`, `seedpress_posts`,
+  `seedpress_settings`) with versioned migration;
+- `/admin` with page/post CRUD, draft/published state and brand settings
+  (name, tagline, `#RRGGBB` color, hero, footer, blog title);
+- dependency-free WYSIWYG editor that saves **Markdown**; safe server-side
+  rendering with escaping and URL allowlist;
+- local authentication (Argon2id, revocable sessions, CSRF, login rate limit),
+  `admin`/`editor` RBAC, optional OIDC inherited from the SeedWeb starter;
+- public/admin templates, `style.css` and login in the standard layout;
+- documentation (`README`, `AGENTS.md`, `seedpress.md` skill,
+  `docs/ADMIN.md`, `docs/SECURITY.md`, `docs/CODEMAP.md`,
+  `docs/LOAD_TEST.md`);
+- `tools/smoke-test.sh` and `tools/load-test.sh`; smoke covers RBAC, CSRF,
+  XSS, Markdown in the database and rendering;
+- internal security review with CSP/frame/referrer headers and a minimum
+  12-byte bootstrap password.
 
-Lacunas conhecidas: sem mídia/uploads, sem delete/lixeira/revisões/preview/
-agendamento, sem categorias/tags/busca/menus, sem UI de usuários/papéis ou
-reset de senha, sem backup/export/importação, sem analytics, sem cache/pooling
-de conexões, sem e-mail, sem auditoria externa nem validação de produção.
+Known gaps: no media/uploads, no delete/trash/revisions/preview/scheduling,
+no categories/tags/search/menus, no user/role UI or password reset, no
+backup/export/import, no analytics, no connection cache/pooling, no email, no
+external audit and no production validation.
 
-## 4. Comparação competitiva (qualitativa)
+## 4. Competitive comparison (qualitative)
 
-| Dimensão | WordPress | Joomla/Drupal | Ghost | Static generators | SeedPress hoje |
+| Dimension | WordPress | Joomla/Drupal | Ghost | Static generators | SeedPress today |
 |---|---|---|---|---|---|
-| Ecossistema | Enorme (temas/plugins/agências) | Grande/consolidado | Médio, editorial/newsletter | Ferramentas/temas, sem admin | Quase inexistente |
-| Facilidade para leigo | Instalação e admin maduros | Curva maior | Muito simples para blog | Exige fluxo de dev | Ainda exige operador técnico |
-| Mídia/editor | Biblioteca de mídia, blocos, revisões, agendamento | Completo | Editorial, mídia, agendamento | Arquivos/repositório | Só texto Markdown/WYSIWYG |
-| Usuários/RBAC | Papéis + plugins | ACL robusta | Papéis básicos | Não se aplica | RBAC básico, sem UI |
-| SEO/permalinks | Plugin/recursos maduros | Recursos/plugins | Bom para blog | Depende do gerador | Mínimo; falta sitemap/OG/canonical |
-| Operação | Atualizações, backup, importadores | Instaladores/migrações | Deploy simples | Deploy estático | Manual; sem backup/import |
-| Performance | Depende de cache/hosting | Depende de cache | Muito leve | Excelente | ~800 req/s lab; precisa cache/pooling |
-| Segurança | Alvo frequente (plugins/versões) | Superfície grande | Menor superfície | Excelente | Base muito boa; sem auditoria externa |
-| Diferencial | Rede/plugins | Flexibilidade/ACL | Editorial/newsletter | Velocidade/segurança | Simplicidade, auditabilidade, Seed nativo, skill IA |
+| Ecosystem | Huge (themes/plugins/agencies) | Large/established | Medium, editorial/newsletter | Tools/themes, no admin | Almost nonexistent |
+| Ease for non-technical users | Mature install and admin | Steeper curve | Very simple for blogs | Requires developer flow | Still requires a technical operator |
+| Media/editor | Media library, blocks, revisions, scheduling | Complete | Editorial, media, scheduling | Files/repository | Markdown/WYSIWYG text only |
+| Users/RBAC | Roles + plugins | Robust ACL | Basic roles | Not applicable | Basic RBAC, no UI |
+| SEO/permalinks | Mature plugins/features | Features/plugins | Good for blogs | Depends on generator | Minimal; missing sitemap/OG/canonical |
+| Operations | Updates, backup, importers | Installers/migrations | Simple deploy | Static deploy | Manual; no backup/import |
+| Performance | Depends on cache/hosting | Depends on cache | Very light | Excellent | ~800 req/s lab; needs cache/pooling |
+| Security | Frequent target (plugins/versions) | Large surface | Smaller surface | Excellent | Strong base; no external audit |
+| Differentiator | Network/plugins | Flexibility/ACL | Editorial/newsletter | Speed/security | Simplicity, auditability, native Seed, AI skill |
 
-Conclusão: SeedPress pode ser opção em nicho institucional/blog seguro e
-auditável; para competir com os líderes precisa fechar os bloqueadores P0
-abaixo e provar operação/segurança com auditoria externa.
+Conclusion: SeedPress can be an option in the secure, auditable
+institutional/blog niche; competing with the leaders requires closing the P0
+blockers below and proving operations/security through an external audit.
 
-## 5. Objetivos, não objetivos e métricas
+## 5. Goals, non-goals and metrics
 
-### Objetivos (12 meses)
-- Ser escolhido por pequenas organizações/agências para site institucional +
-  blog auto-hospedado em um servidor.
-- Cobrir o ciclo completo de conteúdo sem plugins: criar, editar (WYSIWYG →
-  Markdown), mídia, revisar, agendar, publicar, organizar, buscar, medir e
-  fazer backup.
-- Manter segurança como padrão e sustentar auditoria externa antes de releases
-  estáveis.
-- Reutilizar capacidades genéricas em `seed-libs` e manter no SeedPress apenas
-  o que é específico de CMS.
+### Goals (12 months)
+- Be chosen by small organizations/agencies for a self-hosted institutional
+  site + blog on one server.
+- Cover the full content lifecycle without plugins: create, edit (WYSIWYG →
+  Markdown), media, review, schedule, publish, organize, search, measure and
+  back up.
+- Keep security by default and complete an external audit before stable
+  releases.
+- Reuse generic capabilities in `seed-libs` and keep only CMS-specific logic
+  in SeedPress.
 
-### Não objetivos (horizonte inicial)
-Marketplace de plugins/temas, page builder visual avançado, e-commerce,
-multisite, membros/assinaturas e paridade funcional ampla com WordPress.
-Comentários e integrações externas são opcionais/P1.
+### Non-goals (initial horizon)
+Plugin/theme marketplace, advanced visual page builder, e-commerce,
+multisite, memberships/subscriptions and broad feature parity with WordPress.
+Comments and external integrations are optional/P1.
 
-### Métricas de sucesso
-- **Ativação:** novo usuário consegue build + migrate + bootstrap + publicar
-  primeira página em < 15 min com a documentação.
-- **Carga:** não regredir o baseline atual; após cache/pooling, meta inicial
-  ≥ 2× o baseline (~1,6k req/s) no mesmo host e p95 ≤ 50 ms sob carga padrão;
-  meta seguinte 5–10k req/s com cache/edge documentado.
-- **Qualidade:** smoke test e load test verdes em cada mudança; zero findings
-  altos/críticos na auditoria externa antes de release estável.
-- **Operação:** backup/restore e upgrade ensaiados com dados reais de teste.
-- **Conteúdo:** 100% do conteúdo público persistido/versionado no banco;
-  Markdown renderizado sem XSS conhecido.
+### Success metrics
+- **Activation:** a new user can build + migrate + bootstrap + publish their
+  first page in < 15 min using the documentation.
+- **Load:** do not regress the current baseline; after cache/pooling, initial
+  target ≥ 2× baseline (~1.6k req/s) on the same host with p95 ≤ 50 ms under
+  standard load; next target 5–10k req/s with documented cache/edge
+  architecture.
+- **Quality:** smoke and load tests green on every change; zero high/critical
+  findings in the external audit before a stable release.
+- **Operations:** backup/restore and upgrade rehearsed with test data.
+- **Content:** 100% of public content persisted/versioned in the database;
+  Markdown rendered with no known XSS.
 
-## 6. Requisitos por prioridade
+## 6. Requirements by priority
 
-### P0 — bloqueadores para ser opção real a CMS conhecidos
-1. **Ciclo de vida de conteúdo**
-   - excluir/arquivar (lixeira) e restaurar; página/artigo não publicado fora do
-     público;
-   - pré-visualização de rascunho;
-   - histórico de revisões com restauração/comparação básica;
-   - agendamento de publicação (`publish_at`);
-   - autor, data de publicação e slug editável com redirect 301 quando mudar.
-2. **Biblioteca de mídia**
-   - upload de imagens/documentos com validação de tipo/tamanho, nome seguro e
-     armazenamento local (S3/objeto depois);
-   - miniaturas/derivados básicos, texto alternativo, imagem destacada e
-     inserção no editor;
-   - servir arquivos com `nosniff`, sem execução, limites de tamanho e CSP
-     adequada.
-3. **Organização e descoberta**
-   - categorias e tags (posts), arquivos por data;
-   - busca simples no site (título/resumo/corpo);
-   - menus/navegação gerenciáveis pelo admin;
-   - permalinks configuráveis e redirects.
-4. **Admin utilizável por não desenvolvedores**
-   - UI de usuários/papéis/permissões (convidar, desativar, redefinir senha,
-     revogar sessões);
-   - editor visual mais completo (imagem, links, listas, tabelas simples);
-   - mensagens de validação/erro amigáveis; dashboard inicial útil.
-5. **SEO e publicação**
-   - título/descrição por conteúdo, `canonical`, Open Graph/Twitter, favicon;
-   - `robots.txt`, `sitemap.xml`, JSON-LD básico (Organization/Article);
-   - URLs amigáveis e redirects 301.
-6. **Operação e confiança**
-   - backup/restauração e exportação/importação de conteúdo documentados e
-     testados;
-   - instalação/onboarding simples; política de versão/patch de segurança;
-   - logs, health/readiness e métricas operacionais;
-   - cache/pooling para performance real;
-   - auditoria de segurança externa e canal de divulgação de vulnerabilidades.
-7. **E-mail e conta**
-   - SMTP configurável; reset de senha por e-mail (token único, TTL curto);
-   - verificação/convite; 2FA para admin desejável já em P0/P1.
-8. **Tema e personalização**
-   - upload de logo/favicon/imagem social; tipografia/cores/layout
-     configuráveis; temas documentados/empacotados localmente.
+### P0 — blockers to be a credible alternative to known CMSs
+1. **Content lifecycle**
+   - delete/archive (trash) and restore; unpublished page/post hidden from
+     public;
+   - draft preview;
+   - revision history with restore/basic comparison;
+   - scheduled publishing (`publish_at`);
+   - author, publication date and editable slug with a 301 redirect on change.
+2. **Media library**
+   - image/document upload with type/size validation, safe filename and local
+     storage (object storage later);
+   - basic thumbnails/derivatives, alt text, featured image and editor
+     insertion;
+   - serve files with `nosniff`, no execution, size limits and appropriate
+     CSP.
+3. **Organization and discovery**
+   - categories and tags (posts), date archives;
+   - simple site search (title/excerpt/body);
+   - admin-managed menus/navigation;
+   - configurable permalinks and redirects.
+4. **Admin usable by non-developers**
+   - user/role/permission UI (invite, deactivate, reset password, revoke
+     sessions);
+   - richer visual editor (image, links, lists, simple tables);
+   - friendly validation/error messages; useful starter dashboard.
+5. **SEO and publishing**
+   - per-content title/description, `canonical`, Open Graph/Twitter, favicon;
+   - `robots.txt`, `sitemap.xml`, basic JSON-LD (Organization/Article);
+   - friendly URLs and 301 redirects.
+6. **Operations and trust**
+   - documented and tested backup/restore and content export/import;
+   - simple install/onboarding; versioning/security-patch policy;
+   - logs, health/readiness and operational metrics;
+   - cache/pooling for real performance;
+   - external security audit and vulnerability disclosure channel.
+7. **Email and account**
+   - configurable SMTP; password reset via email (single-use token, short TTL);
+   - verification/invite; 2FA for admins desirable in P0/P1.
+8. **Theme and customization**
+   - logo/favicon/social image upload; configurable typography/colors/layout;
+     documented/local packaged themes.
 
-### P1 — para adoção frequente em institucional/blog
-- **Analytics interno privacy-friendly** (ver seção 7) + integração opcional
-  com Plausible/Umami/GA4 mediante configuração/consentimento.
-- Formulário de contato + antispam.
-- Comentários moderados (ou integração opcional), somente se validado com
-  usuários.
-- Multilíngue por conteúdo (páginas/artigos), além da UI.
-- Importadores: WordPress (WXR), Joomla, Ghost, Markdown.
-- Log de auditoria das ações administrativas.
-- Analytics/estatísticas, RSS, newsletter (avaliar), privacidade/LGPD/cookies.
-- API de extensões/hooks e formato de tema empacotado.
-- Cache de página/HTML, suporte a proxy reverso/CDN e documentação de produção.
+### P1 — for frequent institutional/blog adoption
+- **Privacy-friendly internal analytics** (see section 7) + optional
+  integration with Plausible/Umami/GA4 through configuration/consent.
+- Contact form + antispam.
+- Moderated comments (or optional integration), only if validated with users.
+- Content multilingual support (pages/posts), beyond UI translation.
+- Importers: WordPress (WXR), Joomla, Ghost, Markdown.
+- Administrative action audit log.
+- Analytics/statistics, RSS, newsletter (evaluate), privacy/LGPD/cookies.
+- Extension/hook API and packaged theme format.
+- Page/HTML cache, reverse-proxy/CDN support and production documentation.
 
-### P2 — depois de base instalada
-Page builder visual, marketplace de plugins/temas, multisite, e-commerce,
-membros/assinaturas e app store. Não iniciar sem validação de demanda.
+### P2 — after an installed base exists
+Visual page builder, plugin/theme marketplace, multisite, e-commerce,
+memberships/subscriptions and an app store. Do not start without validated
+demand.
 
-## 7. Analytics: requisitos de produto
+## 7. Analytics: product requirements
 
-- **Interno first, privacy-friendly:** coleta server-side sem cookies de
-  terceiros; pageviews por rota/conteúdo, visitantes únicos anônimos (hash
-  diário IP+UA+segredo, sem IP bruto), erros 4xx/5xx, referrer/UTM.
-- Excluir `/admin*`, `/login`, `/health/*`, assets e bots conhecidos;
-  amostragem/limites e retenção configuráveis (ex.: 90 dias) com agregação e
-  limpeza.
-- Dashboard no `/admin`: views hoje/7d/30d, visitantes, top páginas/artigos,
-  erros e origem de tráfego; exportação JSON/CSV.
-- Integração externa (Plausible/Umami/GA4) opcional, desligada por padrão, via
-  snippet configurado em settings com aviso de consentimento/LGPD.
-- Coleta não pode derrubar a carga: append em log/arquivo + agregação periódica
-  em PostgreSQL ou escrita em lote; medir antes/depois com o load test.
-- **Reutilização:** o núcleo de registro/agregação/privacidade/exportação vive
-  em `seed-libs/analytics`; o SeedPress fornece apenas dashboard, templates,
-  rotas e associação a `page_id`/`post_id`.
+- **Internal first, privacy-friendly:** server-side collection without
+  third-party cookies; pageviews by route/content, anonymous unique visitors
+  (daily hash of IP+UA+secret, no raw IP), 4xx/5xx errors, referrer/UTM.
+- Exclude `/admin*`, `/login`, `/health/*`, assets and known bots;
+  configurable sampling/limits and retention (e.g., 90 days) with aggregation
+  and cleanup.
+- `/admin` dashboard: today/7d/30d views, visitors, top pages/posts, errors
+  and traffic sources; JSON/CSV export.
+- Optional external integration (Plausible/Umami/GA4), disabled by default,
+  via a snippet configured in settings with an LGPD/consent notice.
+- Collection must not degrade load: append to log/file + periodic aggregation
+  in PostgreSQL or batched writes; measure before/after with the load test.
+- **Reuse:** the recording/aggregation/privacy/export core lives in
+  `seed-libs/analytics`; SeedPress provides only the dashboard, templates,
+  routes and mapping to `page_id`/`post_id`.
 
-## 8. Política de reutilização (seed-libs primeiro)
+## 8. Reuse policy (seed-libs first)
 
-Regra: capacidade genérica nasce em `seed-libs` com API e consumidor
-independente/testes; depois é vendorizada para `seed-web`/SeedPress via fluxo
-de vendor (`tools/vendor.sh`, `VENDORED`, `seed.lock`). No SeedPress fica só o
-que é específico de CMS (modelo de conteúdo, papéis `admin`/`editor`, rotas,
-telas/templates do admin, regras de negócio).
+Rule: a generic capability starts in `seed-libs` with an API, independent
+consumer and tests; then it is vendored into `seed-web`/SeedPress through the
+vendor flow (`tools/vendor.sh`, `VENDORED`, `seed.lock`). SeedPress keeps only
+CMS-specific logic (content model, `admin`/`editor` roles, routes, admin
+screens/templates, business rules).
 
-- **Já reutilizável:** `seed-libs/analytics` (baseado em arquivo), `markdown`,
+- **Already reusable:** `seed-libs/analytics` (file-based), `markdown`,
   `web_auth`, `web_framework`, `web_template`, `postgres`.
-- **Levar para seed-libs:** analytics com backend concorrente/privacidade,
-  renderização Markdown segura consolidada (remover duplicação em
-  `cms.sd`), mídia/armazenamento e derivados, cache/pooling de conexões,
-  backup/exportação genérica, e-mail/SMTP e primitivas de importação.
-- **Dívida atual:** `src/modules/cms.sd` implementa renderizador Markdown
-  próprio; deve convergir para `seed-libs/markdown` com paridade de allowlist e
-  testes. `analytics` não está na lista de vendor do SeedWeb/SeedPress e
-  precisa ser incluído quando promovido.
+- **Move to seed-libs:** analytics with concurrent/privacy backend,
+  consolidated safe Markdown rendering (remove duplication in `cms.sd`),
+  media/storage and derivatives, connection cache/pooling, generic
+  backup/export, email/SMTP and import primitives.
+- **Current debt:** `src/modules/cms.sd` implements its own Markdown renderer;
+  it should converge on `seed-libs/markdown` with allowlist parity and tests.
+  `analytics` is not in the SeedWeb/SeedPress vendor list and must be included
+  when promoted.
 
-## 9. Segurança, privacidade e conformidade
+## 9. Security, privacy and compliance
 
-- Manter RBAC em todas as rotas, CSRF em POSTs, sessões revogáveis, cookies
-  `HttpOnly`/`SameSite`/`Secure` em produção, rate limit de login, CSP e
-  headers de segurança, SQL parametrizado, escape de saída e Markdown sem HTML
-  cru.
-- Novos recursos: validação de upload, proteção de caminho, limites de corpo
-  alinhados (hoje 64 KiB HTTP vs 100 KB CMS), auditoria de ações admin, reset
-  de senha seguro, política de retenção/privacidade para analytics.
-- Gates: auditoria de segurança independente antes de releases estáveis;
-  validação em ambiente de produção (proxy/TLS/backup/restore/upgrade) antes de
-  declarar prontidão enterprise.
+- Keep RBAC on every route, CSRF on POSTs, revocable sessions,
+  `HttpOnly`/`SameSite`/`Secure` cookies in production, login rate limit, CSP
+  and security headers, parameterized SQL, output escaping and Markdown without
+  raw HTML.
+- New features: upload validation, path protection, aligned body limits
+  (today 64 KiB HTTP vs 100 KB CMS), admin action audit, secure password
+  reset, privacy/retention policy for analytics.
+- Gates: independent security audit before stable releases; production
+  environment validation (proxy/TLS/backup/restore/upgrade) before claiming
+  enterprise readiness.
 
-## 10. Riscos e mitigação
+## 10. Risks and mitigation
 
-| Risco | Impacto | Mitigação |
+| Risk | Impact | Mitigation |
 |---|---|---|
-| Escopo explodir tentando paridade com WordPress | Atraso e perda de foco | Priorizar P0 e nicho; P2 explicitamente adiado |
-| Ecossistema Seed pequeno/compilador em evolução | Adoção e suporte | Documentação, skills, releases testadas, vendor lock controlado |
-| Performance abaixo de concorrentes | Perda de interesse técnico | Pooling/cache/edge como item P0/P1 com metas medidas |
-| Vulnerabilidade em upload/editor/auth | Perda de confiança | Revisão de segurança, testes, auditoria externa, política de patch |
-| Analytics degradar throughput | Regressão de performance | Coleta assíncrona/lote, seed-libs, gate de load test |
-| Dependência de contribuidor único | Sustentabilidade | Docs, testes, skill para agentes, padrões claros de contribuição |
+| Scope explodes chasing WordPress parity | Delay and loss of focus | Prioritize P0 and the niche; P2 explicitly deferred |
+| Small Seed ecosystem/evolving compiler | Adoption and support | Documentation, skills, tested releases, controlled vendor lock-in |
+| Performance below competitors | Loss of technical interest | Pooling/cache/edge as a P0/P1 item with measured targets |
+| Vulnerability in upload/editor/auth | Loss of trust | Security review, tests, external audit, patch policy |
+| Analytics degrade throughput | Performance regression | Async/batched collection, seed-libs, load-test gate |
+| Single-contributor dependency | Sustainability | Docs, tests, agent skill, clear contribution standards |
 
-## 11. Roadmap resumido e critérios de saída
+## 11. Roadmap summary and exit criteria
 
-- **0.2 — CMS confiável (P0):** ciclo de vida, mídia, taxonomias/menus/busca,
-  usuários/papéis/reset, SEO, backup/restore/export, tema/logo; smoke/load
-  verdes; docs atualizadas.
-- **0.3 — Pronto para operar:** importador WordPress/Markdown, cache/pooling,
-  e-mail/formulário, auditoria de ações, analytics interno, tema empacotado,
-  auditoria externa de segurança e política de releases.
-- **0.5 — Plataforma:** extensões/hooks, temas distribuíveis, i18n de conteúdo,
-  analytics avançado/opt-in, LGPD/privacidade, 2FA e maturidade operacional.
+- **0.2 — Credible CMS (P0):** lifecycle, media, taxonomies/menus/search,
+  users/roles/reset, SEO, backup/restore/export, theme/logo; smoke/load green;
+  docs updated.
+- **0.3 — Ready to operate:** WordPress/Markdown importer, cache/pooling,
+  email/form, action audit, internal analytics, packaged theme, external
+  security audit and release policy.
+- **0.5 — Platform:** extensions/hooks, distributable themes, content i18n,
+  advanced/opt-in analytics, LGPD/privacy, 2FA and operational maturity.
 
-Detalhamento técnico: `docs/SPECS.md`. Sequência executável e critérios de
-aceite: `docs/ROADMAP.md`.
+Technical details: `docs/SPECS.md`. Executable sequence and acceptance
+criteria: `docs/ROADMAP.md`.
 
-## 12. Decisões abertas
+## 12. Open decisions
 
-1. Política de licenciamento/contribuição e de releases (aprovação do owner).
-2. Backend de mídia no curto prazo: disco local apenas ou abstração S3 desde
-   já.
-3. Comentários: nativos moderados ou integração externa opcional.
-4. Profundidade de multilíngue (conteúdo vs UI) e prioridade frente a
-   importadores.
-5. Formato de tema/empacotamento e se haverá registro público ou apenas temas
-   locais.
-6. Política de CI (restrição anterior era sem GitHub CI para SeedWeb; definir
-   para SeedPress) e cadência de auditorias de segurança.
+1. Licensing/contribution and release policy (owner approval).
+2. Short-term media backend: local disk only or S3 abstraction from the start.
+3. Comments: native moderated or optional external integration.
+4. Multilingual depth (content vs UI) and priority relative to importers.
+5. Theme/package format and whether there will be a public registry or local
+   themes only.
+6. CI policy (a previous restriction was no GitHub CI for SeedWeb; define it
+   for SeedPress) and security-audit cadence.

@@ -1,98 +1,100 @@
-# SeedPress — administração e contas
+# SeedPress — administration and accounts
 
-## 1. Pré-requisitos
+## 1. Prerequisites
 
-- PostgreSQL acessível conforme `config/identity.env` (`PG_HOST`, `PG_PORT`,
-  `PG_DATABASE`, `PG_USER`, `PG_SSLMODE`; padrão: `127.0.0.1:5432`, banco e
-  usuário `seedpress`).
-- Os wrappers montam o `PG_CONNINFO` sem senha; o libpq lê a senha do
-  `.pgpass` da conta que executa o serviço (modo `0600`):
+- PostgreSQL reachable according to `config/identity.env` (`PG_HOST`,
+  `PG_PORT`, `PG_DATABASE`, `PG_USER`, `PG_SSLMODE`; defaults:
+  `127.0.0.1:5432`, database and user `seedpress`).
+- The wrappers build `PG_CONNINFO` without a password; libpq reads the
+  password from the `.pgpass` of the account running the service (mode
+  `0600`):
 
 ```text
-127.0.0.1:5432:seedpress:seedpress:SUA_SENHA
+127.0.0.1:5432:seedpress:seedpress:YOUR_PASSWORD
 ```
 
-- Build: `bash tools/build.sh` (usa `SEED_LANG` ou o checkout irmão
+- Build: `bash tools/build.sh` (uses `SEED_LANG` or the sibling checkout
   `../../seed-lang`).
-- Migrações: `bash tools/migrate.sh` (aplica identidade + módulo `cms/versão 1`,
-  cria tabelas e o conteúdo briefing padrão).
+- Migrations: `bash tools/migrate.sh` (applies identity + the `cms` module
+  version 1 migration, creates the tables and the default briefing content).
 
-## 2. Criar o primeiro usuário admin
+## 2. Create the first admin user
 
-O bootstrap lê a senha do stdin (nunca de argumento) e exige **12..1024
-bytes**:
+Bootstrap reads the password from stdin (never from an argument) and requires
+**12..1024 bytes**:
 
 ```sh
-read -rs -p "Senha do admin: " ADMIN_PASSWORD; echo
+read -rs -p "Admin password: " ADMIN_PASSWORD; echo
 printf '%s\n' "$ADMIN_PASSWORD" | \
-  bash tools/auth-bootstrap.sh admin@example.test "Administrador" admin
+  bash tools/auth-bootstrap.sh admin@example.test "Administrator" admin
 unset ADMIN_PASSWORD
 ```
 
-O comando:
-1. aplica a migração de identidade (idempotente);
-2. cria/garante os papéis `admin` e `editor` e seus grants;
-3. cria a conta local com hash Argon2id;
-4. atribui o papel escolhido (`admin` ou `editor`).
+The command:
+1. applies the identity migration (idempotent);
+2. creates/ensures the `admin` and `editor` roles and their grants;
+3. creates the local account with an Argon2id hash;
+4. assigns the chosen role (`admin` or `editor`).
 
-Ele falha se o e-mail já existir ou a senha não tiver 12..1024 bytes. Use um
-e-mail válido e uma senha forte exclusiva desse serviço.
+It fails if the email already exists or the password is not 12..1024 bytes
+long. Use a valid email and a strong password dedicated to this service.
 
-### Criar um editor
+### Create an editor
 
 ```sh
-read -rs -p "Senha do editor: " EDITOR_PASSWORD; echo
+read -rs -p "Editor password: " EDITOR_PASSWORD; echo
 printf '%s\n' "$EDITOR_PASSWORD" | \
   bash tools/auth-bootstrap.sh editor@example.test "Editor" editor
 unset EDITOR_PASSWORD
 ```
 
-## 3. Papéis e permissões (RBAC)
+## 3. Roles and permissions (RBAC)
 
-| Papel | Permissões | Pode |
+| Role | Permissions | Can |
 |---|---|---|
-| `admin` | `cms.read`, `cms.write`, `cms.settings` | Acessar `/admin`, criar/editar páginas e artigos, alterar configurações em `/admin/settings` |
-| `editor` | `cms.read`, `cms.write` | Acessar `/admin`, criar/editar páginas e artigos; recebe `403` em `/admin/settings` (GET e POST) |
+| `admin` | `cms.read`, `cms.write`, `cms.settings` | Access `/admin`, create/edit pages and posts, change settings at `/admin/settings` |
+| `editor` | `cms.read`, `cms.write` | Access `/admin`, create/edit pages and posts; receives `403` on `/admin/settings` (GET and POST) |
 
-As permissões são verificadas no `WebModuleRegistry` em cada requisição; o
-bootstrap atribui o papel ao usuário. Não há UI de gestão de usuários/papéis
-neste MVP: para conceder/remover papel em um banco existente, use SQL
-administrativo diretamente (tabelas `seedweb_users`, `seedweb_user_roles`,
-`seedweb_roles`, `seedweb_role_permissions`) ou crie outra conta com o papel
-desejado via bootstrap. Exemplo idempotente para tornar um usuário `editor`:
+Permissions are checked in `WebModuleRegistry` on every request; bootstrap
+assigns the role to the user. There is no user/role management UI in this MVP:
+to grant or remove a role in an existing database, use administrative SQL
+directly (tables `seedweb_users`, `seedweb_user_roles`, `seedweb_roles`,
+`seedweb_role_permissions`) or create another account with the desired role via
+bootstrap. Idempotent example to make a user an `editor`:
 
 ```sql
 INSERT INTO seedweb_user_roles (user_id, role_key, created_at)
 SELECT id, 'editor', CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT)
-  FROM seedweb_users WHERE lower(email) = lower('usuario@example.test')
+  FROM seedweb_users WHERE lower(email) = lower('user@example.test')
 ON CONFLICT (user_id, role_key) DO NOTHING;
 ```
 
-## 4. Login e operação
+## 4. Login and operations
 
-- `GET /login` exibe o formulário no layout do site; `POST /login` exige CSRF
-  (cookie `seedweb_csrf` + campo `csrf`), aplica limite de tentativas por IP e
-  cria sessão revogável de 8 h.
-- Acesso não autenticado a `/admin*` redireciona `303` para `/login`.
-- `POST /logout` exige CSRF e encerra a sessão; em seguida redireciona para `/`.
-- O painel (`/admin`) lista páginas/artigos, permite criar/editar (editor
-  WYSIWYG salva Markdown) e configurações do site (nome, assinatura, cor do
-  tema `#RRGGBB`, hero, rodapé, título do blog).
-- Inicie o serviço com `bash tools/auth-server.sh` (porta/config em
-  `config/identity.env`) ou `tools/auth-server.sh` sob supervisão. Em produção
-  use `COOKIE_SECURE=true` e `TRUSTED_PROXIES` atrás do proxy TLS.
+- `GET /login` shows the form in the site layout; `POST /login` requires CSRF
+  (`seedweb_csrf` cookie + `csrf` field), applies per-IP login throttling and
+  creates an 8-hour revocable session.
+- Unauthenticated access to `/admin*` redirects `303` to `/login`.
+- `POST /logout` requires CSRF and ends the session; it then redirects to `/`.
+- The panel (`/admin`) lists pages/posts, allows creating/editing (the WYSIWYG
+  editor saves Markdown) and changing site settings (name, tagline, `#RRGGBB`
+  theme color, hero, footer, blog title).
+- Start the service with `bash tools/auth-server.sh` (port/config in
+  `config/identity.env`) or run `tools/auth-server.sh` under supervision. In
+  production use `COOKIE_SECURE=true` and `TRUSTED_PROXIES` behind the TLS
+  proxy.
 
-### OIDC (opcional, herdado do starter SeedWeb)
+### OIDC (optional, inherited from the SeedWeb starter)
 
-Copie `config/oidc.env.example` para um arquivo privado, configure provedor,
-cliente, segredo e `redirect_uri`, aponte `OIDC_CONFIG_FILE` em
-`config/identity.env`. O login OIDC somente entra em contas ativas previamente
-vinculadas pelo operador via `tools/auth-link-identity.sh` (nunca associa por
-e-mail).
+Copy `config/oidc.env.example` to a private file, configure provider, client,
+secret and `redirect_uri`, and point `OIDC_CONFIG_FILE` in
+`config/identity.env`. OIDC login only enters active accounts previously
+linked by an operator via `tools/auth-link-identity.sh` (never matches by
+email).
 
-## 5. Credenciais de demonstração
+## 5. Demo credentials
 
-A demo local deste workspace usa `admin@example.test` / `seedpress-demo` e
-`editor@example.test` / `seedpress-demo`, com PostgreSQL descartável em
-`127.0.0.1:55432`. Essas credenciais são apenas para laboratório; remova ou
-troque-as em qualquer ambiente real.
+The local demo in this workspace uses `admin@example.test` /
+`seedpress-demo` and `editor@example.test` / `seedpress-demo`, with a
+disposable PostgreSQL at `127.0.0.1:55432`. These credentials are for
+laboratory use only; remove or change them in any real environment.

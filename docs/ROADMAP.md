@@ -14,7 +14,8 @@ P2 = later/only with validated demand.
 - [x] SeedWeb-generated project with Seed/SeedWeb vendored snapshot,
   PostgreSQL migrations and ledger.
 - [x] Institutional site template with seeded briefing content (pages
-  Sobre/Serviços/Contato + welcome post) and theme settings in DB.
+  Sobre/About, Serviços/Services, Contato/Contact + welcome post; default
+  seeded content is in Portuguese) and theme settings in DB.
 - [x] Pages and blog stored in PostgreSQL (`seedpress_pages`,
   `seedpress_posts`, `seedpress_settings`).
 - [x] Dependency-free WYSIWYG editor (`templates/admin_editor.js`) saving

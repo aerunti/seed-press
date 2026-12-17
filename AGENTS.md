@@ -1,41 +1,42 @@
 # AGENTS.md
 
-Leia este arquivo antes de trabalhar no SeedPress.
+Read this file before working on SeedPress.
 
-## Skill e fontes de verdade
+## Skill and sources of truth
 
-- `seedpress.md` é a skill LLM deste projeto (arquitetura, rotas/RBAC, dados,
-  WYSIWYG/Markdown, build/testes e invariantes de segurança). Leia-a antes de
-  implementar ou revisar código.
-- `docs/PRD.md` define visão, público, prioridades P0/P1/P2, analytics e política de reutilização.
-- `docs/SPECS.md` descreve os contratos técnicos alvo (dados, rotas, mídia, SEO, analytics, segurança).
-- `docs/ROADMAP.md` registra a sequência de releases, frentes em `seed-libs` e gates.
-- `docs/ADMIN.md` explica criação de contas admin/editor, papéis e operação.
-- `docs/SECURITY.md` registra a verificação de segurança, correções e riscos
-  residuais.
-- `docs/CODEMAP.md` mapeia arquivos, tabelas, rotas e permissões.
-- `docs/LOAD_TEST.md` registra o teste de carga e como repeti-lo.
-- `README.md` é a porta de entrada do projeto.
+- `seedpress.md` is this project's LLM skill (architecture, routes/RBAC, data,
+  WYSIWYG/Markdown, build/tests and security invariants). Read it before
+  implementing or reviewing code.
+- `docs/PRD.md` defines vision, audience, P0/P1/P2 priorities, analytics and
+  the reuse policy.
+- `docs/SPECS.md` describes the target technical contracts (data, routes,
+  media, SEO, analytics, security).
+- `docs/ROADMAP.md` records the release sequence, `seed-libs` workstream and
+  gates.
+- `docs/ADMIN.md` explains admin/editor account creation, roles and operations.
+- `docs/SECURITY.md` records the security review, fixes and residual risks.
+- `docs/CODEMAP.md` maps files, tables, routes and permissions.
+- `docs/LOAD_TEST.md` records the load test and how to repeat it.
+- `README.md` is the project entry point.
 
-## Diretrizes
+## Guidelines
 
-- Português é o idioma da interface padrão; identificadores, comentários
-  técnicos e nomes de chaves de código são em inglês.
-- Conteúdo público (páginas e artigos) é Markdown no PostgreSQL; HTML bruto
-  não é aceito. O renderizador `cms_markdown_html` escapa texto e valida URLs;
-  o editor visual (`templates/admin_editor.js`) só converte HTML editado em
-  Markdown seguro.
-- Autenticação/RBAC/CSRF usam SeedWeb; mantenha as permissões de rota, a
-  validação de sessão e CSRF em todo POST e os headers de segurança em
-  `src/main.sd`.
-- Use SQL parametrizado via `pgf_run`; nunca interpole entrada de requisição em
-  SQL. Migrações aplicadas são imutáveis: adicione uma nova versão.
-- Não edite os pacotes vendorizados em `src/<pacote>/`; mudanças reutilizáveis
-  vão para `seed-libs`/`seed-web` e são re-vendorizadas. `seed.lock`/`VENDORED`
-  registram o snapshot.
-- Não commite `config/identity.env` real, `.pgpass`, senhas ou artefatos de
-  `build/`. Não use as credenciais de demonstração em produção.
-- Antes de concluir uma mudança, rode `bash tools/smoke-test.sh` e, se tocar
-  rotas públicas ou workers, `bash tools/load-test.sh`. Atualize README, skill,
-  `docs/SECURITY.md` e `docs/CODEMAP.md` quando a mudança afetar esses pontos.
-- Não crie tags nem publique releases sem revisão explícita.
+- Portuguese is the default UI language; code identifiers, technical comments
+  and code key names are in English.
+- Public content (pages and posts) is Markdown in PostgreSQL; raw HTML is not
+  accepted. The `cms_markdown_html` renderer escapes text and validates URLs;
+  the visual editor (`templates/admin_editor.js`) only converts edited HTML
+  into safe Markdown.
+- Authentication/RBAC/CSRF use SeedWeb; keep route permissions, session
+  validation, CSRF on every POST and the security headers in `src/main.sd`.
+- Use parameterized SQL through `pgf_run`; never interpolate request input
+  into SQL. Applied migrations are immutable: add a new version.
+- Do not edit vendored packages under `src/<package>/`; reusable changes go to
+  `seed-libs`/`seed-web` and are re-vendored. `seed.lock`/`VENDORED` record the
+  snapshot.
+- Do not commit real `config/identity.env`, `.pgpass`, passwords or `build/`
+  artifacts. Do not use the demo credentials in production.
+- Before finishing a change, run `bash tools/smoke-test.sh` and, if touching
+  public routes or workers, `bash tools/load-test.sh`. Update README, the
+  skill, `docs/SECURITY.md` and `docs/CODEMAP.md` when the change affects them.
+- Do not create tags or publish releases without explicit review.

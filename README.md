@@ -137,12 +137,12 @@ one PostgreSQL connection per request and render from the database.
 - [`docs/PRD.md`](docs/PRD.md) — product requirements (vision, audience, P0/P1/P2, analytics, reuse policy).
 - [`docs/SPECS.md`](docs/SPECS.md) — technical specification for the 0.2+ evolution.
 - [`docs/ROADMAP.md`](docs/ROADMAP.md) — phased roadmap, seed-libs workstream and gates.
-- [`AGENTS.md`](AGENTS.md) — regras para agentes de IA neste projeto.
-- [`seedpress.md`](seedpress.md) — skill LLM (arquitetura, rotas/RBAC, Markdown/WYSIWYG, build, testes e segurança).
-- [`docs/ADMIN.md`](docs/ADMIN.md) — criação de admin/editor, papéis RBAC, login e operação.
-- [`docs/SECURITY.md`](docs/SECURITY.md) — verificação de segurança, correções e riscos residuais.
-- [`docs/CODEMAP.md`](docs/CODEMAP.md) — arquivos, tabelas, rotas e permissões.
-- [`docs/LOAD_TEST.md`](docs/LOAD_TEST.md) — teste de carga e baseline de throughput.
+- [`AGENTS.md`](AGENTS.md) — rules for AI agents working on this project.
+- [`seedpress.md`](seedpress.md) — LLM skill (architecture, routes/RBAC, Markdown/WYSIWYG, build, tests and security).
+- [`docs/ADMIN.md`](docs/ADMIN.md) — admin/editor account creation, RBAC roles, login and operations.
+- [`docs/SECURITY.md`](docs/SECURITY.md) — security review, fixes and residual risks.
+- [`docs/CODEMAP.md`](docs/CODEMAP.md) — files, tables, routes and permissions.
+- [`docs/LOAD_TEST.md`](docs/LOAD_TEST.md) — load test and throughput baseline.
 
 ## License
 
