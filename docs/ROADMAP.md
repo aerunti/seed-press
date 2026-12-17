@@ -2,13 +2,14 @@
 
 Status snapshot: 2026-12-17. Implementation progress: public HTML cache
 achieved 4147 req/s (≥2× baseline); the 0.2 P0 feature set
-(content lifecycle, media, taxonomies/search/menu, users/RBAC/reset-link,
-SEO, theme, backup/restore/export, smoke tests), i18n (public UI/content,
-pt-BR/en, locale routing) and internal analytics/audit are
-implemented and verified by `tools/smoke-test.sh`, `tools/backup-drill.sh` and
-`tools/load-test.sh`; items below left unchecked remain future work (notably
-SMTP delivery, pooling/caching performance target, importers, comments/contact,
-admin UI catalog translation/additional locales, extension API and external audit/production validation).
+(content lifecycle, media, taxonomies/search/menu, users/RBAC/reset-link +
+SMTP forgot-password, SEO, theme, backup/restore/export, JSON/WXR import,
+smoke tests), i18n (public UI/content, pt-BR/en, locale routing) and internal
+analytics/audit are implemented and verified by `tools/smoke-test.sh`,
+`tools/backup-drill.sh` and `tools/load-test.sh`; items below left unchecked
+remain future work (notably DB pooling/caching for dynamic traffic, comments/
+contact, admin UI catalog translation/additional locales, Markdown front-matter
+import, extension API and external audit/production validation).
 
 Product requirements: `docs/PRD.md`. Technical
 contracts: `docs/SPECS.md`. Security state: `docs/SECURITY.md`.
@@ -87,8 +88,9 @@ security review updated; docs/PRD/SPECS in sync.
 ### Admin usability and users/RBAC
 - [x] Users/roles admin UI: list/create, deactivate, role assignment, revoke
   sessions; new permission `cms.users` (admin only). E-mail invites deferred.
-- [ ] SMTP configuration (secret file/env, not committed) + password reset
-  with one-time hashed token TTL ≤ 30 min, generic responses.
+- [x] SMTP configuration (env secrets, not committed; implicit TLS via vendored
+  `smtp`/`tls`/`x509`) + password reset with one-time hashed token TTL ≤ 30 min,
+  generic `/forgot-password` responses; admin copyable link remains as fallback.
 - [x] Admin dashboard counts; friendlier validation/error states.
 - [ ] Recent activity feed and richer editor (tables/simple blocks).
 
@@ -101,7 +103,9 @@ security review updated; docs/PRD/SPECS in sync.
 ### Operations, theme and security
 - [x] Backup/restore script + drill (PostgreSQL dump + media archive,
   checksums), `/admin/export` JSON content export; docs updated.
-- [ ] Content import (JSON/WXR) with validation.
+- [x] Content import (SeedPress JSON export + WordPress WXR) with validation,
+  HTML→Markdown conversion, dry-run report and explicit confirmation
+  (`/admin/import`).
 - [x] Theme/brand settings extended: logo, favicon, social image, typography
   (system/serif/mono) and template override guide in README/CODEMAP.
 - [x] Public anonymous HTML cache (file-backed, generation-invalidated on
@@ -147,9 +151,10 @@ tooling/documentation validated; external audit complete before stable tag.
   801.7 req/s/p95 50 ms (delta documented in `docs/LOAD_TEST.md`; error gate ok).
 
 ### Operations and interop
-- [ ] WordPress WXR importer (posts/pages/categories/tags/dates/slugs →
-  Markdown, dry-run report, explicit confirmation; no network media fetch in
-  first version) + Markdown/JSON import.
+- [x] WordPress WXR importer (posts/pages/categories/tags/dates/slugs →
+  Markdown, dry-run report, explicit confirmation; no network media fetch) +
+  SeedPress JSON export import (`/admin/import`).
+- [ ] Markdown front-matter import.
 - [ ] Contact form + antispam; optional comments (native moderated or external
   integration — decide from user feedback).
 - [x] Content i18n: pt-BR/en public UI catalogs, locale-prefixed routes

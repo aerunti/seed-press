@@ -42,8 +42,13 @@ x86-64, PostgreSQL, loopback HTTP behind a TLS reverse proxy.
   - `editor` role: `cms.read`, `cms.write` (settings/users return 403).
 - **Users/password**: `/admin/users` create users, change roles, deactivate
   (last-admin/self guards), revoke sessions and generate a single-use 30-minute
-  password-reset link (`/reset-password?token=...`). SMTP delivery is not wired
-  yet; the admin copies the generated link once.
+  password-reset link (`/reset-password?token=...`). A public
+  `/forgot-password` form sends the reset link by SMTP when
+  `SEEDPRESS_SMTP_HOST`, `SEEDPRESS_SMTP_PASSWORD` and `SEEDPRESS_SMTP_FROM`
+  are configured (port `SEEDPRESS_SMTP_PORT`, default 465; optional
+  `SEEDPRESS_SMTP_USER`; root CA `SEEDPRESS_SMTP_CA_FILE`, default
+  `data/mail-ca.pem`) and always returns a generic response. Admins can still
+  copy a generated link once from `/admin/users`.
 - **Nonce-free HTML escaping + safety**: templates escape dynamic values;
   Markdown escapes text and validates URLs; admin upload parses hex data and
   checks magic bytes; all writes are CSRF-protected and parameterized SQL.
@@ -68,9 +73,11 @@ x86-64, PostgreSQL, loopback HTTP behind a TLS reverse proxy.
   served from `data/cache/<hash>.html` without opening a PostgreSQL connection;
   the cache key includes a generation token bumped on every admin mutation, and
   requests with cookies/query/search/admin paths keep the full DB path.
-- **Backup/restore/export**: `tools/backup.sh` (pg_dump custom dump + media
-  archive + checksums), `tools/restore.sh`, `tools/backup-drill.sh`, and
-  `/admin/export` JSON content export.
+- **Backup/restore/export/import**: `tools/backup.sh` (pg_dump custom dump +
+  media archive + checksums), `tools/restore.sh`, `tools/backup-drill.sh`,
+  `/admin/export` JSON content export, and `/admin/import` with JSON/WXR
+  validation, HTML→Markdown conversion, dry-run report and explicit
+  confirmation (upsert by slug, no network media fetch).
 - **Tests**: `tools/smoke-test.sh` (disposable PostgreSQL, full P0 flow +
   RBAC/CSRF/XSS/media/reset/analytics) and `tools/load-test.sh`.
 
@@ -160,7 +167,7 @@ bash tools/restore.sh BACKUP_DIR [CONNINFO]
 Latest smoke: public/SEO/sitemap/robots, settings/theme, Markdown, slug 301,
 preview, revisions, trash/restore, scheduled post, taxonomies/search/menu,
 media upload/serving/featured image, users/RBAC/reset/guards, XSS/CSRF,
-analytics dashboard, JSON export and DB persistence.
+analytics dashboard, JSON/WXR import, JSON export and DB persistence.
 
 Latest load on this host (Void Linux, 24 vCPU, 31 GiB, local Podman
 PostgreSQL 16) with the public HTML cache: **8000/8000 ok**, 0 bad/err,
@@ -173,15 +180,18 @@ pooling for authenticated/admin/dynamic traffic remains pending.
 
 ## Limitations (current)
 
-- SMTP delivery for password reset is not wired; reset links are generated and
-  shown once to an admin. No invite e-mail.
+- SMTP uses implicit TLS only (default port 465, via vendored `smtp`/`tls`
+  packages; STARTTLS is not supported). No invite e-mail yet; if SMTP is not
+  configured, reset links are still generated and shown once to an admin.
 - Markdown subset has no raw HTML, tables, footnotes or server-side image
   resizing; media uploads are limited to 500 KB and use hex-encoded form data
   via `admin_media.js`.
-- Content import (WordPress WXR/JSON restore) is not implemented; full database
-  restore is via `tools/restore.sh`/`pg_dump`.
-- No comments, contact form, content i18n, audit-log UI, 2FA, RSS or extension/
-  theme API yet.
+- Content import supports the SeedPress JSON export and WordPress WXR
+  (posts/pages/categories/tags/dates/slugs, HTML→Markdown, no external media
+  download, 500 KB per import, dry-run + explicit confirmation); Markdown
+  front-matter import is not implemented. Full database restore is via
+  `tools/restore.sh`/`pg_dump`.
+- No comments, contact form, 2FA, RSS or extension/theme API yet.
 - Public HTML cache is file-backed (`data/cache/`); DB pooling for
   authenticated/admin/dynamic paths, cache cleanup/pruning, production-scale
   validation, external security audit and release policy gates remain roadmap

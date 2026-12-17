@@ -64,3 +64,10 @@ reset_invalid	Invalid or expired link
 reset_error	The password must be 12..1024 bytes and match in both fields.
 admin_eyebrow	Administration
 t_or	or
+forgot_eyebrow	Recover access
+forgot_title	Forgot your password?
+forgot_intro	Enter your account email. If it exists, we will send a reset link valid for 30 minutes.
+forgot_email	Email
+forgot_submit	Send link
+forgot_sent	If the email exists, we will send password reset instructions shortly.
+forgot_back	← Back to login

@@ -76,10 +76,12 @@ Administrators can create accounts (password 12..1024 bytes), switch roles
 between `admin`/`editor`, deactivate/reactivate (self-deactivation and removing
 the last active admin are refused), revoke all sessions, and generate a
 single-use password reset link valid for 30 minutes. The reset link is shown
-once on the users page for the admin to copy/send; SMTP delivery is not wired
-yet. The user opens `/reset-password?token=...`, sets a new password, and all
-old sessions are revoked. Tokens are stored hashed and rejected after use,
-expiry or account deactivation.
+once on the users page for the admin to copy/send. Users can also request a
+link at `/forgot-password`; when SMTP env vars are configured the server sends
+the link via SMTP (implicit TLS, default port 465) and always shows the same
+generic response. The user opens `/reset-password?token=...`, sets a new
+password, and all old sessions are revoked. Tokens are stored hashed and
+rejected after use, expiry or account deactivation.
 
 ## 4. Login and operations
 
@@ -95,7 +97,11 @@ expiry or account deactivation.
   tables) and preview them. UI catalogs live in `i18n/<locale>.tsv`.
 - The panel (`/admin`) lists pages/posts (with scheduled/draft/published
   status and trash restore), media library, categories/tags, menu, users,
-  analytics and JSON export. The WYSIWYG editor saves Markdown; pages/posts
+  analytics, JSON export and `/admin/import`. Content import accepts the
+  SeedPress JSON export or WordPress WXR (500 KB max), shows a dry-run report
+  first, then requires checking "Confirmar importação" to write; existing
+  slugs are updated, HTML is converted to safe Markdown and external media is
+  not fetched. The WYSIWYG editor saves Markdown; pages/posts
   support scheduled publishing, preview, revisions, soft delete/restore, slug
   change 301 redirects and SEO/OG metadata. Settings cover site name, tagline,
   site URL, `#RRGGBB` theme color, font family, logo/favicon/social image URLs,
@@ -107,6 +113,10 @@ expiry or account deactivation.
 - Internal analytics lives at `/admin/analytics` (`cms.read`), reading
   `data/analytics.log` (`SEEDPRESS_ANALYTICS_LOG` override): total/today
   views, anonymous daily visitors, errors, top paths and per-day counts.
+- Password reset email env: `SEEDPRESS_SMTP_HOST`, `SEEDPRESS_SMTP_PORT`
+  (default 465), `SEEDPRESS_SMTP_USER` (optional), `SEEDPRESS_SMTP_PASSWORD`,
+  `SEEDPRESS_SMTP_FROM`, `SEEDPRESS_SMTP_CA_FILE` (default `data/mail-ca.pem`);
+  never commit these values.
 - Backup/restore: `bash tools/backup.sh [OUT_DIR]` writes `db.dump`,
   optional `media.tar.gz` and `checksums.sha256`; `bash tools/restore.sh
   BACKUP_DIR [CONNINFO]` verifies checksums and restores DB + media;

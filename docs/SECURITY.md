@@ -76,8 +76,19 @@ Implemented and reviewed together with the 0.2 P0 features:
   and stored only as SHA-256 hash, valid 30 minutes, single use, rejected for
   inactive users; successful reset revokes all user sessions. `/reset-password`
   relies on the unguessable one-time token as capability (no session CSRF
-  needed; token is single-use and not accepted twice). SMTP delivery is not
-  wired yet.
+  needed; token is single-use and not accepted twice).
+- **SMTP reset delivery**: `/forgot-password` always returns a generic response
+  (no account enumeration), creates a hashed single-use token, and sends the
+  link only when `SEEDPRESS_SMTP_*` is fully configured with a readable PEM
+  root CA. The vendored `smtp`/`tls` packages verify the server chain against
+  that CA (implicit TLS, default 465; STARTTLS unsupported) and fail closed on
+  config/CA errors; credentials come from env, never templates/SQL/logs.
+- **Content import**: `/admin/import` requires `cms.write` + CSRF, caps input
+  at 500 KB / 2000 items, validates slugs/titles/body/meta/URLs, parses JSON
+  with the bounded `json_try_parse` validator, converts WXR HTML to Markdown
+  while stripping `<script>`/`<style>` (public rendering still uses the safe
+  Markdown renderer), does not fetch remote media, performs dry-run before
+  explicit confirmation, and audits applied imports.
 - **Workflow/SEO/audit**: revisions/restore, trash/restore, preview
   (`cms.write`, `noindex`), scheduled publishing, slug 301 redirects,
   meta/OG/canonical/JSON-LD, sitemap/robots, menus, taxonomies/search and
@@ -93,6 +104,10 @@ Implemented and reviewed together with the 0.2 P0 features:
   social image URLs validated (only http/https or single-slash relative paths,
   no quotes/angle/space) and escaped in templates; font limited to three
   allowlisted values.
+- **Content import security note**: import input is treated as untrusted;
+  HTML→Markdown strips tags/scripts, URLs still pass Markdown's allowlist on
+  render, slugs/lengths/JSON depth/limits are validated, dry-run does not
+  write, and audit logs record applied imports without content bodies.
 - **Backup/restore scripts**: checksums verified on restore; backup artifacts
   contain full DB dump/media and must be handled as sensitive data in
   production; scripts never embed credentials (`.pgpass`/env).
@@ -124,9 +139,10 @@ Implemented and reviewed together with the 0.2 P0 features:
 3. **CSP with inline style**: the layout uses an inline `<style>` for the
    theme variable; the CSP allows `style-src 'unsafe-inline'` for styles only.
    For a stricter CSP, move the color to a generated CSS file or a nonce.
-4. **Account management**: `/admin/users` and reset-link generation exist, but
-   SMTP delivery is not wired (admin must copy the link), there is no audit-log
-   UI, no 2FA and no password expiry. Audit rows are stored in DB. The
+4. **Account management**: `/admin/users`, reset-link generation and
+   `/forgot-password` SMTP delivery (when env/CA configured; implicit TLS only,
+   no STARTTLS) exist, and `/admin/audit` shows recent audit rows. There is no
+   audit retention/pruning, no 2FA and no password expiry. The
    `/reset-password` form uses the one-time capability token instead of a CSRF
    token; keep tokens secret and short-lived.
 5. **Uploads/media**: magic-byte allowlist (images/PDF), 500 KB cap, random

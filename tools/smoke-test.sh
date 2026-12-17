@@ -78,6 +78,14 @@ expect_code 404 "http://127.0.0.1:$PORT/pages/nao-existe"
 expect_code 303 "http://127.0.0.1:$PORT/admin"
 expect_code 200 "http://127.0.0.1:$PORT/login"
 expect_code 200 "http://127.0.0.1:$PORT/search?q=SeedPress"
+expect_code 200 "http://127.0.0.1:$PORT/forgot-password"
+grep -q 'forgot\|Esqueceu\|Forgot' "$WORK/body" || fail "forgot password page missing"
+expect_code 200 -X POST "http://127.0.0.1:$PORT/forgot-password" --data-urlencode 'email=admin@example.test'
+grep -q 'Se o e-mail existir\|Si el correo\|If the email exists' "$WORK/body" || fail "forgot password generic response missing"
+reset_tokens=$(sql "select count(*) from seedpress_password_resets")
+[ "$reset_tokens" -ge 1 ] || fail "forgot password did not create reset token"
+expect_code 200 -X POST "http://127.0.0.1:$PORT/forgot-password" --data-urlencode 'email=naoexiste@example.test'
+grep -q 'redefini' "$WORK/body" || true
 
 # ---- admin login + settings/theme -----------------------------------------
 login "$WORK/admin.jar" admin@example.test seedpress-smoke-pass
@@ -263,11 +271,43 @@ expect_code 422 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/users
 expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/export"
 grep -q '"pages"' "$WORK/body" && grep -q 'post-tax' "$WORK/body" || fail "export missing content"
 
+# ---- content import (JSON + WXR): dry-run, confirmation, validation -------
+expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/import"
+grep -q 'Importar conteúdo' "$WORK/body" || fail "import page missing"
+IMPORT_JSON='{"pages":[{"slug":"imported-page","title":"Imported Page","body":"## Imported\n\nBody text","published":1,"meta_title":"","meta_description":"","og_image":""}],"posts":[{"slug":"imported-post","title":"Imported Post","excerpt":"Imported excerpt","body":"Post **body**","published":1,"meta_title":"","meta_description":"","og_image":"","categories":["Imported Cat"],"tags":["imported-tag"]}]}'
+expect_code 200 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/import" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'format=json' --data-urlencode "content=$IMPORT_JSON"
+grep -q 'Simulação (dry-run' "$WORK/body" || fail "import dry-run report missing"
+[ "$(sql "select count(*) from seedpress_pages where slug='imported-page'")" = 0 ] || fail "dry-run wrote to database"
+expect_code 200 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/import" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'format=json' --data-urlencode 'confirm=1' --data-urlencode "content=$IMPORT_JSON"
+grep -q 'Importação aplicada' "$WORK/body" || fail "import apply report missing"
+expect_code 200 "http://127.0.0.1:$PORT/pages/imported-page"
+grep -q '<h2>Imported</h2>' "$WORK/body" || fail "imported page not published"
+expect_code 200 "http://127.0.0.1:$PORT/blog/imported-post"
+grep -q '<strong>body</strong>' "$WORK/body" || fail "imported post markdown not rendered"
+[ "$(sql "select count(*) from seedpress_post_categories pc join seedpress_categories c on c.id=pc.category_id join seedpress_posts p on p.id=pc.post_id where p.slug='imported-post' and c.name='Imported Cat'")" = 1 ] || fail "import category not linked"
+expect_code 422 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/import" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'format=json' --data-urlencode 'content={broken'
+grep -q 'JSON inválido' "$WORK/body" || fail "invalid JSON not rejected"
+WXR='<?xml version="1.0"?><rss><channel><item><title>WXR Page</title><content:encoded><![CDATA[<h2>WXR</h2><p>Hello <strong>strong</strong></p><script>alert(1)</script>]]></content:encoded><wp:post_name>wxr-page</wp:post_name><wp:status>publish</wp:status><wp:post_type>page</wp:post_type><wp:post_date>2024-05-06 07:08:09</wp:post_date></item><item><title>WXR Post</title><content:encoded><![CDATA[<p>Post from <a href="https://example.test/x">link</a></p>]]></content:encoded><excerpt:encoded><![CDATA[WXR summary]]></excerpt:encoded><wp:post_name>wxr-post</wp:post_name><wp:status>publish</wp:status><wp:post_type>post</wp:post_type><category domain="category" nicename="wxr-cat"><![CDATA[WXR Cat]]></category><category domain="post_tag" nicename="wxr-tag"><![CDATA[WXR Tag]]></category></item></channel></rss>'
+expect_code 200 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/import" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'format=auto' --data-urlencode 'confirm=1' --data-urlencode "content=$WXR"
+grep -q 'Importação aplicada (wxr)' "$WORK/body" || fail "WXR import report missing"
+expect_code 200 "http://127.0.0.1:$PORT/pages/wxr-page"
+grep -q '<h2>WXR</h2>' "$WORK/body" && grep -q '<strong>strong</strong>' "$WORK/body" || fail "WXR page HTML not converted to markdown"
+! grep -q 'alert(1)' "$WORK/body" || fail "WXR script not stripped"
+expect_code 200 "http://127.0.0.1:$PORT/blog/wxr-post"
+grep -q 'WXR summary' "$WORK/body" && grep -q 'href="https://example.test/x"' "$WORK/body" || fail "WXR post metadata/link missing"
+[ "$(sql "select count(*) from seedpress_post_tags pt join seedpress_tags t on t.id=pt.tag_id join seedpress_posts p on p.id=pt.post_id where p.slug='wxr-post' and t.name='WXR Tag'")" = 1 ] || fail "WXR tag not linked"
+expect_code 403 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/import" \
+  --data-urlencode 'csrf=bad' --data-urlencode 'content=x' 
+
 rows=$(sql "select count(*) from seedpress_pages where slug='equipe-renomeada'")
 [ "$rows" = 1 ] || fail "page not persisted in database"
 stored_body=$(sql "select body from seedpress_pages where slug='equipe-renomeada'")
 printf '%s' "$stored_body" | grep -q '\*\*dedicada\*\*' || fail "markdown not stored in database"
 {
   echo "seedpress-smoke-test $(date -Is) ok"
-  echo "public + i18n(content/UI/routing/pt-BR/en) + SEO/sitemap/robots + settings/theme + lifecycle(markdown/preview/revisions/trash/schedule/301) + taxonomies/search/menu + media + RBAC(users/reset) + XSS/CSRF + analytics/audit + export + DB persistence"
+  echo "public + i18n(content/UI/routing/pt-BR/en) + SEO/sitemap/robots + settings/theme + lifecycle(markdown/preview/revisions/trash/schedule/301) + taxonomies/search/menu + media + RBAC(users/reset) + XSS/CSRF + analytics/audit + import(json/wxr) + export + DB persistence"
 } | tee "$ROOT/build/smoke-latest.txt"

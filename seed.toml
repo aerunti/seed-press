@@ -4,6 +4,12 @@ version = "0.1.0"
 kind = "bin"
 
 [dependencies]
+ecdsa = "src/ecdsa"
+mem = "src/mem"
+mlkem = "src/mlkem"
+x509 = "src/x509"
+tls = "src/tls"
+smtp = "src/smtp"
 analytics = "src/analytics"
 asn1 = "src/asn1"
 bignum = "src/bignum"

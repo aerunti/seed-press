@@ -55,6 +55,16 @@
       "path": "src/db",
       "version": "0.1.0"
     },
+    "ecdsa": {
+      "files": {
+        "src/ecdsa.sd": "3e3babfb0d8c7f349f2b7e4b9b1c302e4258f8d32aa94f1a9c3b7b1689c425e1",
+        "tests/bench.sd": "ffbf2a95587f20c837ae93954ea90b4a258b29753de0f8bab774608a42593e00",
+        "tests/ecdsa_test.sd": "6dfb38b77f42e522ec29a80e7959b14cbc3317e191eb5f8bb68bbf4c6620afee",
+        "tests/sign_test.sd": "411c76782877f1086060dbe226d314a05a44822d528be382278692fa4d9da931"
+      },
+      "path": "src/ecdsa",
+      "version": "0.1.0"
+    },
     "fs": {
       "files": {
         "src/fs.sd": "bbf857e21716f2fce1cad6ae71c40574a121789f6f742d54fd1ee0a94ac23395",
@@ -154,6 +164,23 @@
       "path": "src/jwt",
       "version": "0.1.0"
     },
+    "mem": {
+      "files": {
+        "src/mem.sd": "b30a938dd5bbbdc260f3ab7ae58a94c7b978784ff94630e681613baee3bd02f4",
+        "tests/mem_test.sd": "22326c0d612a27bdfb564e941802fc5dbe1bbc66fc4cb17c8abc66f0889dfe85",
+        "tests/segment_probe.sd": "287d1957abde8a6f17bc4e45d0770bb8d5bdea1c65d72084b49188c409a1b05e"
+      },
+      "path": "src/mem",
+      "version": "0.1.0"
+    },
+    "mlkem": {
+      "files": {
+        "src/mlkem.sd": "bb61a5d01860a312c925c388931ae89d24b3a7a77dbf85f6c13d82f2f8ae3d38",
+        "tests/mlkem_test.sd": "5476ec422d37d4ad35b46190d7827f2f0b5b48f2baa491ff942dc656193c6d9c"
+      },
+      "path": "src/mlkem",
+      "version": "0.1.0"
+    },
     "net": {
       "files": {
         "src/net.sd": "e9b3f8a5ee6207ae32b37544f4f41ab72a2df25757e3811a77ed481fff1c229f",
@@ -204,12 +231,34 @@
       "path": "src/rsa",
       "version": "0.1.0"
     },
+    "smtp": {
+      "files": {
+        "src/smtp.sd": "b4e7e536f231f5fefa11e66066fce6bd0522cbd439a56142dce7a9621cc8eaec",
+        "tests/smtp_test.sd": "aed0561090a2d33f7918dd7d46579e75a0c6e7ccfaa595a03a34ad91d7783827"
+      },
+      "path": "src/smtp",
+      "version": "0.1.0"
+    },
     "text": {
       "files": {
         "src/text.sd": "4bd2a744a356db3adc64fe1647a3cec600f6c531dea18c994af950f2d7f56e6f",
         "tests/text_test.sd": "dc8a21085c8e6403dc906f9fac63a06ff6af7b4dfd5330ec34cae99a3864f351"
       },
       "path": "src/text",
+      "version": "0.1.0"
+    },
+    "tls": {
+      "files": {
+        "probe/gateway.sd": "eccccddacfb65e584342b1d2f7e8b775a6c77a1b4fc3de7cbbbcbc901cb16257",
+        "probe/run_gateway.sd": "bffc64b08deb39009fe5f2a8a28e4f0cdf8e4a022ec292e04945024fb52519b9",
+        "src/tls.sd": "cb1afa44b5f9b38602b834ebd8044e5b189a7a4df3863f65b27c3e926676001f",
+        "tests/run_tls_interop.sd": "3fe2a852f96e0f66f4b07b009f2f76258bdc44796114f7b3a1ffb54d367b0756",
+        "tests/server_app.sd": "80f0366c426d695866a3c25828928627ee8d488c877784fd2addd9be7a291db8",
+        "tests/tls_interop.sd": "e4266ac4ae27478b5663d5a02ebd5580642fca5ca7055b90193b5dc4def681ce",
+        "tests/tls_quic_test.sd": "0aa37714d2e89dcabf5e701b27c2cf4f0ca2812af7a7dd965af085d535796d30",
+        "tests/tls_test.sd": "aad9c0354b1678bd5c0e103ee3256e70f573cd49660d085baec6c6fced103676"
+      },
+      "path": "src/tls",
       "version": "0.1.0"
     },
     "web_auth": {
@@ -276,6 +325,14 @@
         "tests/web_template_test.sd": "2659c4cafda4a515480dda0b1b4429a0f5be8efb2238059173081459b452fc81"
       },
       "path": "src/web_template",
+      "version": "0.1.0"
+    },
+    "x509": {
+      "files": {
+        "src/x509.sd": "8ffc3a882f2a27d5be7c10deffcbabf877354d4be2c43e5787fec6da472cca93",
+        "tests/x509_test.sd": "3e006d93d3164b5e6f96d1e9f3a9d3cc594a51d6180dfea382e4225fc71cb020"
+      },
+      "path": "src/x509",
       "version": "0.1.0"
     }
   },

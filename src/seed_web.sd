@@ -12,3 +12,5 @@ import "web_auth/src/web_auth_postgres_libpq.sd";
 import "web_framework/src/web_modules_postgres_libpq.sd";
 
 import "analytics/src/analytics.sd";
+
+import "smtp/src/smtp.sd";

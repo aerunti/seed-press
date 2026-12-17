@@ -122,12 +122,18 @@ tokens secret/short-lived. Login has persistent per-IP throttling.
    are supported.
 4. Backup/export: `GET /admin/export` JSON; `tools/backup.sh` (pg_dump custom
    + media tar + checksums), `tools/restore.sh`, `tools/backup-drill.sh`.
-5. Public HTML cache: `cms_public_cache_serve` runs before DB open in the
+5. Content import: `/admin/import` (`cms.write` + CSRF) accepts SeedPress JSON
+   or WordPress WXR, validates/dry-runs first and writes on `confirm=1`; upsert
+   by slug, HTML→Markdown conversion strips scripts/styles, no remote media.
+   `/forgot-password` creates a hashed 30-min token and sends via
+   `cms_send_reset_email` (SMTP implicit TLS, env `SEEDPRESS_SMTP_*` + PEM CA,
+   default `data/mail-ca.pem`); generic response always.
+6. Public HTML cache: `cms_public_cache_serve` runs before DB open in the
    worker for anonymous public GETs (no cookie/query) and serves
    `data/cache/<sha256(target|version)>.html`; `cms_redirect` calls
    `cms_cache_bump()` on every admin mutation. Cookie/admin/search/media/query
    requests use the full DB path.
-6. Internal analytics: `cms_analytics_record` records public GET content views
+7. Internal analytics: `cms_analytics_record` records public GET content views
    by appending one line via `analytics_append_event` to
    `SEEDPRESS_ANALYTICS_LOG` (default `data/analytics.log`); excludes
    admin/login/health/assets and common bot UAs; visitor key is a truncated
@@ -203,10 +209,11 @@ RSS; delta/earlier runs documented in `docs/LOAD_TEST.md`).
 
 ## Known limitations / pending roadmap
 
-SMTP delivery for reset links (currently admin copies a one-time link), content
-import/WordPress WXR, comments/contact form, admin UI catalog translation,
-2FA/audit retention, RSS/privacy helpers, extension/theme API, media
-post-processing/malware scan, analytics retention/7d-30d/UTM/export, DB
-connection pooling for authenticated/admin/dynamic traffic and cache pruning,
-external security audit and production validation. Markdown subset has no raw
-HTML, tables, footnotes or image resizing.
+Comments/contact form, admin UI catalog translation, 2FA/audit retention,
+RSS/privacy helpers, extension/theme API, media post-processing/malware scan,
+analytics retention/7d-30d/UTM/export, DB connection pooling for
+authenticated/admin/dynamic traffic and cache pruning, Markdown front-matter
+import, external security audit and production validation. Markdown subset has
+no raw HTML, tables, footnotes or image resizing. SMTP reset delivery is wired
+via env (`SEEDPRESS_SMTP_*`, implicit TLS only, CA file) and `/admin/import`
+supports JSON/WXR; reset links remain copyable from `/admin/users` as fallback.

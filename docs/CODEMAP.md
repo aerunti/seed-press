@@ -15,12 +15,15 @@
     extra settings, admin `cms.users` grant).
   - Public renderers: home/blog/page/post, taxonomy archives
     (`/category/:slug`, `/tag/:slug`), search, media, sitemap, robots, favicon,
-    login, password reset.
+    login, forgot-password, password reset.
+  - Password reset email transport: `cms_send_reset_email` via vendored
+    `smtp`/`tls`/`x509` (env `SEEDPRESS_SMTP_*`, PEM CA file).
   - Safe Markdown subset renderer (`cms_markdown_html`), JSON-LD helpers,
-    analytics event append/dashboard, JSON export.
+    analytics event append/dashboard, JSON export, JSON/WXR import
+    (`cms_import_json`, `cms_import_wxr`, `cms_admin_import*`).
   - Admin handlers: content CRUD, preview, trash/restore, revisions/restore,
     media upload/alt/delete, taxonomies, menus, users/roles/sessions/reset
-    links, settings/theme, analytics, export.
+    links, settings/theme, analytics, export, import.
 - `src/modules/identity.sd` — `/login` GET/POST, `/logout` POST, optional OIDC
   routes when configured.
 - `src/modules/operations.sd` — `/health/live`, `/health/ready`.
@@ -30,12 +33,14 @@
   - `i18n/pt-BR.tsv`, `i18n/en.tsv` — UI message catalogs loaded as `t_*` keys.
   - public: `layout.html` (`<!--CONTENT-->`), `home.html`, `page.html`/`post.html`
     (`<!--BODY-->`), `blog.html`, `archive.html`, `search.html`, `login.html`,
-    `reset_password.html`, `favicon.svg`, `style.css`.
+    `forgot_password.html`, `reset_password.html`, `favicon.svg`, `style.css`.
   - admin: `admin_dashboard.html`, `admin_page_form.html`,
     `admin_post_form.html`, `admin_settings.html`, `admin_media.html`,
     `admin_taxonomies.html`, `admin_menus.html`, `admin_users.html`,
-    `admin_revisions.html`, `admin_analytics.html`, `admin_editor.js`,
-    `admin_media.js`.
+    `admin_revisions.html`, `admin_analytics.html`, `admin_audit.html`,
+    `admin_import.html`, `admin_editor.js`, `admin_media.js`.
+- `src/smtp/`, `src/tls/`, `src/x509/`, `src/mlkem/`, `src/mem/`, `src/ecdsa/`
+  — vendored `seed-libs` TLS/SMTP dependencies used for reset email delivery.
 - `examples/auth_server/bootstrap.sd` — account bootstrap and role setup
   (`admin`: read/write/settings/users; `editor`: read/write; password 12..1024
   bytes from stdin).
@@ -73,6 +78,7 @@
 | `GET /en`, `/en/blog`, `/en/blog/:slug`, `/en/pages/:slug`, `/en/search`, `/en/category/:slug`, `/en/tag/:slug` (and `/pt-br/...`) | same handlers with locale prefix | none |
 | `GET /media/:name`, `/style.css`, `/admin-editor.js`, `/admin-media.js`, `/favicon.svg`, `/sitemap.xml`, `/robots.txt` | public assets | none |
 | `GET/POST /login`, `POST /logout` | identity | public / signed-in + CSRF |
+| `GET/POST /forgot-password` | request reset email (generic response) | public |
 | `GET/POST /reset-password` | one-time token reset | public (capability token) |
 | `GET /health/live`, `/health/ready` | operations | none |
 | `GET /admin` | dashboard | `cms.read` |
@@ -81,4 +87,5 @@
 | `GET/POST /admin/taxonomies`, `/admin/menus` | organization/navigation | `cms.write` |
 | `GET/POST /admin/settings` | brand/theme/SEO settings | `cms.settings` |
 | `GET /admin/analytics`, `/admin/export` | stats/export | `cms.read` |
+| `GET/POST /admin/import` | JSON/WXR content import (dry-run + confirm) | `cms.write` |
 | `GET/POST /admin/users` | users, roles, status, sessions, reset links | `cms.users` |

@@ -64,3 +64,10 @@ reset_invalid	Link inválido ou expirado
 reset_error	A senha deve ter 12..1024 bytes e ser igual nos dois campos.
 admin_eyebrow	Administração
 t_or	ou
+forgot_eyebrow	Recuperar acesso
+forgot_title	Esqueceu a senha?
+forgot_intro	Informe o e-mail da sua conta. Se ela existir, enviaremos um link de redefinição válido por 30 minutos.
+forgot_email	E-mail
+forgot_submit	Enviar link
+forgot_sent	Se o e-mail existir, enviaremos as instruções de redefinição em instantes.
+forgot_back	← Voltar ao login

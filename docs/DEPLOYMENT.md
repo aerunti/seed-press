@@ -16,6 +16,12 @@ and outside version control. Wrappers read:
 - Optional `OIDC_CONFIG_FILE` pointing to a private OIDC config file.
 - Media storage: `MEDIA_DIR` (default `data/media`).
 - Analytics log: `SEEDPRESS_ANALYTICS_LOG` (default `data/analytics.log`).
+- Password-reset SMTP (optional): `SEEDPRESS_SMTP_HOST`,
+  `SEEDPRESS_SMTP_PORT` (default 465, implicit TLS only), optional
+  `SEEDPRESS_SMTP_USER`, `SEEDPRESS_SMTP_PASSWORD`, `SEEDPRESS_SMTP_FROM`, and
+  `SEEDPRESS_SMTP_CA_FILE` (PEM root CA, default `data/mail-ca.pem`). Keep
+  credentials in a private env file; the server verifies the SMTP chain against
+  that CA and fails closed without sending if config/CA is invalid.
 
 Terminate TLS at a maintained reverse proxy (usher/nginx/Apache/Caddy). Keep the
 application on loopback, overwrite forwarding headers at the edge, set
@@ -59,8 +65,12 @@ server in production; the script tolerates only the known PG18
 backup, wipe and restore with a disposable PostgreSQL container.
 
 Content export without a full DB restore: `GET /admin/export` returns JSON
-pages/posts/settings/categories/tags/menus/media metadata. Content import is
-not implemented yet; restore from `pg_dump` for full recovery.
+pages/posts/settings/categories/tags/menus/media metadata. Content import at
+`/admin/import` accepts that JSON (pages/posts/categories/tags, upsert by slug)
+or WordPress WXR (posts/pages/categories/tags/dates/slugs → Markdown, HTML
+converted, no network media fetch) with a dry-run report and explicit
+confirmation; it does not restore settings/menus/media binaries—use
+`pg_restore`/`tools/restore.sh` for full recovery.
 
 ## Upgrade
 
