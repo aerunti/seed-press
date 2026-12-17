@@ -227,6 +227,18 @@ include contact/comment PII (name/email/body) because that is the integration
 purpose; failures/status are logged without secrets and never block the user
 operation. No retry queue or inbound plugin execution.
 
+## In-process plugin security note (2026-12-17)
+
+Local plugins are Seed source compiled into the SeedPress binary; there is no
+dynamic loading, upload, script evaluation or archive extraction. The
+`plugins_enabled` setting is validated against a fixed known-name allowlist
+(`[a-z0-9-]`, comma-separated, unknown names rejected) and invalid stored
+values fail closed. Compiled-in plugins are trusted application code: review
+them like any other source change. Plugin content/HTML filters run inside the
+existing escaping and Markdown/template pipeline; cache hits serve the
+already-filtered stored body and settings changes invalidate the public HTML
+cache.
+
 ## English default + auto locale security note (2026-12-17)
 
 Locale selection for unprefixed routes uses explicit path prefix first, then a

@@ -1,0 +1,142 @@
+// In-process local plugin API.
+//
+// Plugins are Seed source files compiled into the SeedPress binary: there is
+// no dynamic code loading or archive extraction. Every plugin exposes hooks
+// through the functions below and is enabled per site by listing its name in
+// the `plugins_enabled` setting (comma-separated). Unknown or malformed names
+// are rejected by settings validation and disabled on load.
+
+fn plugins_trim(raw: string) -> string {
+  let a = 0; let b = len(raw);
+  while a < b && (byte_at(raw, a) == 32 || byte_at(raw, a) == 9) { a = a + 1; }
+  while b > a && (byte_at(raw, b - 1) == 32 || byte_at(raw, b - 1) == 9) { b = b - 1; }
+  return raw[a..b];
+}
+
+fn plugins_name_char_ok(c: int) -> bool {
+  return (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c == 45;
+}
+
+fn plugins_name_known(name: string) -> bool {
+  return name == "sample";
+}
+
+pub fn plugins_config_valid(raw: string) -> bool {
+  if len(raw) > 200 { return false; }
+  let start = 0; let i = 0;
+  while i <= len(raw) {
+    if i == len(raw) || byte_at(raw, i) == 44 {
+      let item = plugins_trim(raw[start..i]);
+      if len(item) == 0 && len(plugins_trim(raw)) == 0 { return true; }
+      if len(item) == 0 || len(item) > 40 { return false; }
+      let k = 0;
+      while k < len(item) {
+        if !plugins_name_char_ok(byte_at(item, k)) { return false; }
+        k = k + 1;
+      }
+      if byte_at(item, 0) == 45 || byte_at(item, len(item) - 1) == 45 { return false; }
+      if !plugins_name_known(item) { return false; }
+      start = i + 1;
+    }
+    i = i + 1;
+  }
+  return true;
+}
+
+pub fn plugins_is_enabled(name: string) -> bool {
+  let raw = cms_env_get("SEEDPRESS_PLUGINS_ENABLED");
+  let start = 0; let i = 0;
+  while i <= len(raw) {
+    if i == len(raw) || byte_at(raw, i) == 44 {
+      if plugins_trim(raw[start..i]) == name { return true; }
+      start = i + 1;
+    }
+    i = i + 1;
+  }
+  return false;
+}
+
+fn plugins_load_raw(conn: int) -> string {
+  let p = List[DbValue]();
+  let r = pgf_run(conn,
+      "SELECT value FROM seedpress_settings WHERE key = 'plugins_enabled' LIMIT 1", p);
+  if db_result_ok(ref r) && db_result_row_count(ref r) == 1 {
+    return db_as_text(db_result_value(ref r, 0, 0));
+  }
+  return "";
+}
+
+pub fn plugins_init(conn: int) -> bool {
+  let raw = plugins_load_raw(conn);
+  if !plugins_config_valid(raw) { raw = ""; }
+  cms_env_set("SEEDPRESS_PLUGINS_ENABLED", raw);
+  return true;
+}
+
+fn plugin_find(hay: string, needle: string) -> int {
+  let i = 0;
+  while i + len(needle) <= len(hay) {
+    let j = 0;
+    while j < len(needle) && byte_at(hay, i + j) == byte_at(needle, j) { j = j + 1; }
+    if j == len(needle) { return i; }
+    i = i + 1;
+  }
+  return -1;
+}
+
+fn plugin_replace_first(hay: string, needle: string, with: string) -> string {
+  let at = plugin_find(hay, needle);
+  if at < 0 { return hay; }
+  return hay[0..at] + with + hay[at + len(needle)..len(hay)];
+}
+
+fn plugin_replace_all(hay: string, needle: string, with: string) -> string {
+  let out = ""; let cursor = 0;
+  while cursor <= len(hay) {
+    let at = plugin_find(hay[cursor..len(hay)], needle);
+    if at < 0 {
+      out = out + hay[cursor..len(hay)];
+      break;
+    }
+    let abs = cursor + at;
+    out = out + hay[cursor..abs] + with;
+    cursor = abs + len(needle);
+  }
+  return out;
+}
+
+// Hook: filter Markdown content before a page/post (or translation) is saved.
+// Register local content filter plugins here. `kind` is "page" or "post".
+pub fn plugins_filter_content(kind: string, slug: string, body: string) -> string {
+  let out = body;
+  if plugins_is_enabled("sample") {
+    out = plugin_replace_all(out, "[SAMPLE_PLUGIN]", "*Sample plugin active*");
+  }
+  // Register additional local content filter plugins here.
+  return out;
+}
+
+// Hook: filter rendered public HTML before it is sent (and cached).
+pub fn plugins_filter_public_html(path: string, html: string) -> string {
+  let out = html;
+  if plugins_is_enabled("sample") && !cms_starts_with(path, "/admin") {
+    let tag = "<meta name=\"seedpress-plugin-sample\" content=\"1\">";
+    if plugin_find(out, "</head>") >= 0 &&
+       plugin_find(out, "seedpress-plugin-sample") < 0 {
+      out = plugin_replace_first(out, "</head>", tag + "\n</head>");
+    }
+  }
+  // Register additional local HTML filter plugins here.
+  return out;
+}
+
+// Hook: observe/mutate internal event details (audit trail).
+pub fn plugins_on_event(event: string, target_type: string,
+    target_id: int, detail: string) -> string {
+  let out = detail;
+  if plugins_is_enabled("sample") {
+    out = out + " [plugin-sample]";
+  }
+  // Register additional local event hook plugins here.
+  return out;
+}

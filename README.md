@@ -84,15 +84,18 @@ x86-64, PostgreSQL, loopback HTTP behind a TLS reverse proxy.
 - **Outbound event hooks**: optional `hook_url`/`hook_secret`/`hook_events` in
   `/admin/settings` POST JSON events (`contact.received`, `comment.pending`,
   `comment.approved`) with `X-SeedPress-Event` and optional HMAC-SHA256
-  signature (HTTP/HTTPS, 3 s timeout, failures logged only). In-process plugin
-  API and public theme marketplace are not implemented.
+  signature (HTTP/HTTPS, 3 s timeout, failures logged only). In-process local
+  plugin API (`plugins_enabled` allowlist; content, public HTML and audit event
+  hooks in `src/modules/plugins.sd`) is implemented; public theme marketplace
+  is not.
 - **Local themes**: `/admin/themes` (`cms.settings`) lists local packages under
   `themes/<slug>/` (`theme.toml` + optional `templates/` overrides), supports
   secure uncompressed ZIP upload/validation (`theme.toml` + allowlisted
   `templates/`, ≤256 KB, no traversal/duplicates/compression) and activation;
   actions are audited and invalidate caches.
-  `SEEDPRESS_THEMES_DIR` overrides the themes directory. No remote marketplace
-  or runtime plugin/hook API yet.
+  `SEEDPRESS_THEMES_DIR` overrides the themes directory. No public theme
+  marketplace/remote registry yet; local in-process plugins are compiled in via
+  `plugins.sd` and enabled by name in `/admin/settings`.
 - **Theme/customization**: site name, tagline, URL, `#RRGGBB` theme color,
   font family (`system`/`serif`/`mono`), logo URL, favicon URL, social image,
   hero/footer/blog text — plus editable templates under `templates/`.
@@ -248,9 +251,10 @@ while running need an admin action or restart).
   `excerpt`, `meta_title`, `meta_description`, `date`, `categories`, `tags`);
   no external media download, 500 KB per import, dry-run + explicit
   confirmation. Full database restore is via `tools/restore.sh`/`pg_dump`.
-- No external comment integration (webhooks can be used), RSS,
-  runtime plugin/hook/extension API yet (local theme packages with template
-  overrides, ZIP upload/validation and event webhooks exist); public locales
+- No public theme marketplace/remote registry yet (local theme packages with
+  template overrides, ZIP upload/validation, compiled-in local plugin hooks and
+  outbound event webhooks exist); RSS/privacy helpers remain pending. Public
+  locales
   are pt-BR/en/es with admin templates and validation errors translated in all
   three; contact/comments are moderated in
   `/admin/messages` and `/admin/comments` and can notify via SMTP. 2FA includes 8 single-use hashed

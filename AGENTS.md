@@ -96,3 +96,8 @@ Read this file before working on SeedPress.
   requests. Preserve i18n catalogs/translation routes when adding public
   pages.
 - Do not create tags or publish releases without explicit review.
+- Plugins: local in-process hooks live in `src/modules/plugins.sd`, compiled
+  into the binary and enabled via validated `plugins_enabled` allowlist in
+  `/admin/settings`; no dynamic plugin loading/upload. Hook points: content
+  filter before page/post save, public HTML filter before send/cache, audit
+  event detail hook.

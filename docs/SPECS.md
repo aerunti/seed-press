@@ -428,8 +428,31 @@ Implemented deviations/details from the target above:
   matched; failures are logged only and never block the originating request.
 - `/admin/settings` edits URL/secret/events with URL validation (`http(s)`
   parse, ≤500), secret/events bounds; smoke runs `tools/hook_test_server.py`
-  and verifies contact/comment delivery and signature. No in-process plugin
-  API/theme upload or marketplace.
+  and verifies contact/comment delivery and signature.
+
+### In-process local plugin API (v17, implemented 2026-12-17)
+
+- Migration `cms-plugins-v17` inserts setting `plugins_enabled=''`.
+- Plugins are Seed modules compiled into the SeedPress binary (no dynamic
+  loading, upload or archive extraction); hook implementations live in
+  `src/modules/plugins.sd`. Adding a plugin means adding its known name and
+  wiring its filter/action into the hook chains, then enabling it per site.
+- `plugins_enabled` is a comma-separated allowlist of known plugin names
+  (currently `sample`), displayed/edited in `/admin/settings`; validation
+  rejects malformed/unknown names with packaged `admin_err_plugins` and sets
+  are applied to process env `SEEDPRESS_PLUGINS_ENABLED` at startup and after
+  settings save (`plugins_init`); invalid stored value fails closed (empty).
+- Hook points: `plugins_filter_content(kind, slug, body)` filters default and
+  translated page/post Markdown before persistence; `plugins_filter_public_html(
+  path, html)` filters rendered HTML before write and cache store (cache
+  invalidated by admin settings save redirect); `plugins_on_event(event,
+  target_type, target_id, detail)` observes/mutates audit event detail.
+- Built-in `sample` plugin: replaces `[SAMPLE_PLUGIN]` with
+  `*Sample plugin active*` in content, injects
+  `<meta name="seedpress-plugin-sample" content="1">` into non-admin public
+  HTML `<head>`, appends ` [plugin-sample]` to audit details. Smoke verifies
+  enable/toggle-off, invalid config rejection, content rewrite, public HTML
+  injection, audit event hook and cache invalidation.
 
 ### GA4 snippet + comment notification (v12, implemented 2026-12-17)
 
@@ -537,8 +560,8 @@ Implemented deviations/details from the target above:
   allowlisted `[a-z0-9-]{1,64}` (no path traversal).
 - `/admin/themes` (`cms.settings`) lists `default` plus valid local packages and
   activates one (`action=activate`, CSRF, audit `theme.activate`, cache bump).
-  Invalid/nonexistent slugs return 422. No upload, marketplace, or runtime
-  hook/plugin API yet.
+  Invalid/nonexistent slugs return 422. ZIP upload/validation is implemented
+  below; no public theme marketplace (remote distribution registry).
 
 ### 2FA + audit retention addition (v6, implemented 2026-12-17)
 

@@ -15,10 +15,11 @@ analytics/audit are implemented and verified by
 `tools/smoke-test.sh`, `tools/smtp-test.sh`, `tools/backup-drill.sh` and
 `tools/load-test.sh`; analytics filters/export/retention/compaction/UTM+
 referrer, external snippet, moderated comments, 2FA TOTP/recovery/admin reset,
-audit retention, local theme package activation, admin UI pt-BR/en catalog
-and outbound event webhooks verified. Items below left unchecked remain future
-work (notably additional locales, in-process plugin API/theme upload,
-documentation/audit/production validation).
+audit retention, local theme package activation/upload, admin UI
+pt-BR/en/es catalog, in-process local plugin API and outbound event webhooks
+verified. Items below left unchecked remain future work (notably public theme
+marketplace, additional locales beyond en/pt-BR/es, external audit/production
+validation).
 
 Product requirements: `docs/PRD.md`. Technical
 contracts: `docs/SPECS.md`. Security state: `docs/SECURITY.md`.
@@ -263,8 +264,17 @@ tooling/documentation validated; external audit complete before stable tag.
   allowlisted `templates/` names only; rejects traversal/backslash/duplicates/
   NUL/compressed entries and existing slugs before writing); audit
   `theme.upload`; smoke verifies upload/activate/override and rejections.
-- [ ] In-process PHP-style plugin API (add_action/filter equivalent) and
-  public theme distribution registry/marketplace.
+- [x] In-process local plugin API: plugins are Seed modules compiled into the
+  binary (`src/modules/plugins.sd`; no dynamic loading/extraction) enabled via
+  validated `plugins_enabled` allowlist setting in `/admin/settings`; hook
+  chains for content filter (page/post/translation Markdown before save),
+  public HTML filter (before send/cache) and internal event detail (audit);
+  sample plugin (`sample`) registered in all three hooks. Smoke verifies
+  settings validation, content rewrite, HTML injection, audit event hook,
+  toggle-off and cache invalidation.
+- [ ] Public theme distribution registry/marketplace (local theme packages +
+  upload are implemented and verified; remote registry/marketplace remains an
+  open product/distribution decision).
 - [x] Operational docs: systemd unit example, Caddy/nginx TLS proxy examples,
   health/metrics/logs guidance, backup retention policy and restore drill
   procedures in `docs/DEPLOYMENT.md` (`tools/backup-drill.sh` verified).

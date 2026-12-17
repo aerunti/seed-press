@@ -9,6 +9,7 @@ import "web_template/src/web_template.sd";
 import "modules/identity.sd";
 import "modules/operations.sd";
 import "modules/cms.sd";
+import "modules/plugins.sd";
 const AUTH_TTL = 28800;
 const AUTH_SERVER_MAX_WORKERS = 32;
 fn field(form: string, name: string, ref value: string) -> bool {
@@ -518,6 +519,7 @@ fn handle(db: int, secure: bool, trusted_proxy: string,
   let log_route = "unmatched";
   let status = 200; let reason = "OK"; let body = "";
   let content_type = "text/html; charset=utf-8";
+  let request_path = web_framework_request_path(request.target);
   let headers = List[string]();
   if request_id != "" { http_header_add(ref headers, "X-Request-ID", request_id); }
   http_header_add(ref headers, "Cache-Control", "no-store");
@@ -531,7 +533,6 @@ fn handle(db: int, secure: bool, trusted_proxy: string,
     let session = ""; let csrf = "";
     let have_session = web_auth_cookie_token(cookies, "seedweb_session", ref session);
     let have_csrf = web_auth_cookie_token(cookies, "seedweb_csrf", ref csrf);
-    let request_path = web_framework_request_path(request.target);
     let health_live = request.method == "GET" && request_path == "/health/live";
     let health_ready = request.method == "GET" && request_path == "/health/ready";
     let signed_in = false; let user_id = 0; let csrf_hash = ""; let expiry = 0;
@@ -905,6 +906,9 @@ fn handle(db: int, secure: bool, trusted_proxy: string,
       }
     }
   }
+  if db != 0 && status == 200 && cms_starts_with(content_type, "text/html") {
+    body = plugins_filter_public_html(request_path, body);
+  }
   let response = http_response_headers(status, reason, content_type, headers, body, false);
   match http_write_all_with_timeout(ref socket, response, write_timeout_ms) {
     Result.Ok(sent) => { }
@@ -1260,6 +1264,7 @@ fn main() {
     Result.Ok(done) => { }
   }
   let _theme = cms_theme_init(db);
+  let _plugins = plugins_init(db);
   let _ext_analytics = cms_external_analytics_init(db);
   let oidc = web_auth_oidc_config_empty();
   if !web_auth_oidc_config_load(get(ref a, 4), ref oidc) {

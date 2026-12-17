@@ -415,3 +415,6 @@ admin_err_theme_manifest	Invalid theme.toml manifest
 lang_es	ES
 admin_ui_es	Spanish (es)
 admin_ui_lang_es	Spanish (es)
+admin_ui_plugins_enabled	Local plugins enabled
+admin_ui_plugins_hint	Comma-separated compiled-in plugin names (sample)
+admin_err_plugins	Invalid plugins configuration

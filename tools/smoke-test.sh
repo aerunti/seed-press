@@ -785,11 +785,68 @@ expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/pages
 expect_code 200 "http://127.0.0.1:$PORT/es/pages/equipe-renomeada"
 grep -q '<html lang="es">' "$WORK/body" && grep -q '<h1>Nuestro Equipo</h1>' "$WORK/body" && grep -q '<strong>español</strong>' "$WORK/body" || fail "es content translation missing"
 
+# ---- in-process local plugin API (content/html/event hooks) -----------------
+expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/settings" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'site_name=SeedPress Teste' \
+  --data-urlencode 'tagline=Modelo' --data-urlencode "site_url=http://127.0.0.1:$PORT" \
+  --data-urlencode 'theme_color=#0f766e' --data-urlencode 'font_family=serif' \
+  --data-urlencode 'default_locale=en' --data-urlencode 'supported_locales=en,pt-BR,es' \
+  --data-urlencode 'logo_url=' --data-urlencode 'favicon_url=' --data-urlencode 'social_image=' \
+  --data-urlencode 'hero_title=Hero' --data-urlencode 'hero_text=Texto' \
+  --data-urlencode 'footer_text=Rodape' --data-urlencode 'blog_title=Noticias' \
+  --data-urlencode 'analytics_provider=ga4' --data-urlencode 'analytics_provider_id=G-SMOKE123' \
+  --data-urlencode 'comments_enabled=1' --data-urlencode 'comment_notify_email=' \
+  --data-urlencode 'admin_locale=en' --data-urlencode 'plugins_enabled=sample'
+[ "$(sql "select value from seedpress_settings where key='plugins_enabled'")" = sample ] || fail "plugins_enabled not saved"
+expect_code 200 "http://127.0.0.1:$PORT/"
+grep -q 'name="seedpress-plugin-sample"' "$WORK/body" || fail "plugin public HTML filter missing"
+expect_code 422 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/settings" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'site_name=SeedPress Teste' \
+  --data-urlencode 'tagline=Modelo' --data-urlencode "site_url=http://127.0.0.1:$PORT" \
+  --data-urlencode 'theme_color=#0f766e' --data-urlencode 'font_family=serif' \
+  --data-urlencode 'default_locale=en' --data-urlencode 'supported_locales=en,pt-BR,es' \
+  --data-urlencode 'logo_url=' --data-urlencode 'favicon_url=' --data-urlencode 'social_image=' \
+  --data-urlencode 'hero_title=Hero' --data-urlencode 'hero_text=Texto' \
+  --data-urlencode 'footer_text=Rodape' --data-urlencode 'blog_title=Noticias' \
+  --data-urlencode 'analytics_provider=ga4' --data-urlencode 'analytics_provider_id=G-SMOKE123' \
+  --data-urlencode 'comments_enabled=1' --data-urlencode 'comment_notify_email=' \
+  --data-urlencode 'admin_locale=en' --data-urlencode 'plugins_enabled=bad!name'
+grep -q 'Invalid plugins configuration' "$WORK/body" || fail "invalid plugin config not rejected"
+[ "$(sql "select value from seedpress_settings where key='plugins_enabled'")" = sample ] || fail "invalid plugin config changed setting"
+expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/pages" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'id=0' --data-urlencode 'slug=plugin-demo' \
+  --data-urlencode 'title=Plugin Demo' --data-urlencode 'published=1' --data-urlencode 'publish_at=' \
+  --data-urlencode 'meta_title=' --data-urlencode 'meta_description=' --data-urlencode 'og_image=' \
+  --data-urlencode $'body=## Demo\n\nMarker [SAMPLE_PLUGIN] here.'
+sql "select body from seedpress_pages where slug='plugin-demo'" | grep -q '\*Sample plugin active\*' || fail "plugin content filter not applied"
+expect_code 200 "http://127.0.0.1:$PORT/pages/plugin-demo"
+grep -q '<em>Sample plugin active</em>' "$WORK/body" && grep -q 'name="seedpress-plugin-sample"' "$WORK/body" || fail "plugin filtered page missing"
+[ "$(sql "select count(*) from seedpress_audit_log where action='page.save' and detail like '%[plugin-sample]%'")" -ge 1 ] || fail "plugin event hook not called"
+expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/settings" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'site_name=SeedPress Teste' \
+  --data-urlencode 'tagline=Modelo' --data-urlencode "site_url=http://127.0.0.1:$PORT" \
+  --data-urlencode 'theme_color=#0f766e' --data-urlencode 'font_family=serif' \
+  --data-urlencode 'default_locale=en' --data-urlencode 'supported_locales=en,pt-BR,es' \
+  --data-urlencode 'logo_url=' --data-urlencode 'favicon_url=' --data-urlencode 'social_image=' \
+  --data-urlencode 'hero_title=Hero' --data-urlencode 'hero_text=Texto' \
+  --data-urlencode 'footer_text=Rodape' --data-urlencode 'blog_title=Noticias' \
+  --data-urlencode 'analytics_provider=ga4' --data-urlencode 'analytics_provider_id=G-SMOKE123' \
+  --data-urlencode 'comments_enabled=1' --data-urlencode 'comment_notify_email=' \
+  --data-urlencode 'admin_locale=en' --data-urlencode 'plugins_enabled='
+[ "$(sql "select value from seedpress_settings where key='plugins_enabled'")" = "" ] || fail "plugins_enabled not cleared"
+expect_code 200 "http://127.0.0.1:$PORT/"
+grep -q 'name="seedpress-plugin-sample"' "$WORK/body" && fail "disabled plugin still injected HTML"
+expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/pages" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'id=0' --data-urlencode 'slug=plugin-off' \
+  --data-urlencode 'title=Plugin Off' --data-urlencode 'published=1' --data-urlencode 'publish_at=' \
+  --data-urlencode 'meta_title=' --data-urlencode 'meta_description=' --data-urlencode 'og_image=' \
+  --data-urlencode $'body=## Off\n\nMarker [SAMPLE_PLUGIN] here.'
+sql "select body from seedpress_pages where slug='plugin-off'" | grep -q '\[SAMPLE_PLUGIN\]' || fail "disabled plugin still filtered content"
 rows=$(sql "select count(*) from seedpress_pages where slug='equipe-renomeada'")
 [ "$rows" = 1 ] || fail "page not persisted in database"
 stored_body=$(sql "select body from seedpress_pages where slug='equipe-renomeada'")
 printf '%s' "$stored_body" | grep -q '\*\*dedicada\*\*' || fail "markdown not stored in database"
 {
   echo "seedpress-smoke-test $(date -Is) ok"
-  echo "public + i18n(content/UI/routing/pt-BR/en) + SEO/sitemap/robots + settings/theme + lifecycle(markdown/preview/revisions/trash/schedule/301) + taxonomies/search/menu + media + RBAC(users/reset) + XSS/CSRF + analytics(filters/export/retention/utm)/audit(retention)/2fa(recovery/reset) + import(json/wxr/markdown) + contact(csrf/antispam/moderation) + comments(moderated/antispam/external-api) + themes(activate/override/upload) + hooks(webhook) + admin_i18n(en/es/errors) + i18n(es) + ga4(snippet/csp) + cache(html/template/i18n)/prune + export + DB persistence"
+  echo "public + i18n(content/UI/routing/pt-BR/en) + SEO/sitemap/robots + settings/theme + lifecycle(markdown/preview/revisions/trash/schedule/301) + taxonomies/search/menu + media + RBAC(users/reset) + XSS/CSRF + analytics(filters/export/retention/utm)/audit(retention)/2fa(recovery/reset) + import(json/wxr/markdown) + contact(csrf/antispam/moderation) + comments(moderated/antispam/external-api) + themes(activate/override/upload) + hooks(webhook) + admin_i18n(en/es/errors) + i18n(es) + ga4(snippet/csp) + plugins(content/html/event/toggle) + cache(html/template/i18n)/prune + export + DB persistence"
 } | tee "$ROOT/build/smoke-latest.txt"

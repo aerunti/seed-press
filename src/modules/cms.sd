@@ -483,9 +483,17 @@ pub fn cms_migrations_register(ref module_names: List[string],
   push(ref v16, "INSERT INTO seedpress_page_translations (page_id, locale, title, body, meta_title, meta_description, updated_at) SELECT id, 'pt-BR', 'Serviços', 'Publicação de páginas institucionais e artigos de blog com um layout modelo.\n\nPersonalize o tema pelo painel ou adapte os arquivos em templates/ para a identidade do seu projeto.', '', '', CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT) FROM seedpress_pages WHERE slug = 'services' ON CONFLICT (page_id, locale) DO NOTHING");
   push(ref v16, "INSERT INTO seedpress_page_translations (page_id, locale, title, body, meta_title, meta_description, updated_at) SELECT id, 'pt-BR', 'Contato', 'Este é um site modelo: troque este texto pelo endereço, e-mail e canais de atendimento da sua organização.\n\nUse o painel em /admin para atualizar esta página.', '', '', CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT) FROM seedpress_pages WHERE slug = 'contact' ON CONFLICT (page_id, locale) DO NOTHING");
   push(ref v16, "INSERT INTO seedpress_post_translations (post_id, locale, title, excerpt, body, meta_title, meta_description, updated_at) SELECT id, 'pt-BR', 'Bem-vindo ao SeedPress', 'Um exemplo de artigo guardado no banco e publicado pelo CMS.', 'Este é o primeiro artigo do SeedPress.\n\nO painel administrativo permite criar e editar artigos do blog e páginas institucionais.\n\nAdapte o layout em templates/ e as configurações em /admin/settings para começar.', '', '', CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT) FROM seedpress_posts WHERE slug = 'welcome-to-seedpress' ON CONFLICT (post_id, locale) DO NOTHING");
+  if !web_modules_postgres_libpq_migration_register(ref module_names,
+      ref versions, ref migration_keys, ref statement_starts,
+      ref statement_counts, ref statements, "cms", 16, "cms-english-default-v16", v16) {
+    return false;
+  }
+  let v17 = List[string]();
+  push(ref v17,
+      "INSERT INTO seedpress_settings (key, value) VALUES ('plugins_enabled', '') ON CONFLICT (key) DO NOTHING");
   return web_modules_postgres_libpq_migration_register(ref module_names,
       ref versions, ref migration_keys, ref statement_starts,
-      ref statement_counts, ref statements, "cms", 16, "cms-english-default-v16", v16);
+      ref statement_counts, ref statements, "cms", 17, "cms-plugins-v17", v17);
 }
 
 // ---- validation and persistence -------------------------------------------
@@ -588,6 +596,7 @@ fn cms_parse_datetime_local(raw: string, ref epoch: int) -> bool {
 
 fn cms_audit(conn: int, user_id: int, action: string, target_type: string,
     target_id: int, detail: string) -> bool {
+  detail = plugins_on_event(action, target_type, target_id, detail);
   let params = List[DbValue]();
   push(ref params, db_int(user_id));
   push(ref params, db_text(action));
@@ -713,7 +722,7 @@ fn cms_env_cstr(value: string) -> bytes {
   return out;
 }
 
-fn cms_env_get(name: string) -> string {
+pub fn cms_env_get(name: string) -> string {
   let key = cms_env_cstr(name);
   let ptr = 0;
   unsafe { ptr = getenv(bytes_ptr(key)); }
@@ -737,7 +746,7 @@ fn cms_env_get(name: string) -> string {
   return string_from_bytes(buf, n);
 }
 
-fn cms_env_set(name: string, value: string) {
+pub fn cms_env_set(name: string, value: string) {
   let key = cms_env_cstr(name);
   let val = cms_env_cstr(value);
   unsafe { let _rc = setenv(bytes_ptr(key), bytes_ptr(val), 1); }
@@ -1187,6 +1196,7 @@ fn cms_base_context_locale(conn: int, locale: string, path: string,
   cms_ensure(ref keys, ref values, "analytics_provider_id", "");
   cms_ensure(ref keys, ref values, "admin_locale", "en");
   cms_ensure(ref keys, ref values, "comments_enabled", "0");
+  cms_ensure(ref keys, ref values, "plugins_enabled", "");
   let default_locale = cms_default_locale(conn);
   if !cms_locale_valid(locale) { locale = default_locale; }
   let supported = List[string]();
@@ -3593,6 +3603,10 @@ fn cms_admin_page_save(context: WebRequestContext, conn: int,
      len(meta_title) > 200 || len(meta_description) > 500 {
     return cms_admin_form(conn, "page", id, locale, csrf, cms_admin_t(conn, "admin_err_013"));
   }
+  body = plugins_filter_content("page", slug, body);
+  if len(body) > CMS_BODY_MAX {
+    return cms_admin_form(conn, "page", id, locale, csrf, cms_admin_t(conn, "admin_err_013"));
+  }
   if locale != default_locale {
     if id <= 0 || len(slug) > CMS_SLUG_MAX {
       return cms_admin_form(conn, "page", id, locale, csrf, cms_admin_t(conn, "admin_err_050"));
@@ -3662,6 +3676,10 @@ fn cms_admin_post_save(context: WebRequestContext, conn: int,
      len(body) > CMS_BODY_MAX || len(meta_title) > 200 || len(meta_description) > 500 {
     return cms_admin_form(conn, "post", id, locale, csrf, cms_admin_t(conn, "admin_err_013"));
   }
+  body = plugins_filter_content("post", slug, body);
+  if len(body) > CMS_BODY_MAX {
+    return cms_admin_form(conn, "post", id, locale, csrf, cms_admin_t(conn, "admin_err_013"));
+  }
   if locale != default_locale {
     if id <= 0 {
       return cms_admin_form(conn, "post", id, locale, csrf, cms_admin_t(conn, "admin_err_050"));
@@ -3699,6 +3717,7 @@ fn cms_admin_settings_save(context: WebRequestContext, conn: int,
   let provider_raw = ""; let provider_id_raw = ""; let admin_locale_raw = "";
   let comments_enabled_raw = ""; let notify_email_raw = "";
   let hook_url_raw = ""; let hook_secret_raw = ""; let hook_events_raw = "";
+  let plugins_enabled_raw = "";
   let contact_notify_raw = ""; let moderation_url_raw = ""; let moderation_secret_raw = "";
   if !cms_required_field(form, "csrf", ref submitted) ||
      !cms_required_field(form, "site_name", ref site_name) ||
@@ -3723,6 +3742,7 @@ fn cms_admin_settings_save(context: WebRequestContext, conn: int,
      !cms_optional_field(form, "hook_url", ref hook_url_raw) ||
      !cms_optional_field(form, "hook_secret", ref hook_secret_raw) ||
      !cms_optional_field(form, "hook_events", ref hook_events_raw) ||
+     !cms_optional_field(form, "plugins_enabled", ref plugins_enabled_raw) ||
      !cms_optional_field(form, "contact_notify_email", ref contact_notify_raw) ||
      !cms_optional_field(form, "comment_moderation_url", ref moderation_url_raw) ||
      !cms_optional_field(form, "comment_moderation_secret", ref moderation_secret_raw) {
@@ -3843,6 +3863,14 @@ fn cms_admin_settings_save(context: WebRequestContext, conn: int,
   if len(hook_secret) > 200 || len(hook_events) > 300 {
     return cms_admin_settings(conn, csrf, cms_admin_t(conn, "admin_err_hook"));
   }
+  let plugins_enabled = cms_setting_get(conn, "plugins_enabled", "");
+  if cms_find_sub(form, "plugins_enabled=", 0) >= 0 {
+    let candidate_plugins = cms_trim_ws(plugins_enabled_raw);
+    if !plugins_config_valid(candidate_plugins) {
+      return cms_admin_settings(conn, csrf, cms_admin_t(conn, "admin_err_plugins"));
+    }
+    plugins_enabled = candidate_plugins;
+  }
   let admin_locale = cms_admin_locale(conn);
   if len(admin_locale_raw) > 0 {
     if !cms_admin_locale_valid(admin_locale_raw) {
@@ -3872,6 +3900,7 @@ fn cms_admin_settings_save(context: WebRequestContext, conn: int,
      !cms_setting_set(conn, "hook_url", hook_url) ||
      !cms_setting_set(conn, "hook_secret", hook_secret) ||
      !cms_setting_set(conn, "hook_events", hook_events) ||
+     !cms_setting_set(conn, "plugins_enabled", plugins_enabled) ||
      !cms_setting_set(conn, "contact_notify_email", contact_notify_email) ||
      !cms_setting_set(conn, "comment_moderation_url", moderation_url) ||
      !cms_setting_set(conn, "comment_moderation_secret", moderation_secret) {
@@ -3879,6 +3908,7 @@ fn cms_admin_settings_save(context: WebRequestContext, conn: int,
         cms_admin_t(conn, "admin_err_038"));
   }
   let _sync = cms_external_analytics_init(conn);
+  let _plugins = plugins_init(conn);
   let _a = cms_audit(conn, context.user_id, "settings.save", "settings", 0, "");
   return cms_redirect("/admin");
 }
@@ -6058,7 +6088,7 @@ fn cms_trim_ws(s: string) -> string {
   return s[start..end];
 }
 
-fn cms_starts_with(s: string, prefix: string) -> bool {
+pub fn cms_starts_with(s: string, prefix: string) -> bool {
   if len(s) < len(prefix) { return false; }
   let i = 0;
   while i < len(prefix) {

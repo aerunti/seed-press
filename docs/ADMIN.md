@@ -167,6 +167,11 @@ rejected after use, expiry or account deactivation.
   also edits optional outbound webhook hooks: `hook_url`, `hook_secret` and
   comma-separated `hook_events` (`contact.received`, `comment.pending`,
   `comment.approved`); events POST JSON with HMAC-SHA256 signature.
+- **Local plugins**: `plugins_enabled` in `/admin/settings` is a comma-separated
+  allowlist of plugins compiled into the binary (`src/modules/plugins.sd`;
+  currently `sample`). Plugins expose content, public HTML and audit event
+  hooks; unknown/invalid names are rejected (`admin_err_plugins`). No dynamic
+  plugin upload/loading.
   `/admin/settings` offers optional Plausible/Umami Cloud/GA4 snippet (off by default; GA4 uses
   a validated `G-...` ID and a local `/ga4-init.js`; enabling any loads a
   third-party script and requires consent/LGPD documentation). Administrators

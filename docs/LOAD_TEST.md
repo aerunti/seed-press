@@ -285,7 +285,8 @@ a JSON event (`{"event","time","data"}`) with `X-SeedPress-Event` and optional
 `X-SeedPress-Signature: sha256=<HMAC-SHA256(secret,body)>` headers (HTTP/HTTPS,
 IPv4, 3 s timeout); failures are logged and never block the user operation.
 This is the outbound hook/extension surface (external integrations can consume
-it); in-process PHP-style plugins and theme upload/marketplace remain pending.
+it); in-process local plugin API, theme upload and outbound hooks are now
+implemented; the public theme marketplace remains pending.
 Smoke runs a local webhook receiver and verifies contact/comment events,
 payload contents and HMAC signature. Public cached/dynamic load paths are
 unchanged.
@@ -375,3 +376,12 @@ uncached. Smoke verifies English default home/page UI, pt-BR translated seeded
 page and content, `/pt-br/contact`, Accept-Language detection to pt-BR,
 English admin default, and admin pt-BR/en/es switching. Public load paths are
 unchanged for default English browsers.
+
+## Note — in-process local plugin API (2026-12-17)
+
+Migration v17 adds `plugins_enabled` (allowlist of compiled-in local plugins).
+The public HTML filter runs only in the handler path and is skipped for cache
+hits (the cache stores the already-filtered body and admin settings saves bump
+the cache), so default cached throughput is unchanged; enabling a plugin adds
+only its in-process string transforms, with no dynamic code loading or DB
+query per request (enabled set is cached in process env).
