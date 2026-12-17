@@ -1,0 +1,361 @@
+//! Server-side HTML templates with escaped interpolation by default.
+//!
+//! Supported syntax (templates are trusted application source; every dynamic
+//! value is HTML-escaped):
+//! - `{{key}}` — escaped substitution; `key.field` selects a field value.
+//! - `{{#if key}}...{{else}}...{{/if}}` — conditional; falsy values are "",
+//!   "0", and "false". The else branch is optional. Directives nest.
+//! - `{{#each name}}...{{/each}}` — repeats the body once per element found
+//!   in the context as `name_0`, `name_1`, ... with optional `name_N.field`
+//!   entries. Inside the body, `{{name}}` and `{{name.field}}` refer to the
+//!   current element, including inside nested directives and included
+//!   partials.
+//! - `{{> name}}` — includes a named partial supplied to
+//!   `web_template_render_with_partials`; partials may contain any of the
+//!   directives above.
+//!
+//! Unknown keys, unmatched/stray directive tags, malformed placeholders, and
+//! size limits fail without assigning a partial result to `output`.
+
+fn web_template_key_valid(key: string) -> bool {
+  if len(key) == 0 || len(key) > 120 { return false; }
+  let i = 0;
+  while i < len(key) {
+    let c = byte_at(key, i);
+    if !((c >= 48 && c <= 57) || (c >= 65 && c <= 90) ||
+         (c >= 97 && c <= 122) || c == 45 || c == 46 || c == 95) {
+      return false;
+    }
+    i = i + 1;
+  }
+  return true;
+}
+
+fn web_template_append(ref output: string, fragment: string) -> bool {
+  if len(fragment) > 1048576 - len(output) { return false; }
+  output = output + fragment;
+  return true;
+}
+
+fn web_template_escape_append(ref output: string, value: string) -> bool {
+  let segment = 0; let i = 0;
+  while i < len(value) {
+    let c = byte_at(value, i);
+    let replacement = "";
+    if c == 38 { replacement = "&amp;"; }
+    else if c == 60 { replacement = "&lt;"; }
+    else if c == 62 { replacement = "&gt;"; }
+    else if c == 34 { replacement = "&quot;"; }
+    else if c == 39 { replacement = "&#39;"; }
+    if replacement != "" {
+      if !web_template_append(ref output, value[segment..i]) ||
+         !web_template_append(ref output, replacement) { return false; }
+      i = i + 1; segment = i;
+    } else { i = i + 1; }
+  }
+  return web_template_append(ref output, value[segment..len(value)]);
+}
+
+fn web_template_context_index(keys: List[string], key: string) -> int {
+  let i = 0;
+  while i < len(keys) {
+    if get(ref keys, i) == key { return i; }
+    i = i + 1;
+  }
+  return -1;
+}
+
+fn web_template_context_valid(keys: List[string],
+    values: List[string]) -> bool {
+  if len(keys) != len(values) || len(keys) > 256 { return false; }
+  let k = 0;
+  while k < len(keys) {
+    let key = get(ref keys, k);
+    if !web_template_key_valid(key) { return false; }
+    let j = 0;
+    while j < k {
+      if get(ref keys, j) == key { return false; }
+      j = j + 1;
+    }
+    k = k + 1;
+  }
+  return true;
+}
+
+fn web_template_find(text: string, needle: string, from: int) -> int {
+  let start = from;
+  if start < 0 { start = 0; }
+  let i = start;
+  while i + len(needle) <= len(text) {
+    let j = 0; let matched = true;
+    while j < len(needle) {
+      if byte_at(text, i + j) != byte_at(needle, j) {
+        matched = false; break;
+      }
+      j = j + 1;
+    }
+    if matched { return i; }
+    i = i + 1;
+  }
+  return -1;
+}
+
+fn web_template_replace_all(text: string, from_text: string,
+    to_text: string) -> string {
+  let output = "";
+  let cursor = 0;
+  while true {
+    let pos = web_template_find(text, from_text, cursor);
+    if pos < 0 {
+      output = output + text[cursor..len(text)];
+      break;
+    }
+    output = output + text[cursor..pos] + to_text;
+    cursor = pos + len(from_text);
+  }
+  return output;
+}
+
+fn web_template_trim_spaces(text: string) -> string {
+  let start = 0;
+  let end = len(text);
+  while start < end && (byte_at(text, start) == 32 ||
+         byte_at(text, start) == 9) {
+    start = start + 1;
+  }
+  while end > start && (byte_at(text, end - 1) == 32 ||
+         byte_at(text, end - 1) == 9) {
+    end = end - 1;
+  }
+  return text[start..end];
+}
+
+fn web_template_truthy(value: string) -> bool {
+  return value != "" && value != "0" && value != "false";
+}
+
+fn web_template_starts_with(text: string, prefix: string) -> bool {
+  if len(text) < len(prefix) { return false; }
+  let i = 0;
+  while i < len(prefix) {
+    if byte_at(text, i) != byte_at(prefix, i) { return false; }
+    i = i + 1;
+  }
+  return true;
+}
+
+fn web_template_element_exists(keys: List[string], name: string,
+    index: int) -> bool {
+  let base = name + "_" + str(index);
+  let i = 0;
+  while i < len(keys) {
+    let key = get(ref keys, i);
+    if key == base || web_template_starts_with(key, base + ".") {
+      return true;
+    }
+    i = i + 1;
+  }
+  return false;
+}
+
+// Finds the {{else}} (depth 1, optional) and closing tag matching the opener
+// whose body starts at `body_start`. `else_tag` may be "" to skip else scan.
+fn web_template_find_matching(text: string, body_start: int,
+    open_tag: string, else_tag: string, end_tag: string,
+    ref else_pos: int, ref end_pos: int) -> bool {
+  else_pos = -1; end_pos = -1;
+  let depth = 1;
+  let pos = body_start;
+  while pos <= len(text) {
+    let next_open = web_template_find(text, open_tag, pos);
+    let next_else = -1;
+    if else_tag != "" { next_else = web_template_find(text, else_tag, pos); }
+    let next_end = web_template_find(text, end_tag, pos);
+    let nearest = -1; let kind = 0;
+    if next_open >= 0 { nearest = next_open; kind = 1; }
+    if next_else >= 0 && (nearest < 0 || next_else < nearest) {
+      nearest = next_else; kind = 2;
+    }
+    if next_end >= 0 && (nearest < 0 || next_end < nearest) {
+      nearest = next_end; kind = 3;
+    }
+    if nearest < 0 { return false; }
+    if kind == 1 {
+      depth = depth + 1;
+      pos = nearest + len(open_tag);
+    } else if kind == 2 {
+      if depth != 1 || else_pos >= 0 { return false; }
+      else_pos = nearest;
+      pos = nearest + len(else_tag);
+    } else {
+      depth = depth - 1;
+      if depth == 0 { end_pos = nearest; return true; }
+      pos = nearest + len(end_tag);
+    }
+  }
+  return false;
+}
+
+fn web_template_expand(template: string, keys: List[string],
+    values: List[string], partial_keys: List[string],
+    partial_values: List[string], ref ok: bool) -> string {
+  ok = true;
+  let text = template;
+  let iteration = 0;
+  while iteration < 512 {
+    iteration = iteration + 1;
+    if len(text) > 1048576 { ok = false; return ""; }
+    // Includes first so partial bodies join each/if expansion in this loop.
+    let include_pos = web_template_find(text, "{{>", 0);
+    if include_pos >= 0 {
+      let name_end = web_template_find(text, "}}", include_pos + 3);
+      if name_end < 0 { ok = false; return ""; }
+      let name = web_template_trim_spaces(
+          text[include_pos + 3..name_end]);
+      if !web_template_key_valid(name) { ok = false; return ""; }
+      let pindex = web_template_context_index(partial_keys, name);
+      if pindex < 0 { ok = false; return ""; }
+      text = text[0..include_pos] + get(ref partial_values, pindex) +
+          text[name_end + 2..len(text)];
+      continue;
+    }
+    // Each expands before if so bodies can use per-element conditions.
+    let each_pos = web_template_find(text, "{{#each ", 0);
+    if each_pos >= 0 {
+      let name_end = web_template_find(text, "}}", each_pos + 8);
+      if name_end < 0 { ok = false; return ""; }
+      let name = web_template_trim_spaces(text[each_pos + 8..name_end]);
+      if !web_template_key_valid(name) { ok = false; return ""; }
+      let dummy_else = -1; let end_pos = -1;
+      if !web_template_find_matching(text, name_end + 2, "{{#each ", "",
+          "{{/each}}", ref dummy_else, ref end_pos) {
+        ok = false; return "";
+      }
+      let body = text[name_end + 2..end_pos];
+      let replacement = "";
+      let index = 0;
+      while index < 1024 && web_template_element_exists(keys, name, index) {
+        let base = name + "_" + str(index);
+        let clone = body;
+        clone = web_template_replace_all(clone, "{{#each " + name + ".",
+            "{{#each " + base + ".");
+        clone = web_template_replace_all(clone, "{{#each " + name + "}}",
+            "{{#each " + base + "}}");
+        clone = web_template_replace_all(clone, "{{#if " + name + ".",
+            "{{#if " + base + ".");
+        clone = web_template_replace_all(clone, "{{#if " + name + "}}",
+            "{{#if " + base + "}}");
+        clone = web_template_replace_all(clone, "{{" + name + ".",
+            "{{" + base + ".");
+        clone = web_template_replace_all(clone, "{{" + name + "}}",
+            "{{" + base + "}}");
+        replacement = replacement + clone;
+        if len(replacement) > 1048576 { ok = false; return ""; }
+        index = index + 1;
+      }
+      text = text[0..each_pos] + replacement +
+          text[end_pos + 9..len(text)];
+      continue;
+    }
+    let if_pos = web_template_find(text, "{{#if ", 0);
+    if if_pos >= 0 {
+      let key_end = web_template_find(text, "}}", if_pos + 6);
+      if key_end < 0 { ok = false; return ""; }
+      let key = web_template_trim_spaces(text[if_pos + 6..key_end]);
+      if !web_template_key_valid(key) { ok = false; return ""; }
+      let kindex = web_template_context_index(keys, key);
+      if kindex < 0 { ok = false; return ""; }
+      let else_pos = -1; let end_pos = -1;
+      if !web_template_find_matching(text, key_end + 2, "{{#if ",
+          "{{else}}", "{{/if}}", ref else_pos, ref end_pos) {
+        ok = false; return "";
+      }
+      let chosen = "";
+      if web_template_truthy(get(ref values, kindex)) {
+        if else_pos >= 0 {
+          chosen = text[key_end + 2..else_pos];
+        } else {
+          chosen = text[key_end + 2..end_pos];
+        }
+      } else if else_pos >= 0 {
+        chosen = text[else_pos + 8..end_pos];
+      }
+      text = text[0..if_pos] + chosen + text[end_pos + 7..len(text)];
+      continue;
+    }
+    if web_template_find(text, "{{/if}}", 0) >= 0 ||
+       web_template_find(text, "{{/each}}", 0) >= 0 ||
+       web_template_find(text, "{{else}}", 0) >= 0 {
+      ok = false; return "";
+    }
+    break;
+  }
+  if len(text) > 1048576 { ok = false; return ""; }
+  return text;
+}
+
+fn web_template_interpolate(text: string, keys: List[string],
+    values: List[string], ref output: string) -> bool {
+  let rendered = "";
+  let cursor = 0;
+  while cursor < len(text) {
+    if byte_at(text, cursor) == 123 && cursor + 1 < len(text) &&
+       byte_at(text, cursor + 1) == 123 {
+      let end = cursor + 2;
+      while end + 1 < len(text) &&
+          !(byte_at(text, end) == 125 && byte_at(text, end + 1) == 125) {
+        end = end + 1;
+      }
+      if end + 1 >= len(text) { return false; }
+      let key = text[cursor + 2..end];
+      if !web_template_key_valid(key) { return false; }
+      let index = web_template_context_index(keys, key);
+      if index < 0 || !web_template_escape_append(ref rendered,
+          get(ref values, index)) { return false; }
+      cursor = end + 2;
+    } else {
+      let start = cursor;
+      cursor = cursor + 1;
+      while cursor < len(text) &&
+          !(byte_at(text, cursor) == 123 && cursor + 1 < len(text) &&
+            byte_at(text, cursor + 1) == 123) {
+        cursor = cursor + 1;
+      }
+      if !web_template_append(ref rendered, text[start..cursor]) {
+        return false;
+      }
+    }
+  }
+  output = rendered;
+  return true;
+}
+
+/// Renders `{{key}}` placeholders with HTML-escaped context values.
+/// Templates are trusted application source; all dynamic values are escaped.
+/// Unknown/duplicate keys, malformed placeholders, or size limits fail without
+/// assigning a partial result to `output`.
+pub fn web_template_render(template: string, keys: List[string],
+    values: List[string], ref output: string) -> bool {
+  let no_partials = List[string]();
+  return web_template_render_with_partials(template, keys, values,
+      no_partials, no_partials, ref output);
+}
+
+/// Renders a template allowing `{{> name}}` includes resolved from the
+/// partial key/value lists. Directive and failure semantics are documented at
+/// the top of this file.
+pub fn web_template_render_with_partials(template: string,
+    keys: List[string], values: List[string],
+    partial_keys: List[string], partial_values: List[string],
+    ref output: string) -> bool {
+  if len(template) > 262144 ||
+     !web_template_context_valid(keys, values) ||
+     !web_template_context_valid(partial_keys, partial_values) {
+    return false;
+  }
+  let ok = true;
+  let expanded = web_template_expand(template, keys, values, partial_keys,
+      partial_values, ref ok);
+  if !ok { return false; }
+  return web_template_interpolate(expanded, keys, values, ref output);
+}

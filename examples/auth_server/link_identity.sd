@@ -1,0 +1,87 @@
+import "../../src/postgres/src/postgres_ffi.sd";
+import "../../src/web_auth/src/web_auth_postgres_libpq.sd";
+import "../../src/datetime/src/datetime.sd";
+
+fn auth_link_identity_uuid_valid(value: string) -> bool {
+  if len(value) != 36 { return false; }
+  let i = 0;
+  while i < len(value) {
+    let c = byte_at(value, i);
+    if i == 8 || i == 13 || i == 18 || i == 23 {
+      if c != 45 { return false; }
+    } else if !((c >= 48 && c <= 57) || (c >= 65 && c <= 70) ||
+                (c >= 97 && c <= 102)) { return false; }
+    i = i + 1;
+  }
+  return true;
+}
+
+fn auth_link_identity_uuid_lower(value: string) -> string {
+  let out = ""; let i = 0;
+  while i < len(value) {
+    let c = byte_at(value, i);
+    if c >= 65 && c <= 90 { c = c + 32; }
+    out = out + str(rune(c)); i = i + 1;
+  }
+  return out;
+}
+
+fn main() {
+  let a = args();
+  if len(a) != 5 {
+    die("usage: auth_link_identity PG_CONNINFO ACTIVE_ACCOUNT_EMAIL IDENTITY_MODE KEY1 KEY2; tenant_object uses tid/oid, issuer_subject uses iss/sub; configure libpq .pgpass");
+  }
+  let email = get(ref a, 1);
+  let mode = get(ref a, 2);
+  let key1 = get(ref a, 3);
+  let key2 = get(ref a, 4);
+  if len(email) == 0 || len(email) > 320 || len(key1) == 0 ||
+     len(key1) > 2048 || len(key2) == 0 || len(key2) > 512 {
+    die("account email or OIDC identity key is invalid");
+  }
+  let provider_key = "";
+  if mode == "tenant_object" {
+    if !auth_link_identity_uuid_valid(key1) ||
+       !auth_link_identity_uuid_valid(key2) {
+      die("tenant_object mode requires tid and oid UUID values");
+    }
+    key1 = auth_link_identity_uuid_lower(key1);
+    key2 = auth_link_identity_uuid_lower(key2);
+    provider_key = "oidc_tenant_object";
+  } else if mode == "issuer_subject" {
+    if len(key1) < 8 || key1[0..8] != "https://" {
+      die("issuer_subject mode requires an HTTPS iss value");
+    }
+    provider_key = "oidc_issuer_subject";
+  } else {
+    die("identity mode must match config/oidc.env");
+  }
+  let db = pgf_open(get(ref a, 0));
+  if db == 0 { die("database connection failed: " + pgf_open_error()); }
+  let now = time_now_seconds();
+  match web_auth_postgres_libpq_migrate(db, now) {
+    Result.Ok(changed) => { }
+    Result.Err(error) => { pgf_close(db); die("auth schema migration failed: " + error); }
+  }
+  let params = List[DbValue](); push(ref params, db_text(email));
+  let account = pgf_run(db,
+      "SELECT id FROM seedweb_users WHERE lower(email) = lower($1) AND is_active = 1 LIMIT 2",
+      params);
+  if !db_result_ok(ref account) {
+    pgf_close(db); die("account lookup failed: " + db_result_error(ref account));
+  }
+  if db_result_row_count(ref account) != 1 {
+    pgf_close(db); die("exactly one active local account must match the selected email");
+  }
+  let user_id = db_as_int(db_result_value(ref account, 0, 0));
+  match web_auth_postgres_libpq_external_identity_link(db, provider_key,
+      key1, key2, user_id, now) {
+    Result.Ok(already_linked) => {
+      pgf_close(db);
+      print("OIDC identity linked to the explicitly selected active account");
+    }
+    Result.Err(error) => {
+      pgf_close(db); die("OIDC identity link failed: " + error);
+    }
+  }
+}

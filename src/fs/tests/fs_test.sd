@@ -1,0 +1,223 @@
+import "../src/fs.sd";
+
+fn check(ok: bool, msg: string) {
+  if !ok {
+    print(msg);
+    die("fs test failed");
+  }
+}
+
+fn resource_list_open_failure(path: string) -> Result[int, string] {
+  let outputs = List[FsOut]();
+  push(ref outputs, fs_out_open("seed_lib_list_partial.txt"));
+  let second = fs_try_out_open(path)?;
+  push(ref outputs, second);
+  return Result.Ok(len(outputs));
+}
+
+fn main() {
+  {
+    let path = "seed_lib_fs_test.txt";
+    let wrote = fs_write_text(path, "um\ndois\n");
+    match wrote {
+      Result.Ok(n) => { check(n == 8, "write count"); }
+      Result.Err(e) => { check(false, e); }
+    }
+    check(fs_read_text_fatal(path) == "um\ndois\n", "read text");
+
+    let lines = fs_read_lines_fatal(path);
+    check(len(lines) == 2, "read lines count");
+    check(lines[1] == "dois", "read line 1");
+
+    let appended = fs_append_text(path, "tres\n");
+    match appended {
+      Result.Ok(n) => { check(n == 5, "append count"); }
+      Result.Err(e) => { check(false, e); }
+    }
+    check(fs_read_text_fatal(path) == "um\ndois\ntres\n", "after append");
+
+    let written = fs_write_lines(path, lines);
+    match written {
+      Result.Ok(n) => { check(n == 8, "write lines count"); }
+      Result.Err(e) => { check(false, e); }
+    }
+    check(fs_read_text_fatal(path) == "um\ndois\n", "write lines content");
+
+    let copied = fs_copy_text(path, "seed_lib_fs_copy.txt");
+    match copied {
+      Result.Ok(n) => { check(n == 8, "copy count"); }
+      Result.Err(e) => { check(false, e); }
+    }
+    check(fs_read_text_fatal("seed_lib_fs_copy.txt") == "um\ndois\n",
+          "copy content");
+
+    let bad = fs_write_text("/no/such/dir/seed_lib.txt", "x");
+    match bad {
+      Result.Ok(n) => { check(false, "bad write accepted"); }
+      Result.Err(e) => { check(e == "not found", "bad write error"); }
+    }
+
+    match fs_try_read_text(path) {
+      Result.Ok(s) => { check(s == "um\ndois\n", "read text result"); }
+      Result.Err(e) => { check(false, e); }
+    }
+    match fs_try_read_text("/no/such/dir/seed_lib.txt") {
+      Result.Ok(s) => { check(false, "missing read accepted"); }
+      Result.Err(e) => { check(e == "not found", "read error"); }
+    }
+
+    match fs_try_read_lines(path) {
+      Result.Ok(lines) => {
+        check(len(lines) == 2, "try lines count");
+        check(lines[0] == "um", "try line 0");
+      }
+      Result.Err(e) => { check(false, e); }
+    }
+    match fs_try_read_lines("/no/such/dir/seed_lib.txt") {
+      Result.Ok(lines) => { check(false, "missing lines accepted"); }
+      Result.Err(e) => { check(e == "not found", "lines error"); }
+    }
+
+    let out = fs_out_open("seed_lib_out.txt");
+    check(fs_out_write(ref out, "hi") == 2, "out write");
+
+  }
+  check(fs_read_text_fatal("seed_lib_out.txt") == "hi", "out content");
+
+  check(mem_live() == 0, "resource leak before try_out");
+  match fs_try_out_open("seed_lib_try_out.txt") {
+    Result.Ok(o) => {
+      check(fs_out_write(ref o, "ok") == 2, "try_out write");
+      check(mem_live() == 1, "try_out owns one handle");
+    }
+    Result.Err(e) => { check(false, e); }
+  }
+  check(mem_live() == 0, "try_out leak");
+  match fs_try_out_open("/no/such/dir/seed_lib.txt") {
+    Result.Ok(o) => { check(false, "try_out accepted a bad path"); }
+    Result.Err(e) => { check(e == "not found", "try_out error"); }
+  }
+  check(mem_live() == 0, "try_out error leak");
+
+  match fs_read_lines_with("seed_lib_out.txt", "extra") {
+    Result.Ok(lines) => {
+      check(len(lines) == 2, "lines_with count");
+      check(lines[1] == "extra", "lines_with marker");
+    }
+    Result.Err(e) => { check(false, e); }
+  }
+  match fs_read_lines_with("/no/such/dir/seed_lib.txt", "x") {
+    Result.Ok(lines) => { check(false, "lines_with accepted a bad path"); }
+    Result.Err(e) => { check(e == "not found", "lines_with error"); }
+  }
+  check(mem_live() == 0, "lines_with leak");
+
+  match fs_try_read_text("/no/such/dir/seed_lib.txt") {
+    Result.Ok(s) => { check(false, "try_read_text accepted a bad path"); }
+    Result.Err(e) => { check(e == "not found", "try_read_text error"); }
+  }
+  match fs_copy_text("/no/such/dir/seed_lib.txt", "seed_lib_copy_out.txt") {
+    Result.Ok(n) => { check(false, "copy_text accepted a bad source"); }
+    Result.Err(e) => { check(e == "not found", "copy_text error"); }
+  }
+  check(mem_live() == 0, "try_read/copy recoverable leak");
+
+  check(mem_live() == 0, "before open_with");
+  match fs_try_out_open_with("seed_lib_out_with.txt", "hi") {
+    Result.Ok(o) => { check(mem_live() == 1, "open_with owns one handle"); }
+    Result.Err(e) => { check(false, e); }
+  }
+  check(mem_live() == 0, "open_with leak");
+  match fs_try_out_open_with("/no/such/dir/seed_lib.txt", "x") {
+    Result.Ok(o) => { check(false, "open_with accepted a bad path"); }
+    Result.Err(e) => { check(e == "not found", "open_with error"); }
+  }
+  check(mem_live() == 0, "open_with error leak");
+  {
+    let outputs = List[FsOut]();
+    push(ref outputs, fs_out_open("seed_lib_list_first.txt"));
+    push(ref outputs, fs_out_open("seed_lib_list_second.txt"));
+    check(fs_out_write(ref outputs[0], "first") == 5, "list borrowed write");
+    let removed = remove_at(ref outputs, 1);
+    check(fs_out_write(ref removed, "second") == 6, "list removed write");
+  }
+  check(mem_live() == 0, "resource list leak");
+  check(fs_read_text_fatal("seed_lib_list_first.txt") == "first", "list first content");
+  check(fs_read_text_fatal("seed_lib_list_second.txt") == "second", "list second content");
+  match resource_list_open_failure("/no/such/dir/seed_lib.txt") {
+    Result.Ok(n) => { check(false, "list accepted a bad path"); }
+    Result.Err(e) => { check(e == "not found", "list open error"); }
+  }
+  check(mem_live() == 0, "resource list failure leak");
+
+  // CRLF file and existence probe.
+  {
+    match fs_write_text("seed_lib_crlf.txt", "um\r\ndois\r\n") {
+      Result.Ok(n) => { check(n == 10, "crlf write count"); }
+      Result.Err(e) => { check(false, e); }
+    }
+    let crlf = fs_read_lines_fatal("seed_lib_crlf.txt");
+    check(len(crlf) == 2, "crlf read count");
+    check(crlf[0] == "um", "crlf line 0");
+    check(crlf[1] == "dois", "crlf line 1");
+    check(fs_exists("seed_lib_crlf.txt"), "exists true");
+    check(!fs_exists("/no/such/dir/seed_lib.txt"), "exists false");
+    check(fs_exists("."), "exists directory");
+  }
+
+  // kind, listing, paths, mkdir/remove/rename (G7)
+  {
+    check(fs_kind("seed_lib_crlf.txt") == FS_KIND_FILE, "kind file");
+    check(fs_is_file("seed_lib_crlf.txt"), "is_file");
+    check(fs_kind(".") == FS_KIND_DIR, "kind dir");
+    check(fs_is_dir("."), "is_dir");
+    check(fs_kind("/no/such/path-xyz") == FS_KIND_MISSING, "kind missing");
+    check(!fs_is_file("/no/such/path-xyz"), "missing is not file");
+    match fs_list(".") {
+      Result.Ok(names) => {
+        check(len(names) >= 1, "list non-empty");
+        let found = false;
+        let i = 0;
+        while i < len(names) {
+          if names[i] == "seed_lib_crlf.txt" { found = true; }
+          check(names[i] != "." && names[i] != "..", "list has no dot entries");
+          i = i + 1;
+        }
+        check(found, "list contains written file");
+      }
+      Result.Err(e) => { check(false, "list failed: " + e); }
+    }
+    match fs_list("/no/such/dir-xyz") {
+      Result.Ok(names) => { check(false, "list of missing dir accepted"); }
+      Result.Err(e) => { check(len(e) > 0, "list missing dir error"); }
+    }
+    check(fs_join("a", "b") == "a/b", "join plain");
+    check(fs_join("a/", "b") == "a/b", "join trailing slash");
+    check(fs_join("a", "/b") == "/b", "join absolute b");
+    check(fs_join("", "b") == "b", "join empty a");
+    check(fs_name("a/b/c.txt") == "c.txt", "name nested");
+    check(fs_name("file") == "file", "name plain");
+    check(fs_name("a/b/") == "b", "name trailing slash");
+    check(fs_parent("a/b/c") == "a/b", "parent nested");
+    check(fs_parent("file") == "", "parent none");
+    check(fs_parent("/file") == "/", "parent root");
+    check(fs_ext("a/b/c.txt") == "txt", "ext simple");
+    check(fs_ext("a/b/c") == "", "ext none");
+    check(fs_ext("a/.hidden") == "", "ext dotfile");
+    check(fs_ext("archive.tar.gz") == "gz", "ext last dot");
+    let mp = "seed_lib_newdir";
+    if fs_exists(mp) { remove(mp); }   // stale from a previous failed run
+    check(fs_mkdir(mp) == 0, "mkdir ok");
+    check(fs_is_dir(mp), "mkdir made dir");
+    check(fs_remove(mp) == 0, "remove dir");
+    check(fs_kind(mp) == FS_KIND_MISSING, "removed dir missing");
+    let rp = "seed_lib_renamed.txt";
+    check(fs_rename("seed_lib_crlf.txt", rp) == 0, "rename ok");
+    check(fs_exists(rp), "renamed exists");
+    check(!fs_exists("seed_lib_crlf.txt"), "old path gone");
+    check(fs_remove(rp) == 0, "cleanup renamed");
+  }
+
+  check(mem_live() == 0, "resource leak");
+  print("ok");
+}

@@ -1,0 +1,70 @@
+import "../../src/postgres/src/postgres_ffi.sd";
+import "../../src/web_auth/src/web_auth_postgres_libpq.sd";
+import "../../src/datetime/src/datetime.sd";
+
+fn grant(conn: int, role_key: string, permission_key: string) -> bool {
+  match web_auth_postgres_libpq_role_grant(conn, role_key, permission_key,
+      time_now_seconds()) {
+    Result.Ok(granted) => { return true; }
+    Result.Err(error) => { return false; }
+  }
+}
+
+fn setup_role(conn: int, role_key: string, display_name: string,
+    admin: bool) -> bool {
+  match web_auth_postgres_libpq_role_create(conn, role_key, display_name) {
+    Result.Ok(created) => { }
+    Result.Err(error) => { return false; }
+  }
+  if !grant(conn, role_key, "cms.read") ||
+     !grant(conn, role_key, "cms.write") {
+    return false;
+  }
+  if admin && !grant(conn, role_key, "cms.settings") { return false; }
+  return true;
+}
+
+fn main() {
+  let a = args();
+  if len(a) < 3 || len(a) > 4 {
+    die("usage: auth_bootstrap PG_CONNINFO EMAIL DISPLAY_NAME [admin|editor]; omit password from PG_CONNINFO and configure libpq .pgpass; user password is read from stdin");
+  }
+  let role_key = "admin";
+  if len(a) == 4 { role_key = get(ref a, 3); }
+  if role_key != "admin" && role_key != "editor" {
+    die("role must be admin or editor");
+  }
+  let input = buffer(4096);
+  let count = 0;
+  unsafe { count = syscall(0, 0, bytes_ptr(input), 4096, 0, 0, 0); }
+  if count <= 0 { die("could not read password from stdin"); }
+  if count > 0 && input[count - 1] == 10 { count = count - 1; }
+  if count > 0 && input[count - 1] == 13 { count = count - 1; }
+  let password = string_from_bytes(input, count);
+  if len(password) < 12 || len(password) > 1024 {
+    die("password must be 12..1024 bytes");
+  }
+  let db = pgf_open(get(ref a, 0));
+  if db == 0 { die("database connection failed: " + pgf_open_error()); }
+  match web_auth_postgres_libpq_migrate(db, time_now_seconds()) {
+    Result.Err(error) => { pgf_close(db); die(error); }
+    Result.Ok(done) => { }
+  }
+  if !setup_role(db, "admin", "SeedPress administrator", true) ||
+     !setup_role(db, "editor", "SeedPress editor", false) {
+    pgf_close(db); die("role setup failed");
+  }
+  let user_id = 0;
+  match web_auth_postgres_libpq_user_create(db, get(ref a, 1),
+      get(ref a, 2), password, time_now_seconds()) {
+    Result.Ok(id) => { user_id = id; }
+    Result.Err(error) => { pgf_close(db); die("user creation failed: " + error); }
+  }
+  match web_auth_postgres_libpq_user_assign_role(db, user_id, role_key,
+      time_now_seconds()) {
+    Result.Err(error) => { pgf_close(db); die(error); }
+    Result.Ok(assigned) => { }
+  }
+  pgf_close(db);
+  print("created account " + get(ref a, 1) + " with role " + role_key);
+}

@@ -1,0 +1,96 @@
+import "../../src/seed_web.sd";
+
+fn main() {
+  let registry = web_framework_module_registry();
+  let dependencies = List[string]();
+  if !web_framework_registry_module_add(ref registry, "catalog", dependencies) {
+    die("could not register catalog module");
+  }
+  if !web_framework_registry_route_add(ref registry, "catalog", "GET",
+      "/systems/:system_id", "catalog.show", "") ||
+     !web_framework_registry_route_add(ref registry, "catalog", "GET",
+      "/systems/current", "catalog.current", "") ||
+     !web_framework_registry_route_add(ref registry, "catalog", "GET",
+      "/systems/:system_id/related/:related_id", "catalog.related", "") {
+    die("could not register catalog routes");
+  }
+  if web_framework_registry_route_add(ref registry, "catalog", "GET",
+      "/systems/:other_id", "catalog.ambiguous", "") {
+    die("overlapping route pattern was accepted");
+  }
+
+  let startup_order = List[string]();
+  match web_framework_registry_validate(registry, ref startup_order) {
+    Result.Ok(valid) => { }
+    Result.Err(error) => { die("invalid route registry: " + error); }
+  }
+
+  let raw = "GET /systems/west%2F1?page=2+items HTTP/1.1\r\nHost: example.test\r\n\r\n";
+  let request = http_parse_request(raw);
+  let context = web_framework_request_context(request, "route-example");
+  let grants = List[string]();
+  if web_framework_registry_request_resolve(ref context, registry, grants) != 0 {
+    die("parameterized route did not resolve");
+  }
+  let system_id = web_framework_request_parameter(context, "system_id");
+  if context.handler != "catalog.show" || system_id != "west%2F1" {
+    die("route parameter was not preserved in encoded form");
+  }
+  print("handler=" + context.handler);
+  print("system_id=" + system_id);
+  let page = "";
+  if web_framework_request_query_parameter(context, "page", ref page) != 1 ||
+     page != "2 items" {
+    die("unique query parameter decoding failed");
+  }
+  print("page=" + page);
+
+  let duplicate_request = http_parse_request(
+      "GET /systems/west%2F1?page=1&page=2 HTTP/1.1\r\nHost: example.test\r\n\r\n");
+  let duplicate_context = web_framework_request_context(duplicate_request,
+      "route-query-duplicate-example");
+  let duplicate_value = "";
+  if web_framework_request_query_parameter(duplicate_context, "page",
+      ref duplicate_value) != -1 {
+    die("duplicate query parameter was accepted");
+  }
+
+  let colon_request = http_parse_request(
+      "GET /systems/:system_id/related/:system_id HTTP/1.1\r\nHost: example.test\r\n\r\n");
+  let colon_context = web_framework_request_context(colon_request,
+      "route-colon-example");
+  if web_framework_registry_request_resolve(ref colon_context, registry,
+      grants) != 0 ||
+     web_framework_request_parameter(colon_context, "system_id") != ":system_id" ||
+     web_framework_request_parameter(colon_context, "related_id") != ":system_id" {
+    die("colon-prefixed request segments were parsed as route declarations");
+  }
+
+  let numeric_request = http_parse_request(
+      "GET /systems/42?page=2 HTTP/1.1\r\nHost: example.test\r\n\r\n");
+  let numeric_context = web_framework_request_context(numeric_request,
+      "route-integer-example");
+  if web_framework_registry_request_resolve(ref numeric_context, registry,
+      grants) != 0 {
+    die("numeric parameter route did not resolve");
+  }
+  let system_id_number = 0;
+  let page_number = 0;
+  if !web_framework_request_parameter_positive_integer(numeric_context,
+      "system_id", ref system_id_number) || system_id_number != 42 ||
+     web_framework_request_query_positive_integer(numeric_context, "page",
+      ref page_number) != 1 || page_number != 2 {
+    die("positive integer parameter validation failed");
+  }
+  print("system_id_number=" + str(system_id_number));
+
+  let static_request = http_parse_request(
+      "GET /systems/current HTTP/1.1\r\nHost: example.test\r\n\r\n");
+  let static_context = web_framework_request_context(static_request,
+      "route-static-example");
+  if web_framework_registry_request_resolve(ref static_context, registry,
+      grants) != 0 || static_context.handler != "catalog.current" {
+    die("static route did not take precedence");
+  }
+  print("handler=" + static_context.handler);
+}

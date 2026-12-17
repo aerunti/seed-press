@@ -1,0 +1,30 @@
+import "std.os";
+import "../src/http.sd";
+
+fn main() {
+  let arguments = args();
+  if len(arguments) != 1 { die("expected HTTP port"); }
+  let address = buffer(4);
+  address[0] = 127;
+  address[3] = 1;
+  let routes = http_routes();
+  http_routes_add(ref routes, "/health", "ready");
+  match net_listen(address, int(get(ref arguments, 0))) {
+    Result.Err(error) => { die("HTTP listen failed: " + error); }
+    Result.Ok(listener) => {
+      print("ready");
+      let config = http_server_config_default();
+      config.max_workers = 2;
+      config.request_timeout_ms = 3000;
+      config.write_timeout_ms = 3000;
+      let stats = http_serve_routes_until_signal_configured_stats(
+          listener, ref routes, config);
+      if stats.error != "" { die("signal HTTP server failed: " + stats.error); }
+      if stats.accepted != 1 || stats.completed_clients != 1 ||
+         stats.failed_clients != 0 {
+        die("signal HTTP server did not drain its in-flight request");
+      }
+      print("ok");
+    }
+  }
+}

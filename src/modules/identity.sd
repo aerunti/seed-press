@@ -1,0 +1,24 @@
+pub fn auth_identity_module_register(ref registry: WebModuleRegistry,
+    oidc: WebAuthOidcConfig) -> bool {
+  let no_dependencies = List[string]();
+  if !web_framework_registry_module_add(ref registry, "identity",
+      no_dependencies) {
+    return false;
+  }
+  if !web_framework_registry_route_add(ref registry, "identity",
+      "GET", "/login", "login", "") ||
+     !web_framework_registry_route_add(ref registry, "identity",
+      "POST", "/login", "login.submit", "") ||
+     !web_framework_registry_route_add(ref registry, "identity",
+      "POST", "/logout", "logout", "") {
+    return false;
+  }
+  if oidc.enabled &&
+     (!web_framework_registry_route_add(ref registry, "identity",
+        "GET", "/auth/oidc/start", "oidc.start", "") ||
+      !web_framework_registry_route_add(ref registry, "identity",
+        "GET", "/auth/oidc/callback", "oidc.callback", "")) {
+    return false;
+  }
+  return true;
+}

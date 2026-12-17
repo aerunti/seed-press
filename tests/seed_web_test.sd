@@ -1,0 +1,86 @@
+import "../src/seed_web.sd";
+
+fn main() {
+  let methods = List[string]();
+  let paths = List[string]();
+  let handlers = List[string]();
+  let permissions = List[string]();
+
+  if !web_framework_route_add(ref methods, ref paths, ref handlers, ref permissions,
+                    "GET", "/", "home", "") { die("public route registration failed"); }
+  if !web_framework_route_add(ref methods, ref paths, ref handlers, ref permissions,
+                    "POST", "/demands", "demand.create", "demand.create") {
+    die("create route registration failed");
+  }
+  if !web_framework_route_add(ref methods, ref paths, ref handlers, ref permissions,
+                    "GET", "/demands", "demand.list", "demand.read") {
+    die("list route registration failed");
+  }
+  if web_framework_route_add(ref methods, ref paths, ref handlers, ref permissions,
+                  "GET", "/demands", "duplicate", "") {
+    die("duplicate method and path registered");
+  }
+  if web_framework_route_add(ref methods, ref paths, ref handlers, ref permissions,
+                  "TRACE", "/", "trace", "") { die("unknown method registered"); }
+  if web_framework_route_add(ref methods, ref paths, ref handlers, ref permissions,
+                  "GET", "relative", "relative", "") {
+    die("relative route path registered");
+  }
+  if web_framework_route_add(ref methods, ref paths, ref handlers, ref permissions,
+                  "GET", "/demands?state=open", "query", "") {
+    die("query string accepted in route pattern");
+  }
+
+  let home = web_framework_route_find(methods, paths, "GET", "/");
+  let create = web_framework_route_find(methods, paths, "POST", "/demands");
+  if home != 0 || create != 1 { die("exact route lookup failed"); }
+  if web_framework_route_find(methods, paths, "GET", "/missing") != -1 {
+    die("unknown route resolved");
+  }
+  if web_framework_route_find(methods, paths, "GET", "/demands?id=1") != -1 {
+    die("query string must be removed before lookup");
+  }
+
+  let reader = List[string]();
+  push(ref reader, "demand.read");
+  if !web_framework_route_authorized(home, permissions, reader) { die("public route denied"); }
+  if web_framework_route_authorized(create, permissions, reader) { die("reader performed create action"); }
+  if !web_framework_route_authorized(2, permissions, reader) { die("reader could not read demands"); }
+  if web_framework_route_authorized(99, permissions, reader) { die("invalid route index authorized"); }
+
+  if web_framework_request_path("/demands?status=open") != "/demands" {
+    die("query string not removed from request path");
+  }
+  if web_framework_request_path("/demands") != "/demands" {
+    die("request path changed without a query string");
+  }
+  if web_framework_route_resolve(methods, paths, handlers, permissions, "GET", "/", reader) != home {
+    die("public request failed to resolve");
+  }
+  if web_framework_route_resolve(methods, paths, handlers, permissions, "GET",
+                       "/demands?status=open", reader) != 2 {
+    die("query-aware request did not resolve authorized route");
+  }
+  if web_framework_route_resolve(methods, paths, handlers, permissions, "POST", "/demands",
+                       reader) != -2 {
+    die("unauthorized request was not denied");
+  }
+  if web_framework_route_resolve(methods, paths, handlers, permissions, "GET", "/missing",
+                       reader) != -1 {
+    die("missing request did not return not found");
+  }
+  let enabled = List[string]();
+  let requirements = List[string]();
+  push(ref enabled, "identity");
+  push(ref enabled, "demands");
+  push(ref requirements, "identity");
+  if !web_framework_module_dependencies_satisfied(enabled, requirements) {
+    die("satisfied module dependency refused");
+  }
+  push(ref requirements, "catalog");
+  if web_framework_module_dependencies_satisfied(enabled, requirements) {
+    die("missing module dependency accepted");
+  }
+
+  print("seed-web routing and authorization tests passed");
+}

@@ -1,0 +1,32 @@
+<section class="admin">
+  <div class="admin-head">
+    <div>
+      <p class="eyebrow">Administração</p>
+      <h1>Painel SeedPress</h1>
+      <p class="muted">Gerencie o conteúdo e a aparência do site.</p>
+    </div>
+    <div class="admin-tools">
+      <a class="btn ghost" href="/">Ver site</a>
+      <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{csrf}}"><button class="btn ghost" type="submit">Sair</button></form>
+    </div>
+  </div>
+  <div class="admin-actions">
+    <a class="btn" href="/admin/pages/new">+ Nova página</a>
+    <a class="btn" href="/admin/posts/new">+ Novo artigo</a>
+    <a class="btn ghost" href="/admin/settings">Configurações do site</a>
+  </div>
+  <div class="split">
+    <div class="surface panel">
+      <div class="section-head"><h2>Páginas</h2></div>
+      <ul class="admin-list">
+        {{#each page}}<li><div><a class="item-title" href="/admin/pages/edit?id={{page.id}}">{{page.title}}</a><code>/pages/{{page.slug}}</code></div>{{#if page.published}}<span class="badge">publicado</span>{{else}}<span class="badge draft">rascunho</span>{{/if}}</li>{{/each}}
+      </ul>
+    </div>
+    <div class="surface panel">
+      <div class="section-head"><h2>Artigos</h2></div>
+      <ul class="admin-list">
+        {{#each post}}<li><div><a class="item-title" href="/admin/posts/edit?id={{post.id}}">{{post.title}}</a><code>/blog/{{post.slug}}</code></div>{{#if post.published}}<span class="badge">publicado</span>{{else}}<span class="badge draft">rascunho</span>{{/if}}</li>{{/each}}
+      </ul>
+    </div>
+  </div>
+</section>

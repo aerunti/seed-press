@@ -1,0 +1,15 @@
+# SeedWeb Caddy edge: TLS on 8443, application on 127.0.0.1:8081.
+# Replace the certificate paths with your own (or use automatic HTTPS with a
+# public domain). http_port stays unprivileged for rootless operation.
+{
+	admin localhost:2021
+	http_port 8080
+	https_port 8443
+}
+localhost:8443 {
+	tls /etc/seedweb/tls/cert.pem /etc/seedweb/tls/key.pem
+	request_body {
+		max_size 64KB
+	}
+	reverse_proxy 127.0.0.1:8081
+}

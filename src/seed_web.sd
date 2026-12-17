@@ -1,0 +1,12 @@
+//! SeedWeb application-facing imports from reusable seed-libs packages.
+import "http/src/http.sd";
+import "web_framework/src/web_framework.sd";
+import "password/src/password.sd";
+import "web_framework/src/web_modules_postgres.sd";
+import "web_template/src/web_template.sd";
+import "web_auth_oidc/src/web_auth_oidc.sd";
+import "web_auth_oidc_config/src/web_auth_oidc_config.sd";
+import "postgres/src/postgres_ffi.sd";
+import "postgres/src/pg_migrations_libpq.sd";
+import "web_auth/src/web_auth_postgres_libpq.sd";
+import "web_framework/src/web_modules_postgres_libpq.sd";

@@ -1,0 +1,129 @@
+// Load client for tools/load-test.sh: keep-alive requests on one loopback
+// connection at a time, recording a millisecond latency histogram.
+//
+// Usage: load_client PORT PATH REQUESTS OUTFILE
+//   PORT      loopback HTTP port of a running SeedWeb server
+//   PATH      request target, e.g. /login or /health/ready
+//   REQUESTS  number of requests to send in total
+//   OUTFILE   histogram output:
+//               ok <n>        requests with a 2xx/3xx response
+//               bad <n>       requests with any other status
+//               err <n>       requests that got no response at all
+//               b <ms> <n>    count of requests in latency bucket <ms>
+//                             (1000 is the overflow bucket, >= 1 s)
+//
+// A server may answer one request per connection (`Connection: close`) or
+// keep it alive: the client reuses the connection while the server allows it
+// and reconnects otherwise. A closed keep-alive connection after a successful
+// response is not an error; a failed exchange on a fresh connection is.
+// Several client processes run in parallel; the shell merges the bucket lines
+// to compute p50/p95/p99.
+import "../src/http/src/http.sd";
+import "../src/fs/src/fs.sd";
+
+// net_connect consumes the address bytes, so every connection builds its own
+// buffer; reusing one across reconnects failed after the first move.
+fn connect_loopback(port: int) -> Result[file, string] {
+  let address = buffer(4);
+  address[0] = 127; address[3] = 1;
+  return net_connect(address, port);
+}
+
+fn bucket_add(ref buckets: List[int], elapsed_ms: int) {
+  let bucket = elapsed_ms;
+  if bucket < 0 { bucket = 0; }
+  if bucket > 1000 { bucket = 1000; }
+  let current = get(ref buckets, bucket);
+  set(ref buckets, bucket, current + 1);
+}
+
+// One connection's worth of requests. `attempted` reports how many requests
+// were consumed (each request is either answered or counted as an error).
+fn run_batch(port: int, path: string, remaining: int,
+    ref buckets: List[int], ref ok: int, ref bad: int, ref err: int,
+    ref attempted: int) {
+  attempted = 0;
+  match connect_loopback(port) {
+    Result.Err(error) => {
+      err = err + remaining;
+      attempted = remaining;
+    }
+    Result.Ok(socket) => {
+      let request = "GET " + path + " HTTP/1.1" + str(rune(13)) + "\n" +
+          "Host: 127.0.0.1:" + str(port) + str(rune(13)) + "\n" +
+          "Connection: keep-alive" + str(rune(13)) + "\n" +
+          str(rune(13)) + "\n";
+      let sent = 0;
+      let reuse = true;
+      while sent < remaining && reuse {
+        let started = clock_monotonic_us();
+        match http_write_all(ref socket, request) {
+          Result.Err(error) => {
+            err = err + 1;
+            sent = sent + 1;
+            reuse = false;
+          }
+          Result.Ok(wrote) => {
+            let response = http_read_response_keep(ref socket);
+            sent = sent + 1;
+            if response.status == 0 {
+              err = err + 1;
+              reuse = false;
+            } else {
+              bucket_add(ref buckets, (clock_monotonic_us() - started) / 1000);
+              if response.status >= 200 && response.status < 400 {
+                ok = ok + 1;
+              } else {
+                bad = bad + 1;
+              }
+              let connection = http_header_value(response.headers,
+                  "connection");
+              if connection == "close" { reuse = false; }
+            }
+          }
+        }
+      }
+      attempted = sent;
+    }
+  }
+}
+
+fn main() {
+  let a = args();
+  if len(a) != 4 {
+    die("usage: load_client PORT PATH REQUESTS OUTFILE");
+  }
+  let port = int(get(ref a, 0));
+  let path = get(ref a, 1);
+  let requests = int(get(ref a, 2));
+  let outfile = get(ref a, 3);
+  if port < 1 || port > 65535 || requests < 1 || len(path) == 0 {
+    die("load_client: invalid arguments");
+  }
+  let buckets = List[int]();
+  let i = 0;
+  while i <= 1000 { push(ref buckets, 0); i = i + 1; }
+  let ok = 0; let bad = 0; let err = 0;
+  let done = 0;
+  while done < requests {
+    let attempted = 0;
+    run_batch(port, path, requests - done, ref buckets, ref ok, ref bad,
+        ref err, ref attempted);
+    if attempted <= 0 { break; }
+    done = done + attempted;
+  }
+  let output = "ok " + str(ok) + "\nbad " + str(bad) + "\nerr " + str(err) +
+      "\n";
+  i = 0;
+  while i <= 1000 {
+    let count = get(ref buckets, i);
+    if count > 0 {
+      output = output + "b " + str(i) + " " + str(count) + "\n";
+    }
+    i = i + 1;
+  }
+  match fs_write_text(outfile, output) {
+    Result.Ok(written) => { }
+    Result.Err(message) => { die("load_client: write: " + message); }
+  }
+}

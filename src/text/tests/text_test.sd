@@ -1,0 +1,282 @@
+import "../src/text.sd";
+
+fn check(ok: bool, msg: string) {
+  if !ok {
+    print(msg);
+    die("text test failed");
+  }
+}
+
+fn main() {
+  check(text_starts_with("hello world", "hello"), "starts");
+  check(!text_starts_with("hi", "hello"), "starts no");
+  check(text_ends_with("hello world", "world"), "ends");
+  check(!text_ends_with("hi", "world"), "ends no");
+  check(text_contains("hello world", "lo wo"), "contains");
+  check(!text_contains("hello", "xyz"), "contains no");
+  check(text_find("abcabc", "cab") == 2, "find");
+  check(text_find("abc", "z") == -1, "find no");
+  check(text_trim("  hi \t\n") == "hi", "trim");
+
+  let lines = text_lines("um\ndois\ntres\n");
+  check(len(lines) == 3, "lines count");
+  check(lines[0] == "um", "line 0");
+  check(lines[2] == "tres", "line 2");
+  check(text_join(lines, "-") == "um-dois-tres", "join");
+
+  let parts = text_split_once("key=value", "=");
+  check(len(parts) == 2, "split count");
+  check(parts[0] == "key", "split key");
+  check(parts[1] == "value", "split value");
+  let none = text_split_once("key", "=");
+  check(len(none) == 1 && none[0] == "key", "split no");
+
+  match text_to_int(" 42 ") {
+    Option.Some(v) => { check(v == 42, "int"); }
+    Option.None => { check(false, "int none"); }
+  }
+  match text_to_int("-7") {
+    Option.Some(v) => { check(v == -7, "int negative"); }
+    Option.None => { check(false, "int negative none"); }
+  }
+  match text_to_int("4x") {
+    Option.Some(v) => { check(false, "int bad accepted"); }
+    Option.None => { }
+  }
+  match text_to_int("9223372036854775807") {
+    Option.Some(v) => { check(v == 9223372036854775807, "int max"); }
+    Option.None => { check(false, "int max rejected"); }
+  }
+  match text_to_int("9223372036854775808") {
+    Option.Some(v) => { check(false, "int overflow accepted"); }
+    Option.None => { }
+  }
+  match text_to_int("-9223372036854775808") {
+    Option.Some(v) => { check(v == 0 - 9223372036854775807 - 1, "int min"); }
+    Option.None => { check(false, "int min rejected"); }
+  }
+  match text_to_int("-9223372036854775809") {
+    Option.Some(v) => { check(false, "negative int overflow accepted"); }
+    Option.None => { }
+  }
+  // N4 baseline for this consumer (docs/COST_N4.md in seed/lang): the counted
+  // bytes each helper adds must not drift. mem_live is logical bytes only.
+  let base = mem_live();
+  check(text_trim("  hi  ") == "hi", "trim again");
+  check(mem_live() == base, "trim allocates nothing");
+  check(text_find("abcdef", "cd") == 2, "find again");
+  check(mem_live() == base, "find allocates nothing");
+  match text_to_int(" 42 ") {
+    Option.Some(v) => { check(v == 42, "to_int again"); }
+    Option.None => { check(false, "to_int lost 42"); }
+  }
+  check(mem_live() == base, "to_int allocates nothing");
+  let lines = text_lines("a\nb\nc\n");
+  check(len(lines) == 3, "lines again");
+  check(mem_live() == base + 40, "lines allocates 16 + 3*8");
+  // text_cmp: byte order, and the empty/prefix cases.
+  check(text_cmp("abc", "abd") == 0 - 1, "cmp lt");
+  check(text_cmp("abd", "abc") == 1, "cmp gt");
+  check(text_cmp("abc", "abc") == 0, "cmp eq");
+  check(text_cmp("ab", "abc") == 0 - 1, "cmp prefix");
+  check(text_cmp("", "") == 0, "cmp empty");
+
+  // text_split_all: consecutive separators give empty pieces.
+  let parts = text_split_all("a  b c", " ");
+  check(len(parts) == 4, "split_all count");
+  check(parts[1] == "", "split_all empty piece");
+  check(parts[3] == "c", "split_all last");
+
+  // CRLF: one CR immediately before the LF is removed; a CR at EOF stays.
+  let crlf = text_lines("um\r\ndois\r\n");
+  check(len(crlf) == 2, "crlf count");
+  check(crlf[0] == "um", "crlf 0");
+  check(crlf[1] == "dois", "crlf 1");
+  let eof_cr = text_lines("um\r\ndois\r");
+  check(len(eof_cr) == 2, "crlf eof count");
+  check(eof_cr[1] == "dois\r", "crlf eof keeps cr");
+  let blank = text_lines("\r\n");
+  check(len(blank) == 1, "crlf blank count");
+  check(blank[0] == "", "crlf blank line");
+
+  b64_case();
+  hex_case();
+  print("ok");
+}
+
+// Base64 is how PEM writes the DER a certificate is made of, so the decoding
+// rules decide whether a broken certificate is refused or half read. Every
+// refusal below is a rule, not a limitation.
+fn b64_case() {
+  let one = buffer(8);
+  let mid = buffer(64);
+  let n = 0;
+  check(text_b64_decode("QQ==", ref one, ref n), "b64 one byte read");
+  check(n == 1 && one[0] == 65, "b64 one byte value");
+  n = 0;
+  check(text_b64_decode("QUI=", ref mid, ref n), "b64 two bytes read");
+  check(n == 2 && mid[0] == 65 && mid[1] == 66, "b64 two bytes value");
+  n = 0;
+  check(text_b64_decode("QUJDRA==", ref mid, ref n), "b64 six bytes read");
+  check(n == 4 && mid[3] == 68, "b64 six bytes value");
+  // PEM wraps at 64 columns, so the line breaks are content-free. The CR is
+  // built from a rune: seedc decodes only \n and \t inside a string literal, so
+  // a "\r" written as an escape arrives as the letter 'r' (same workaround
+  // seed/libs/http uses at http.sd:90).
+  let crlf = str(rune(13)) + "\n";
+  n = 0;
+  check(text_b64_decode("QUJD" + crlf + "RQ==" + crlf, ref mid, ref n), "b64 wrapped read");
+  check(n == 4 && mid[0] == 65 && mid[3] == 69, "b64 wrapped value");
+
+  n = 0;
+  check(!text_b64_decode("QUJ", ref mid, ref n), "b64 partial group");
+  n = 0;
+  check(!text_b64_decode("QQ=Q", ref mid, ref n), "b64 data inside a padded group");
+  n = 0;
+  check(!text_b64_decode("QQ==QQ==", ref mid, ref n), "b64 data after padding");
+  n = 0;
+  check(!text_b64_decode("QQ===", ref mid, ref n), "b64 four pad chars");
+  n = 0;
+  check(!text_b64_decode("====", ref mid, ref n), "b64 all padding");
+  n = 0;
+  check(!text_b64_decode("QU_x", ref mid, ref n), "b64 character outside the alphabet");
+  // Writing past the caller's buffer is refused before anything is stored.
+  let tight = buffer(3);
+  n = 0;
+  check(!text_b64_decode("QUJDRA==", ref tight, ref n), "b64 overflow refused");
+  check(n == 0, "b64 overflow wrote nothing");
+
+  // A PEM block, which is the only shape the TLS stack hands over.
+  let cert_pem = "-----BEGIN CERTIFICATE-----\nQUJD\n-----END CERTIFICATE-----\n";
+  n = 0;
+  check(text_pem_body(cert_pem, ref mid, ref n), "pem body read");
+  check(n == 3 && mid[0] == 65 && mid[2] == 67, "pem body value");
+  n = 0;
+  check(!text_pem_body("no block here", ref mid, ref n), "pem absent");
+  n = 0;
+  check(!text_pem_body("-----BEGIN CERTIFICATE-----\nQUJD", ref mid, ref n), "pem unterminated");
+
+  // The decoder costs the caller's buffer and nothing else.
+  let sink = buffer(32);
+  let before = mem_live();
+  let made = 0;
+  check(text_b64_decode("QUJD", ref sink, ref made), "b64 cost run");
+  check(made == 3, "b64 cost length");
+  b64_no_alloc(ref sink);
+  check(mem_live() == before, "b64 leaves nothing live");
+
+  // The encoder is the mirror of those same vectors, and the alphabet's two ends
+  // are where an off-by-one in the table shows: 0x00 is 'A' and 0xff is "////".
+  let abc = buffer(3);
+  abc[0] = 65;
+  abc[1] = 66;
+  abc[2] = 67;
+  check(text_b64_encode_string(abc) == "QUJD", "b64 encode ABC");
+  let one_byte = buffer(1);
+  one_byte[0] = 65;
+  check(text_b64_encode_string(one_byte) == "QQ==", "b64 encode pads twice after one byte");
+  let two_bytes = buffer(2);
+  two_bytes[0] = 65;
+  two_bytes[1] = 66;
+  check(text_b64_encode_string(two_bytes) == "QUI=", "b64 encode pads once after two bytes");
+  check(text_b64_encode_string(buffer(0)) == "", "b64 encode of nothing is nothing");
+  let zeros = buffer(3);
+  check(text_b64_encode_string(zeros) == "AAAA", "b64 encode first alphabet entry");
+  let ones = buffer(3);
+  ones[0] = 255;
+  ones[1] = 255;
+  ones[2] = 255;
+  check(text_b64_encode_string(ones) == "////", "b64 encode last alphabet entry");
+
+  // Nine bytes is three whole groups: no padding, and exactly 12 characters.
+  let wide = buffer(9);
+  let w = 0;
+  while w < 9 {
+    wide[w] = 65 + w;
+    w = w + 1;
+  }
+  let encoded = text_b64_encode_string(wide);
+  check(len(encoded) == text_b64_encoded_len(9), "b64 encoded length");
+  check(len(encoded) == 12, "b64 whole groups need no padding");
+  let back = buffer(16);
+  let m = 0;
+  check(text_b64_decode(encoded, ref back, ref m), "b64 round trip decodes");
+  check(m == 9, "b64 round trip length");
+  let kept = 0;
+  let k = 0;
+  while k < 9 {
+    if back[k] == wide[k] { kept = kept + 1; }
+    k = k + 1;
+  }
+  check(kept == 9, "b64 round trip bytes");
+
+  // Writing continues at `n`, so one buffer can carry several messages.
+  let appended = buffer(16);
+  m = 0;
+  check(text_b64_encode(one_byte, ref appended, ref m) && m == 4, "b64 encode first run");
+  check(text_b64_encode(one_byte, ref appended, ref m) && m == 8, "b64 encode appends at n");
+  check(appended[0] == 81 && appended[4] == 81, "b64 append wrote the second run");
+
+  // A buffer with no room is refused before a single character lands in it.
+  let tight_out = buffer(3);
+  m = 0;
+  check(!text_b64_encode(abc, ref tight_out, ref m), "b64 encode overflow refused");
+  check(m == 0, "b64 encode overflow wrote nothing");
+}
+
+fn hex_case() {
+  let b = buffer(4);
+  b[0] = 0;
+  b[1] = 255;
+  b[2] = 16;
+  b[3] = 171;
+  check(text_hex_encode_string(b) == "00ff10ab", "hex encode is lowercase");
+  check(text_hex_encoded_len(4) == 8, "hex length is two per byte");
+  check(text_hex_encode_string(buffer(0)) == "", "hex of nothing is nothing");
+
+  let out = buffer(8);
+  let n = 0;
+  check(text_hex_decode("00FF10Ab", ref out, ref n), "hex decode takes either case");
+  check(n == 4 && out[0] == 0 && out[1] == 255 && out[2] == 16 && out[3] == 171,
+        "hex decode value");
+  n = 0;
+  check(!text_hex_decode("0", ref out, ref n), "hex odd length refused");
+  check(!text_hex_decode("0g", ref out, ref n), "hex character outside the alphabet refused");
+  check(n == 0, "hex refusal wrote nothing");
+  let tight = buffer(3);
+  n = 0;
+  check(!text_hex_decode("00ff10ab", ref tight, ref n), "hex overflow refused");
+  n = 2;
+  check(text_hex_decode("4142", ref out, ref n), "hex decode continues at n");
+  check(n == 4 && out[2] == 65 && out[3] == 66, "hex decode wrote at n");
+
+  // The two directions agree on every byte value, which is the only real proof
+  // the alphabet table has all sixteen entries in the right order.
+  let all = buffer(256);
+  let i = 0;
+  while i < 256 {
+    all[i] = i;
+    i = i + 1;
+  }
+  let as_hex = text_hex_encode_string(all);
+  check(len(as_hex) == 512, "hex of 256 bytes is 512 characters");
+  let again = buffer(256);
+  let got = 0;
+  check(text_hex_decode(as_hex, ref again, ref got), "hex round trip decodes");
+  check(got == 256, "hex round trip length");
+  let kept = 0;
+  let j = 0;
+  while j < 256 {
+    if again[j] == all[j] { kept = kept + 1; }
+    j = j + 1;
+  }
+  check(kept == 256, "hex round trip every byte value");
+}
+
+fn b64_no_alloc(ref buf: bytes) {
+  let live = mem_live();
+  let n = 0;
+  check(text_b64_decode("QUJDQUJERg==\n", ref buf, ref n), "b64 scoped run");
+  check(n == 7, "b64 scoped length");
+  check(mem_live() == live, "b64 decode allocates nothing");
+}

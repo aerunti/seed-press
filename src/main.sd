@@ -1,0 +1,1070 @@
+import "web_auth_oidc/src/web_auth_oidc_postgres_libpq.sd";
+import "seed_web.sd";
+import "http/src/http.sd";
+import "postgres/src/postgres_ffi.sd";
+import "web_auth/src/web_auth_postgres_libpq.sd";
+import "datetime/src/datetime.sd";
+import "net/src/net.sd";
+import "web_template/src/web_template.sd";
+import "modules/identity.sd";
+import "modules/operations.sd";
+import "modules/cms.sd";
+const AUTH_TTL = 28800;
+const AUTH_SERVER_MAX_WORKERS = 32;
+fn field(form: string, name: string, ref value: string) -> bool {
+  return http_form_value_unique(form, name, ref value) == 1;
+}
+fn form_content_type(headers: string) -> bool {
+  return web_framework_content_type_is(headers, "application/x-www-form-urlencoded");
+}
+fn auth_server_oidc_wire(config: WebAuthOidcConfig) -> string {
+  if !config.enabled { return "disabled"; }
+  let basic = "0"; let post = "0"; let public = "0";
+  if config.provider.basic_client_auth_supported { basic = "1"; }
+  if config.provider.post_client_auth_supported { post = "1"; }
+  if config.provider.public_client_auth_supported { public = "1"; }
+  return "oidc-v1\n" + config.metadata_url + "\n" + config.issuer +
+      "\n" + config.expected_tenant_id + "\n" + config.client_id +
+      "\n" + config.client_secret + "\n" + config.redirect_uri +
+      "\n" + config.scopes + "\n" + config.identity_mode +
+      "\n" + config.provider.issuer +
+      "\n" + config.provider.authorization_endpoint +
+      "\n" + config.provider.token_endpoint +
+      "\n" + config.provider.jwks_uri + "\n" + basic + "\n" +
+      post + "\n" + public;
+}
+
+fn auth_server_oidc_from_wire(value: string,
+    ref config: WebAuthOidcConfig) -> bool {
+  if value == "disabled" {
+    config = web_auth_oidc_config_empty();
+    return true;
+  }
+  if len(value) == 0 || len(value) > 16384 { return false; }
+  let fields = List[string](); let start = 0; let i = 0;
+  while i < len(value) {
+    if byte_at(value, i) == 10 {
+      push(ref fields, value[start..i]); start = i + 1;
+    }
+    i = i + 1;
+  }
+  push(ref fields, value[start..len(value)]);
+  if len(fields) != 16 || get(ref fields, 0) != "oidc-v1" ||
+     (get(ref fields, 13) != "0" && get(ref fields, 13) != "1") ||
+     (get(ref fields, 14) != "0" && get(ref fields, 14) != "1") ||
+     (get(ref fields, 15) != "0" && get(ref fields, 15) != "1") {
+    return false;
+  }
+  let provider = WebAuthOidcProvider {
+    issuer: get(ref fields, 9),
+    authorization_endpoint: get(ref fields, 10),
+    token_endpoint: get(ref fields, 11),
+    jwks_uri: get(ref fields, 12),
+    basic_client_auth_supported: get(ref fields, 13) == "1",
+    post_client_auth_supported: get(ref fields, 14) == "1",
+    public_client_auth_supported: get(ref fields, 15) == "1"
+  };
+  config = WebAuthOidcConfig {
+    enabled: true, metadata_url: get(ref fields, 1),
+    issuer: get(ref fields, 2), expected_tenant_id: get(ref fields, 3),
+    client_id: get(ref fields, 4), client_secret: get(ref fields, 5),
+    redirect_uri: get(ref fields, 6), scopes: get(ref fields, 7),
+    identity_mode: get(ref fields, 8), provider: provider
+  };
+  return true;
+}
+
+fn make_token(ref token: string) -> bool {
+  match web_auth_token_new() {
+    Result.Ok(value) => { token = value; return true; }
+    Result.Err(error) => { return false; }
+  }
+}
+fn set_cookie(ref headers: List[string], name: string, value: string, ttl: int, secure: bool) {
+  let line = name + "=" + value + "; Path=/; HttpOnly; SameSite=Lax; Max-Age=" + str(ttl);
+  if secure { line = line + "; Secure"; }
+  http_header_add(ref headers, "Set-Cookie", line);
+}
+fn clear_cookie(ref headers: List[string], name: string, secure: bool) {
+  let line = name + "=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0";
+  if secure { line = line + "; Secure"; }
+  http_header_add(ref headers, "Set-Cookie", line);
+}
+fn canonical_ipv4(value: string) -> bool {
+  let parts = List[string](); let start = 0; let i = 0;
+  while i <= len(value) {
+    if i == len(value) || byte_at(value, i) == 46 {
+      if i == start { return false; }
+      let part = value[start..i];
+      if len(part) > 1 && byte_at(part, 0) == 48 { return false; }
+      let n = int(part);
+      if n < 0 || n > 255 || str(n) != part { return false; }
+      push(ref parts, part); start = i + 1;
+    } else if byte_at(value, i) < 48 || byte_at(value, i) > 57 { return false; }
+    i = i + 1;
+  }
+  return len(parts) == 4;
+}
+fn canonical_ipv6(value: string) -> bool {
+  match net_ipv6_parse(value) {
+    Result.Ok(groups) => {
+      let formatted = net_ipv6_format(ref groups);
+      return formatted == value;
+    }
+    Result.Err(error) => { return false; }
+  }
+}
+
+fn auth_trim_spaces(value: string) -> string {
+  let start = 0;
+  let end = len(value);
+  while start < end && (byte_at(value, start) == 32 ||
+         byte_at(value, start) == 9) { start = start + 1; }
+  while end > start && (byte_at(value, end - 1) == 32 ||
+         byte_at(value, end - 1) == 9) { end = end - 1; }
+  return value[start..end];
+}
+
+fn auth_proxy_token_valid(token: string) -> bool {
+  return canonical_ipv4(token) || canonical_ipv6(token);
+}
+
+// TRUSTED_PROXIES is empty (ignore forwarding headers and key by the direct
+// peer) or a comma-separated list of up to eight canonical IPv4/IPv6 proxy
+// addresses. Duplicates are refused so an explicit chain has one spelling.
+fn trusted_proxies_valid(list: string) -> bool {
+  if len(list) == 0 { return true; }
+  if len(list) > 512 || len(list) > 0 && byte_at(list, 0) == 44 { return false; }
+  let entries = List[string]();
+  let start = 0;
+  let i = 0;
+  while i <= len(list) {
+    if i == len(list) || byte_at(list, i) == 44 {
+      let token = list[start..i];
+      if len(token) == 0 || !auth_proxy_token_valid(token) ||
+         len(entries) >= 8 { return false; }
+      let j = 0;
+      while j < len(entries) {
+        if get(ref entries, j) == token { return false; }
+        j = j + 1;
+      }
+      push(ref entries, token);
+      start = i + 1;
+    }
+    i = i + 1;
+  }
+  return true;
+}
+
+fn trusted_proxy_contains(list: string, token: string) -> bool {
+  if len(list) == 0 { return false; }
+  let start = 0;
+  let i = 0;
+  while i <= len(list) {
+    if i == len(list) || byte_at(list, i) == 44 {
+      if list[start..i] == token { return true; }
+      start = i + 1;
+    }
+    i = i + 1;
+  }
+  return false;
+}
+
+// Returns the client address from an X-Forwarded-For chain. The direct peer
+// has already been matched against TRUSTED_PROXIES; walk XFF from the right and
+// strip hops that are themselves configured trusted proxies. The first
+// non-trusted hop is the client and must be canonical IPv4/IPv6. If every hop
+// is a trusted proxy there is no client address to use (fail closed).
+fn xff_client_key(forwarded: string, trusted_proxies: string,
+    ref client_key: string) -> bool {
+  if len(forwarded) == 0 || len(forwarded) > 1024 { return false; }
+  let entries = List[string]();
+  let start = 0;
+  let i = 0;
+  while i <= len(forwarded) {
+    if i == len(forwarded) || byte_at(forwarded, i) == 44 {
+      let token = auth_trim_spaces(forwarded[start..i]);
+      if len(token) == 0 || !auth_proxy_token_valid(token) ||
+         len(entries) >= 16 { return false; }
+      push(ref entries, token);
+      start = i + 1;
+    }
+    i = i + 1;
+  }
+  // A single forwarded hop is the client address the edge saw, even when a
+  // loopback test client shares the proxy's own address.
+  if len(entries) == 1 {
+    client_key = get(ref entries, 0);
+    return true;
+  }
+  let idx = len(entries) - 1;
+  while idx >= 0 {
+    let token = get(ref entries, idx);
+    if !trusted_proxy_contains(trusted_proxies, token) {
+      client_key = token;
+      return true;
+    }
+    idx = idx - 1;
+  }
+  return false;
+}
+
+// The direct peer must be one of the explicitly configured trusted proxies
+// (canonical IPv4 or IPv6). Forwarded client addresses may be IPv4 or
+// canonical IPv6. An untrusted direct peer never gets to set the client key
+// through forwarding headers.
+fn auth_client_key(ref socket: file, request: HttpRequest,
+    trusted_proxies: string, ref client_key: string) -> bool {
+  let peer_text = "";
+  match net_linux_peer_ipv4(ref socket) {
+    Result.Ok(address) => { peer_text = net_linux_ipv4_format(address); }
+    Result.Err(error) => {
+      match net_linux_peer_ipv6(ref socket) {
+        Result.Ok(text) => { peer_text = text; }
+        Result.Err(error2) => { return false; }
+      }
+    }
+  }
+  if trusted_proxies != "" &&
+     trusted_proxy_contains(trusted_proxies, peer_text) {
+    let forwarded = http_header_value(request.headers, "x-forwarded-for");
+    return xff_client_key(forwarded, trusted_proxies, ref client_key);
+  }
+  client_key = peer_text;
+  return true;
+}
+fn oidc_start(db: int, config: WebAuthOidcConfig, ref status: int,
+    ref reason: string, ref headers: List[string], ref body: string) {
+  let now = time_now_seconds();
+  let state = "";
+  let transaction = WebAuthOidcLoginTransaction {
+    state_hash: "", nonce: "", code_verifier: "", expires_at: 0,
+    consumed: false
+  };
+  match web_auth_oidc_transaction_new(now, 300, ref state, ref transaction) {
+    Result.Ok(created) => { }
+    Result.Err(error) => {
+      status = 500; reason = "Internal Server Error";
+      body = "Could not start external login"; return;
+    }
+  }
+  match web_auth_postgres_libpq_oidc_transactions_cleanup(db, now, 100) {
+    Result.Ok(removed) => { }
+    Result.Err(error) => {
+      status = 503; reason = "Service Unavailable";
+      body = "Login service unavailable"; return;
+    }
+  }
+  match web_auth_postgres_libpq_oidc_transaction_store(db,
+      transaction.state_hash, transaction.nonce, transaction.code_verifier,
+      config.redirect_uri, transaction.expires_at, now) {
+    Result.Ok(stored) => { }
+    Result.Err(error) => {
+      status = 503; reason = "Service Unavailable";
+      body = "Login service unavailable"; return;
+    }
+  }
+  let target = "";
+  match web_auth_oidc_authorization_url(config.provider.authorization_endpoint,
+      config.client_id, config.redirect_uri, config.scopes, state,
+      transaction.nonce, transaction.code_verifier) {
+    Result.Ok(value) => { target = value; }
+    Result.Err(error) => {
+      status = 500; reason = "Internal Server Error";
+      body = "Could not start external login"; return;
+    }
+  }
+  status = 302; reason = "Found";
+  http_header_add(ref headers, "Location", target);
+  body = "";
+}
+
+fn oidc_uuid_valid(value: string) -> bool {
+  if len(value) != 36 { return false; }
+  let i = 0;
+  while i < len(value) {
+    let c = byte_at(value, i);
+    if i == 8 || i == 13 || i == 18 || i == 23 {
+      if c != 45 { return false; }
+    } else if !((c >= 48 && c <= 57) || (c >= 65 && c <= 70) ||
+                (c >= 97 && c <= 102)) { return false; }
+    i = i + 1;
+  }
+  return true;
+}
+
+fn oidc_uuid_lower(value: string) -> string {
+  let out = ""; let i = 0;
+  while i < len(value) {
+    let c = byte_at(value, i);
+    if c >= 65 && c <= 90 { c = c + 32; }
+    out = out + str(rune(c)); i = i + 1;
+  }
+  return out;
+}
+
+fn oidc_tenant_matches(actual: string, expected: string) -> bool {
+  if !oidc_uuid_valid(actual) || !oidc_uuid_valid(expected) { return false; }
+  return oidc_uuid_lower(actual) == oidc_uuid_lower(expected);
+}
+
+fn oidc_callback(db: int, request: HttpRequest, secure: bool,
+    config: WebAuthOidcConfig, ref status: int, ref reason: string,
+    ref headers: List[string], ref body: string) {
+  let query = http_target_query(request.target);
+  let state = ""; let code = ""; let provider_error = "";
+  let state_count = http_query_value_unique(query, "state", ref state);
+  let code_count = http_query_value_unique(query, "code", ref code);
+  let error_count = http_query_value_unique(query, "error", ref provider_error);
+  if state_count != 1 || error_count < 0 || len(provider_error) > 128 ||
+     (error_count == 1 && code_count != 0) ||
+     (error_count == 0 && (code_count != 1 || len(code) == 0 || len(code) > 4096)) {
+    status = 400; reason = "Bad Request"; body = "External login failed";
+    return;
+  }
+  if error_count == 1 {
+    status = 401; reason = "Unauthorized"; body = "External login was declined";
+    return;
+  }
+  let now = time_now_seconds();
+  let state_hash = ""; let nonce = ""; let verifier = "";
+  let redirect_uri = ""; let expiry = 0;
+  match web_auth_postgres_libpq_oidc_transaction_consume(db, state, now,
+      ref state_hash, ref nonce, ref verifier, ref redirect_uri, ref expiry) {
+    Result.Ok(consumed) => {
+      if !consumed {
+        status = 400; reason = "Bad Request"; body = "External login failed";
+        return;
+      }
+    }
+    Result.Err(error) => {
+      status = 503; reason = "Service Unavailable";
+      body = "Login service unavailable"; return;
+    }
+  }
+  let transaction = WebAuthOidcLoginTransaction {
+    state_hash: state_hash, nonce: nonce, code_verifier: verifier,
+    expires_at: expiry, consumed: false
+  };
+  if !web_auth_oidc_transaction_consume(ref transaction, state, now) {
+    status = 400; reason = "Bad Request"; body = "External login failed";
+    return;
+  }
+  let token = "";
+  match web_auth_oidc_code_exchange(config.provider, config.client_id,
+      config.client_secret, code, redirect_uri, transaction, now) {
+    Result.Ok(value) => { token = value; }
+    Result.Err(error) => {
+      status = 401; reason = "Unauthorized"; body = "External login failed";
+      return;
+    }
+  }
+  let jwks = "";
+  let jwks_status = web_auth_oidc_postgres_libpq_jwks_cached(db, config.provider,
+      token, now, 900, 60, ref jwks);
+  if jwks_status < 0 {
+    status = 401; reason = "Unauthorized"; body = "External login failed";
+    return;
+  }
+  if jwks_status == 0 {
+    status = 503; reason = "Service Unavailable";
+    body = "Identity provider unavailable"; return;
+  }
+  let identity = WebAuthOidcIdentity {
+    issuer: "", subject: "", email: "", email_verified: false,
+    display_name: "", tenant_id: "", object_id: ""
+  };
+  match web_auth_oidc_id_token_verify(token, jwks, config.issuer,
+      config.client_id, nonce, now, ref identity) {
+    Result.Ok(valid) => { }
+    Result.Err(error) => {
+      status = 401; reason = "Unauthorized"; body = "External login failed";
+      return;
+    }
+  }
+  if config.identity_mode == "tenant_object" &&
+     !oidc_tenant_matches(identity.tenant_id, config.expected_tenant_id) {
+    status = 403; reason = "Forbidden";
+    body = "Account is not authorized"; return;
+  }
+  let mapping_provider = "oidc_issuer_subject";
+  let mapping_issuer = identity.issuer;
+  let mapping_subject = identity.subject;
+  if config.identity_mode == "tenant_object" {
+    if !oidc_uuid_valid(identity.object_id) {
+      status = 403; reason = "Forbidden";
+      body = "Account is not authorized"; return;
+    }
+    mapping_provider = "oidc_tenant_object";
+    mapping_issuer = oidc_uuid_lower(identity.tenant_id);
+    mapping_subject = oidc_uuid_lower(identity.object_id);
+  }
+  let user_id = 0;
+  match web_auth_postgres_libpq_external_identity_user(db, mapping_provider,
+      mapping_issuer, mapping_subject, ref user_id) {
+    Result.Ok(found) => {
+      if !found {
+        status = 403; reason = "Forbidden";
+        body = "This external identity is not linked to an active account";
+        return;
+      }
+    }
+    Result.Err(error) => {
+      status = 503; reason = "Service Unavailable";
+      body = "Identity service unavailable"; return;
+    }
+  }
+  let session = ""; let csrf = "";
+  if !make_token(ref session) || !make_token(ref csrf) {
+    status = 500; reason = "Internal Server Error"; body = "Session error";
+    return;
+  }
+  match web_auth_postgres_libpq_session_create(db, user_id, session, csrf,
+      now, AUTH_TTL) {
+    Result.Ok(expiry_value) => { }
+    Result.Err(error) => {
+      status = 500; reason = "Internal Server Error"; body = "Session error";
+      return;
+    }
+  }
+  match web_auth_session_cookie(session, AUTH_TTL, secure) {
+    Result.Ok(cookie_value) => {
+      http_header_add(ref headers, "Set-Cookie", cookie_value);
+    }
+    Result.Err(error) => {
+      status = 500; reason = "Internal Server Error"; body = "Session error";
+      return;
+    }
+  }
+  set_cookie(ref headers, "seedweb_csrf", csrf, AUTH_TTL, secure);
+  http_header_add(ref headers, "Location", "/");
+  status = 303; reason = "See Other"; body = "";
+}
+
+fn auth_server_nav_html(registry: WebModuleRegistry,
+    grants: List[string]) -> string {
+  let order = List[int]();
+  if !web_framework_registry_navigation_order(registry, ref order) {
+    return "";
+  }
+  let html = "<nav>";
+  let i = 0;
+  while i < len(order) {
+    let index = get(ref order, i);
+    if web_framework_registry_navigation_authorized(registry, index, grants) {
+      let key = web_framework_registry_navigation_label(registry, index);
+      let label = key;
+      if key == "nav.home" { label = "Início"; }
+      let path = web_framework_registry_navigation_path(registry, index);
+      html = html + "<a href=\"" + path + "\">" + label + "</a> ";
+    }
+    i = i + 1;
+  }
+  return html + "</nav>";
+}
+
+fn handle(db: int, secure: bool, trusted_proxy: string,
+    socket: file, request: HttpRequest,
+    registry: WebModuleRegistry, oidc: WebAuthOidcConfig,
+    write_timeout_ms: int) {
+  let request_id = "";
+  match web_auth_token_new() {
+    Result.Ok(value) => { request_id = value; }
+    Result.Err(error) => { close(socket); return; }
+  }
+  let context = web_framework_request_context(request, request_id);
+  let log_route = "unmatched";
+  let status = 200; let reason = "OK"; let body = "";
+  let content_type = "text/html; charset=utf-8";
+  let headers = List[string]();
+  if request_id != "" { http_header_add(ref headers, "X-Request-ID", request_id); }
+  http_header_add(ref headers, "Cache-Control", "no-store");
+  http_header_add(ref headers, "X-Content-Type-Options", "nosniff");
+  http_header_add(ref headers, "X-Frame-Options", "DENY");
+  http_header_add(ref headers, "Referrer-Policy", "strict-origin-when-cross-origin");
+  http_header_add(ref headers, "Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+  if !http_request_ok(request) { status = 400; reason = "Bad Request"; body = "Bad request"; }
+  else {
+    let cookies = http_header_value(request.headers, "cookie");
+    let session = ""; let csrf = "";
+    let have_session = web_auth_cookie_token(cookies, "seedweb_session", ref session);
+    let have_csrf = web_auth_cookie_token(cookies, "seedweb_csrf", ref csrf);
+    let request_path = web_framework_request_path(request.target);
+    let health_live = request.method == "GET" && request_path == "/health/live";
+    let health_ready = request.method == "GET" && request_path == "/health/ready";
+    let signed_in = false; let user_id = 0; let csrf_hash = ""; let expiry = 0;
+    if have_session && !health_live && !health_ready {
+      match web_auth_postgres_libpq_session_lookup(db, session, time_now_seconds(), ref user_id, ref csrf_hash, ref expiry) {
+        Result.Ok(ok) => { signed_in = ok; }
+        Result.Err(error) => { signed_in = false; }
+      }
+    }
+    let grants = List[string]();
+    if signed_in {
+      match web_auth_postgres_libpq_user_permissions(db, user_id, ref grants) {
+        Result.Ok(loaded) => { }
+        Result.Err(error) => { signed_in = false; }
+      }
+    }
+    if signed_in {
+      web_framework_request_set_identity(ref context, user_id);
+    }
+    let route_status = web_framework_registry_request_resolve(ref context,
+        registry, grants);
+    let route = context.route_index;
+    if route >= 0 {
+      log_route = context.handler;
+    } else if route_status == 403 {
+      let denied_index = web_framework_route_find(registry.route_methods,
+          registry.route_paths, request.method, request_path);
+      if denied_index >= 0 {
+        log_route = get(ref registry.route_handlers, denied_index);
+      }
+    }
+    if route_status == 400 {
+      status = 400; reason = "Bad Request"; body = "Bad request";
+    } else if route_status == 404 {
+      status = 404; reason = "Not Found"; body = "Not found";
+    } else if route_status == 403 {
+      if signed_in { status = 403; reason = "Forbidden"; body = "Forbidden"; }
+      else {
+        status = 303; reason = "See Other";
+        http_header_add(ref headers, "Location", "/login");
+        body = "";
+      }
+    } else {
+      let handler = context.handler;
+      if cms_handler_known(handler) {
+        let cms_result = cms_handle(handler, context, db, signed_in,
+            have_csrf, csrf, csrf_hash);
+        status = cms_result.status; reason = cms_result.reason;
+        content_type = cms_result.content_type; body = cms_result.body;
+        if cms_result.redirect != "" {
+          http_header_add(ref headers, "Location", cms_result.redirect);
+        }
+      } else if handler == "health.live" {
+        content_type = "application/json; charset=utf-8";
+        body = "{\"status\":\"live\"}";
+      } else if handler == "health.ready" {
+        content_type = "application/json; charset=utf-8";
+        let probe = pgf_exec(db, "SELECT 1");
+        if db_result_ok(ref probe) && db_result_row_count(ref probe) == 1 {
+          body = "{\"status\":\"ready\"}";
+        } else {
+          status = 503; reason = "Service Unavailable";
+          body = "{\"status\":\"unavailable\"}";
+        }
+      } else if handler == "login" {
+        let login_csrf = "";
+        if !make_token(ref login_csrf) { status = 500; reason = "Internal Server Error"; body = "Auth error"; }
+        else {
+          set_cookie(ref headers, "seedweb_csrf", login_csrf, 600, secure);
+          let login_page = cms_login_page(db, login_csrf, oidc.enabled, "");
+          status = login_page.status; reason = login_page.reason;
+          content_type = login_page.content_type; body = login_page.body;
+        }
+      } else if handler == "oidc.start" {
+        if oidc.enabled {
+          oidc_start(db, oidc, ref status, ref reason, ref headers, ref body);
+        } else {
+          status = 404; reason = "Not Found"; body = "Not found";
+        }
+      } else if handler == "oidc.callback" {
+        if oidc.enabled {
+          oidc_callback(db, request, secure, oidc, ref status, ref reason,
+              ref headers, ref body);
+        } else {
+          status = 404; reason = "Not Found"; body = "Not found";
+        }
+      } else if handler == "login.submit" {
+        let submitted = ""; let email = ""; let password = "";
+        let fields = field(request.body, "csrf", ref submitted) && field(request.body, "email", ref email) && field(request.body, "password", ref password);
+        let digest = web_auth_token_hash(csrf); let csrf_ok = false;
+        match digest {
+          Result.Ok(hash) => { csrf_ok = have_csrf && web_auth_token_matches(submitted, hash); }
+          Result.Err(error) => { csrf_ok = false; }
+        }
+        if !form_content_type(request.headers) || !fields || !csrf_ok {
+          status = 403; reason = "Forbidden"; body = "Invalid request";
+        } else {
+          let client_key = "";
+          let peer_ok = auth_client_key(ref socket, request,
+              trusted_proxy, ref client_key);
+          let rate_allowed = false;
+          let rate_error = !peer_ok;
+          let retry_after = 0;
+          if peer_ok {
+            match web_auth_postgres_libpq_login_allowed(db, client_key,
+                time_now_seconds(), 5, ref retry_after) {
+              Result.Ok(allowed) => { rate_allowed = allowed; }
+              Result.Err(error) => { rate_error = true; }
+            }
+          }
+          if rate_error {
+            status = 503; reason = "Service Unavailable"; body = "Login service unavailable";
+          } else if !rate_allowed {
+            status = 429; reason = "Too Many Requests"; body = "Try again later";
+            http_header_add(ref headers, "Retry-After", str(retry_after));
+          } else {
+            let id = 0; let account_email = ""; let display = ""; let auth = false;
+            match web_auth_postgres_libpq_authenticate(db, email, password,
+                ref id, ref account_email, ref display) {
+              Result.Ok(ok) => { auth = ok; }
+              Result.Err(error) => { auth = false; }
+            }
+            if !auth {
+              match web_auth_postgres_libpq_login_failure(db, client_key,
+                  time_now_seconds(), 900) {
+                Result.Ok(attempts) => {
+                  let login_page = cms_login_page(db, csrf, oidc.enabled,
+                      "E-mail ou senha inválidos. Verifique os dados e tente novamente.");
+                  status = 401; reason = "Unauthorized";
+                  content_type = login_page.content_type; body = login_page.body;
+                }
+                Result.Err(error) => {
+                  print("login rate update failed: " + error);
+                  status = 503; reason = "Service Unavailable";
+                  body = "Login service unavailable";
+                }
+              }
+            } else {
+              let limit_reset = false;
+              match web_auth_postgres_libpq_login_reset(db, client_key) {
+                Result.Ok(reset) => { limit_reset = true; }
+                Result.Err(error) => { limit_reset = false; }
+              }
+              if !limit_reset {
+                status = 503; reason = "Service Unavailable";
+                body = "Login service unavailable";
+              } else {
+                let new_session = ""; let new_csrf = "";
+                if !make_token(ref new_session) || !make_token(ref new_csrf) {
+                  status = 500; reason = "Internal Server Error"; body = "Auth error";
+                } else {
+                  match web_auth_postgres_libpq_session_create(db, id, new_session,
+                      new_csrf, time_now_seconds(), AUTH_TTL) {
+                    Result.Ok(expiry_value) => {
+                      match web_auth_session_cookie(new_session, AUTH_TTL, secure) {
+                        Result.Ok(cookie_value) => {
+                          http_header_add(ref headers, "Set-Cookie", cookie_value);
+                          set_cookie(ref headers, "seedweb_csrf", new_csrf,
+                              AUTH_TTL, secure);
+                          status = 303; reason = "See Other";
+                          http_header_add(ref headers, "Location", "/");
+                          body = "";
+                        }
+                        Result.Err(error) => { status = 500; reason = "Internal Server Error"; body = "Session error"; }
+                      }
+                    }
+                    Result.Err(error) => { status = 500; reason = "Internal Server Error"; body = "Session error"; }
+                  }
+                }
+              }
+            }
+          }
+        }
+      } else if handler == "logout" {
+        let submitted = ""; let fields = field(request.body, "csrf", ref submitted);
+        if !signed_in || !have_csrf || !fields ||
+           !web_framework_content_type_is(request.headers, "application/x-www-form-urlencoded") ||
+           !web_auth_postgres_libpq_csrf_valid(csrf_hash, csrf) ||
+           !web_auth_postgres_libpq_csrf_valid(csrf_hash, submitted) {
+          status = 403; reason = "Forbidden"; body = "Invalid request";
+        } else {
+          match web_auth_postgres_libpq_session_revoke(db, session, time_now_seconds()) {
+            Result.Ok(ok) => {
+              clear_cookie(ref headers, "seedweb_session", secure);
+              clear_cookie(ref headers, "seedweb_csrf", secure);
+              status = 303; reason = "See Other";
+              http_header_add(ref headers, "Location", "/");
+              body = "";
+            }
+            Result.Err(error) => { status = 500; reason = "Internal Server Error"; body = "Logout failed"; }
+          }
+        }
+      } else if handler == "home" {
+        if signed_in {
+          let logout_form = "";
+          if have_csrf && web_auth_postgres_libpq_csrf_valid(csrf_hash, csrf) {
+            logout_form = "<form method=post action=/logout><input type=hidden name=csrf value=" + csrf + "><button>Sair</button></form>";
+          }
+          body = "<html lang=pt-BR><h1>SeedWeb</h1>" +
+              auth_server_nav_html(registry, grants) + logout_form + "</html>";
+        } else { body = "<html lang=pt-BR><h1>SeedWeb</h1><a href=/login>Entrar</a></html>"; }
+      }
+    }
+  }
+  let response = http_response_headers(status, reason, content_type, headers, body, false);
+  match http_write_all_with_timeout(ref socket, response, write_timeout_ms) {
+    Result.Ok(sent) => { }
+    Result.Err(error) => { }
+  }
+  print(web_framework_request_log_json(request_id, request.method,
+      log_route, status));
+  close(socket);
+}
+fn auth_server_worker_wire(secure: bool, trusted_proxy: string,
+    oidc: WebAuthOidcConfig, max_header_bytes: int, max_body_bytes: int,
+    request_timeout_ms: int, write_timeout_ms: int) -> string {
+  let secure_value = "0";
+  if secure { secure_value = "1"; }
+  return secure_value + "\n" + trusted_proxy + "\n" +
+      str(max_header_bytes) + "\n" + str(max_body_bytes) + "\n" +
+      str(request_timeout_ms) + "\n" + str(write_timeout_ms) + "\n" +
+      auth_server_oidc_wire(oidc);
+}
+
+fn auth_server_worker_config(value: string, ref secure: bool,
+    ref trusted_proxy: string, ref oidc_wire: string,
+    ref max_header_bytes: int, ref max_body_bytes: int,
+    ref request_timeout_ms: int, ref write_timeout_ms: int) -> bool {
+  let fields = List[string](); let start = 0; let i = 0;
+  while i < len(value) && len(fields) < 6 {
+    if byte_at(value, i) == 10 {
+      push(ref fields, value[start..i]); start = i + 1;
+    }
+    i = i + 1;
+  }
+  if len(fields) != 6 || (get(ref fields, 0) != "0" &&
+      get(ref fields, 0) != "1") || start >= len(value) {
+    return false;
+  }
+  secure = get(ref fields, 0) == "1";
+  trusted_proxy = get(ref fields, 1);
+  max_header_bytes = int(get(ref fields, 2));
+  max_body_bytes = int(get(ref fields, 3));
+  request_timeout_ms = int(get(ref fields, 4));
+  write_timeout_ms = int(get(ref fields, 5));
+  oidc_wire = value[start..len(value)];
+  return max_header_bytes > 0 && max_header_bytes <= 65536 &&
+      max_body_bytes >= 0 && max_body_bytes <= 1048576 &&
+      request_timeout_ms > 0 && request_timeout_ms <= 600000 &&
+      write_timeout_ms > 0 && write_timeout_ms <= 600000 &&
+      trusted_proxies_valid(trusted_proxy);
+}
+
+fn auth_server_client_worker(socket: file, conninfo: string,
+    worker_config: string) -> int {
+  let secure = false; let trusted_proxy = ""; let oidc_wire = "";
+  let max_header_bytes = 0; let max_body_bytes = 0;
+  let request_timeout_ms = 0; let write_timeout_ms = 0;
+  if !auth_server_worker_config(worker_config, ref secure,
+      ref trusted_proxy, ref oidc_wire, ref max_header_bytes,
+      ref max_body_bytes, ref request_timeout_ms, ref write_timeout_ms) {
+    close(socket); return 0 - 2;
+  }
+
+  let oidc = web_auth_oidc_config_empty();
+  if !auth_server_oidc_from_wire(oidc_wire, ref oidc) {
+    close(socket); return 0 - 2;
+  }
+  let registry = web_framework_module_registry();
+  let startup_order = List[string]();
+  if !auth_server_routes_init(ref registry, oidc, ref startup_order) {
+    close(socket); return 0 - 2;
+  }
+  let request = http_read_request_with_limits(ref socket, max_header_bytes,
+      max_body_bytes, request_timeout_ms);
+  let request_path = web_framework_request_path(request.target);
+  if !http_request_ok(request) ||
+     (request.method == "GET" && request_path == "/health/live") {
+    handle(0, secure, trusted_proxy, socket, request, registry, oidc,
+        write_timeout_ms);
+    return 0;
+  }
+  let db_error = "";
+  let db = pgf_open_with_error(conninfo, ref db_error);
+  if db != 0 {
+    let timeout_set = pgf_exec(db, "SET statement_timeout TO '10000ms'");
+    if !db_result_ok(ref timeout_set) {
+      pgf_close(db); db = 0;
+    }
+  }
+  if db == 0 {
+    let request_id = "";
+    match web_auth_token_new() {
+      Result.Ok(value) => { request_id = value; }
+      Result.Err(error) => { close(socket); return 0 - 2; }
+    }
+    let headers = List[string]();
+    if request_id != "" { http_header_add(ref headers, "X-Request-ID", request_id); }
+    http_header_add(ref headers, "Cache-Control", "no-store");
+    http_header_add(ref headers, "X-Content-Type-Options", "nosniff");
+    http_header_add(ref headers, "X-Frame-Options", "DENY");
+    http_header_add(ref headers, "Referrer-Policy", "strict-origin-when-cross-origin");
+    let response = http_response_headers(503, "Service Unavailable",
+        "application/json; charset=utf-8", headers,
+        "{\"status\":\"unavailable\"}", false);
+    match http_write_all_with_timeout(ref socket, response, write_timeout_ms) {
+      Result.Ok(sent) => { }
+      Result.Err(error) => { }
+    }
+    print(web_framework_request_log_json(request_id, request.method,
+        "unmatched", 503));
+    close(socket);
+    return -1;
+  }
+  handle(db, secure, trusted_proxy, socket, request, registry, oidc,
+      write_timeout_ms);
+  pgf_close(db);
+  return 0;
+}
+
+fn auth_server_apply_migrations(db: int) -> Result[bool, string] {
+  let identity_changed = false;
+  match web_auth_postgres_libpq_migrate(db, time_now_seconds()) {
+    Result.Err(error) => { return Result.Err("identity migration failed: " + error); }
+    Result.Ok(changed) => { identity_changed = changed; }
+  }
+  let oidc = web_auth_oidc_config_empty();
+  let registry = web_framework_module_registry();
+  let module_order = List[string]();
+  if !auth_server_routes_init(ref registry, oidc, ref module_order) {
+    return Result.Err("module setup failed");
+  }
+  let migration_names = List[string](); let migration_versions = List[int]();
+  let migration_keys = List[string](); let statement_starts = List[int]();
+  let statement_counts = List[int](); let migration_statements = List[string]();
+  if !cms_migrations_register(ref migration_names,
+      ref migration_versions, ref migration_keys, ref statement_starts,
+      ref statement_counts, ref migration_statements) {
+    return Result.Err("module migration registration failed");
+  }
+  match web_modules_postgres_libpq_migrate(db, module_order,
+      migration_names, migration_versions, migration_keys, statement_starts,
+      statement_counts, migration_statements, time_now_seconds()) {
+    Result.Ok(changed) => { return Result.Ok(identity_changed || changed); }
+    Result.Err(error) => { return Result.Err("module migration failed: " + error); }
+  }
+}
+
+fn auth_server_listen_v4(port: int) -> Result[file, string] {
+  let address = buffer(4);
+  address[0] = 127; address[3] = 1;
+  return net_listen(address, port);
+}
+
+fn auth_server_listen_v6(port: int) -> Result[file, string] {
+  let address6 = buffer(16);
+  address6[15] = 1; // ::1 loopback
+  return net_listen6(address6, port);
+}
+
+fn auth_server_wait_socket(ref l4: file, ref l6: file, ref shutdown: file,
+    signal_fd: int, use_v4: bool, use_v6: bool) -> Result[file, int] {
+  if use_v4 && use_v6 {
+    while true {
+      match net_wait_dual_readable(ref l4, ref l6, ref shutdown, signal_fd) {
+        Result.Ok(mask) => {
+          if (mask & 4) != 0 || (mask & 8) != 0 {
+            return Result.Err(0 - 1);
+          }
+          if (mask & 1) != 0 {
+            match net_accept(l4) {
+              Result.Ok(socket) => { return Result.Ok(socket); }
+              Result.Err(error) => { return Result.Err(0 - 5); }
+            }
+          }
+          if (mask & 2) != 0 {
+            match net_accept(l6) {
+              Result.Ok(socket) => { return Result.Ok(socket); }
+              Result.Err(error) => { return Result.Err(0 - 5); }
+            }
+          }
+        }
+        Result.Err(error) => { return Result.Err(0 - 5); }
+      }
+    }
+  }
+  if use_v4 { return http_reusable_accept(ref l4, ref shutdown, signal_fd); }
+  return http_reusable_accept(ref l6, ref shutdown, signal_fd);
+}
+
+fn auth_server_serve(ref l4: file, ref l6: file, use_v4: bool,
+    use_v6: bool, http_port: int, conninfo: string, secure: bool,
+    trusted_proxy: string, oidc: WebAuthOidcConfig, max_header_bytes: int,
+    max_body_bytes: int, request_timeout_ms: int, write_timeout_ms: int) {
+  let previous_mask = buffer(8);
+  let signal_fd = http_signal_control_open(ref previous_mask);
+  if signal_fd < 0 {
+    die("could not create SIGINT/SIGTERM listener");
+  }
+  let shutdown_address = buffer(4);
+  shutdown_address[0] = 127; shutdown_address[3] = 1;
+  match net_listen(shutdown_address, 0) {
+    Result.Err(error) => {
+      http_signal_control_close(signal_fd, ref previous_mask);
+      die("could not create shutdown wake listener: " + error);
+    }
+    Result.Ok(shutdown_listener) => {
+      let listen_label = "127.0.0.1:" + str(http_port);
+      if !use_v4 && use_v6 { listen_label = "[::1]:" + str(http_port); }
+      if use_v4 && use_v6 {
+        listen_label = "127.0.0.1:" + str(http_port) + " and [::1]:" +
+            str(http_port);
+      }
+      print("SeedPress on " + listen_label +
+          "; press Ctrl-C to stop after the active request");
+      print("SeedPress on " + listen_label +
+          " with " + str(AUTH_SERVER_MAX_WORKERS) + " request workers");
+      let oidc_wire = auth_server_oidc_wire(oidc);
+      let mark = task_mark();
+      let serving = true;
+      let serve_error = "";
+      let worker_failed = false;
+      while serving && serve_error == "" {
+        while task_pending(mark) >= AUTH_SERVER_MAX_WORKERS {
+          let completed = task_join_any(mark);
+          if completed == 0 - 2 { worker_failed = true; }
+        }
+        while task_any_ready(mark) {
+          let completed = task_join_any(mark);
+          if completed == 0 - 2 { worker_failed = true; }
+        }
+        match auth_server_wait_socket(ref l4, ref l6, ref shutdown_listener,
+            signal_fd, use_v4, use_v6) {
+          Result.Err(code) => {
+            if code == 0 - 1 { serving = false; } // Err(-1): shutdown listener
+            else { serve_error = "accept failed: " + str(code); }
+          }
+          Result.Ok(socket) => {
+            let worker_config = auth_server_worker_wire(secure,
+                trusted_proxy, oidc, max_header_bytes, max_body_bytes,
+                request_timeout_ms, write_timeout_ms);
+            spawn auth_server_client_worker(socket, conninfo,
+                worker_config);
+          }
+        }
+      }
+      close(shutdown_listener);
+      while task_pending(mark) > 0 {
+        let completed = task_join_any(mark);
+        if completed == 0 - 2 { worker_failed = true; }
+      }
+      http_signal_control_close(signal_fd, ref previous_mask);
+      if serve_error != "" { die(serve_error); }
+      if worker_failed { print("SeedPress stopped after a worker error"); }
+      else { print("SeedPress stopped cleanly"); }
+    }
+  }
+}
+
+fn main() {
+  let a = args();
+  if len(a) == 2 && get(ref a, 0) == "migrate" {
+    let db = pgf_open(get(ref a, 1));
+    if db == 0 { die("migrate: PostgreSQL connection failed: " + pgf_open_error()); }
+    match auth_server_apply_migrations(db) {
+      Result.Ok(changed) => {
+        pgf_close(db);
+        if changed { print("SeedWeb migrations applied"); }
+        else { print("SeedWeb schema is current"); }
+      }
+      Result.Err(error) => { pgf_close(db); die("migrate: " + error); }
+    }
+    return;
+  }
+  if len(a) != 9 && len(a) != 10 {
+    die("usage: auth_server HTTP_PORT PG_CONNINFO COOKIE_SECURE TRUSTED_PROXIES OIDC_CONFIG_FILE MAX_HEADER_BYTES MAX_BODY_BYTES REQUEST_TIMEOUT_MS WRITE_TIMEOUT_MS [HTTP_LISTEN_IPV6]; or auth_server migrate PG_CONNINFO");
+  }
+  let http_port = int(get(ref a, 0));
+  let max_header_bytes = int(get(ref a, 5));
+  let max_body_bytes = int(get(ref a, 6));
+  let request_timeout_ms = int(get(ref a, 7));
+  let write_timeout_ms = int(get(ref a, 8));
+  let listen_v4 = true;
+  let listen_v6 = false;
+  if len(a) == 10 {
+    let ipv6_flag = get(ref a, 9);
+    if ipv6_flag == "true" || ipv6_flag == "1" {
+      listen_v4 = false; listen_v6 = true;
+    } else if ipv6_flag == "dual" {
+      listen_v4 = true; listen_v6 = true;
+    } else if ipv6_flag != "false" && ipv6_flag != "0" {
+      die("HTTP_LISTEN_IPV6 must be false, true, or dual");
+    }
+  }
+  if max_header_bytes < 1 || max_header_bytes > 65536 ||
+     max_body_bytes < 0 || max_body_bytes > 1048576 ||
+     request_timeout_ms < 1 || request_timeout_ms > 600000 ||
+     write_timeout_ms < 1 || write_timeout_ms > 600000 {
+    die("HTTP limits exceed supported ranges");
+  }
+  let conninfo = get(ref a, 1);
+  let db = pgf_open(conninfo);
+  if db == 0 {
+    die("database connection failed: " + pgf_open_error());
+  }
+  match auth_server_apply_migrations(db) {
+    Result.Err(error) => { pgf_close(db); die(error); }
+    Result.Ok(done) => { }
+  }
+  let oidc = web_auth_oidc_config_empty();
+  if !web_auth_oidc_config_load(get(ref a, 4), ref oidc) {
+    pgf_close(db); die("OIDC configuration is invalid or provider discovery failed");
+  }
+  pgf_close(db);
+  let trusted_proxy = get(ref a, 3);
+  if trusted_proxy != "" && !trusted_proxies_valid(trusted_proxy) {
+    die("TRUSTED_PROXIES must be empty or comma-separated canonical IPv4/IPv6 addresses");
+  }
+  let secure_setting = get(ref a, 2);
+  if secure_setting != "true" && secure_setting != "false" {
+    die("COOKIE_SECURE must be true or false");
+  }
+  let secure = secure_setting == "true";
+  if listen_v4 && listen_v6 {
+    match auth_server_listen_v4(http_port) {
+      Result.Err(error) => { die(error); }
+      Result.Ok(l4) => {
+        match auth_server_listen_v6(http_port) {
+          Result.Err(error) => { close(l4); die(error); }
+          Result.Ok(l6) => {
+            auth_server_serve(ref l4, ref l6, true, true, http_port,
+                conninfo, secure, trusted_proxy, oidc, max_header_bytes,
+                max_body_bytes, request_timeout_ms, write_timeout_ms);
+            close(l4);
+            close(l6);
+          }
+        }
+      }
+    }
+  } else if listen_v4 {
+    match auth_server_listen_v4(http_port) {
+      Result.Err(error) => { die(error); }
+      Result.Ok(l4) => {
+        let unused6 = open("/dev/null", "r");
+        auth_server_serve(ref l4, ref unused6, true, false, http_port,
+            conninfo, secure, trusted_proxy, oidc, max_header_bytes,
+            max_body_bytes, request_timeout_ms, write_timeout_ms);
+        close(l4);
+        close(unused6);
+      }
+    }
+  } else {
+    match auth_server_listen_v6(http_port) {
+      Result.Err(error) => { die(error); }
+      Result.Ok(l6) => {
+        let unused4 = open("/dev/null", "r");
+        auth_server_serve(ref unused4, ref l6, false, true, http_port,
+            conninfo, secure, trusted_proxy, oidc, max_header_bytes,
+            max_body_bytes, request_timeout_ms, write_timeout_ms);
+        close(unused4);
+        close(l6);
+      }
+    }
+  }
+}
+
+fn auth_server_routes_init(ref registry: WebModuleRegistry,
+    oidc: WebAuthOidcConfig, ref startup_order: List[string]) -> bool {
+  if !auth_identity_module_register(ref registry, oidc) ||
+     !auth_operations_module_register(ref registry) ||
+     !cms_module_register(ref registry) {
+    return false;
+  }
+  match web_framework_registry_validate(registry, ref startup_order) {
+    Result.Ok(valid) => { return true; }
+    Result.Err(error) => { return false; }
+  }
+}

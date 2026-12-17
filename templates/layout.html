@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{site_name}} — {{tagline}}</title>
+  <meta name="description" content="{{tagline}}">
+  <link rel="stylesheet" href="/style.css">
+  <style>:root { --brand: {{theme_color}}; }</style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="/">
+        <span class="brand-logo" aria-hidden="true">SP</span>
+        <span class="brand-text"><strong>{{site_name}}</strong><small>{{tagline}}</small></span>
+      </a>
+      <nav class="site-nav" aria-label="Navegação principal">
+        <a href="/">Início</a>
+        <a href="/blog">Blog</a>
+        {{#each nav}}<a href="{{nav.path}}">{{nav.label}}</a>{{/each}}
+      </nav>
+      <a class="nav-cta" href="/admin">Painel</a>
+    </div>
+  </header>
+  <main class="wrap main-content">
+    <!--CONTENT-->
+  </main>
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <p><strong>{{site_name}}</strong> · {{footer_text}}</p>
+      <p class="footer-links"><a href="/">Início</a> · <a href="/blog">Blog</a> · <a href="/login">Entrar</a></p>
+    </div>
+  </footer>
+</body>
+</html>

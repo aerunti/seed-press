@@ -1,0 +1,12 @@
+pub fn auth_operations_module_register(ref registry: WebModuleRegistry)
+    -> bool {
+  let no_dependencies = List[string]();
+  if !web_framework_registry_module_add(ref registry, "operations",
+      no_dependencies) {
+    return false;
+  }
+  return web_framework_registry_route_add(ref registry, "operations",
+      "GET", "/health/live", "health.live", "") &&
+      web_framework_registry_route_add(ref registry, "operations",
+      "GET", "/health/ready", "health.ready", "");
+}

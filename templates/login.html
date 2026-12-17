@@ -1,0 +1,23 @@
+<section class="auth-wrap">
+  <div class="surface auth-card">
+    <p class="eyebrow">Área restrita</p>
+    <h1>Acessar o painel</h1>
+    <p class="muted">Entre com sua conta para gerenciar páginas, artigos e configurações do site.</p>
+    {{#if error}}<p class="alert error">{{error}}</p>{{/if}}
+    <form class="auth-form" method="post" action="/login">
+      <input type="hidden" name="csrf" value="{{csrf}}">
+      <label>E-mail
+        <input name="email" type="email" autocomplete="username" required placeholder="voce@exemplo.com">
+      </label>
+      <label>Senha
+        <input name="password" type="password" autocomplete="current-password" required placeholder="Sua senha">
+      </label>
+      <button class="btn block" type="submit">Entrar</button>
+    </form>
+    {{#if oidc_enabled}}
+    <div class="divider"><span>ou</span></div>
+    <a class="btn ghost block" href="/auth/oidc/start">Entrar com a conta corporativa</a>
+    {{/if}}
+    <p class="auth-back"><a class="text-link" href="/">← Voltar ao site</a></p>
+  </div>
+</section>

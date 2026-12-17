@@ -1,0 +1,3499 @@
+import "std.os";
+// Bounded HTTP/1.x request and response helpers for the Seed Core net layer.
+import "../../net/src/net.sd";
+import "../../io/src/io.sd";
+const HTTP_MAX_HEAD = 65536;
+const HTTP_MAX_BODY = 1048576;
+const HTTP_STREAM_MAX_BODY = 67108864;
+const HTTP_MAX_TARGET = 8192;
+const HTTP_MAX_ROUTE_CONFIG = 1048576;
+const HTTP_MAX_POOL_WORKERS = 64;
+const HTTP_REUSABLE_WORKER_STATS_BASE = 1000000000;
+const HTTP_REUSABLE_WORKER_MAX_CONNECTIONS = 999999999;
+const HTTP_IO_TIMEOUT_MS = 30000;
+const HTTP_REQUEST_TIMEOUT_MS = 30000;
+const HTTP_SYS_POLL = 7;
+const HTTP_SYS_READ = 0;
+const HTTP_SYS_CLOSE = 3;
+const HTTP_SYS_RT_SIGPROCMASK = 14;
+const HTTP_SYS_SIGNALFD4 = 289;
+
+// The signal mask uses Linux's first eight-byte kernel sigset_t. Block
+// SIGINT and SIGTERM before spawning workers so they inherit the mask.
+pub fn http_signal_control_open(ref previous_mask: bytes) -> int {
+  let mask = buffer(8);
+  mask[0] = 2;  // SIGINT (2), bit SIGINT - 1
+  mask[1] = 64; // SIGTERM (15), bit SIGTERM - 1
+  let blocked = 0;
+  unsafe {
+    blocked = syscall(HTTP_SYS_RT_SIGPROCMASK, 0, bytes_ptr(mask),
+        bytes_ptr(previous_mask), 8, 0, 0);
+  }
+  if blocked < 0 { return blocked; }
+  let fd = 0;
+  unsafe {
+    fd = syscall(HTTP_SYS_SIGNALFD4, 0 - 1, bytes_ptr(mask), 8, 526336,
+        0, 0);
+  }
+  if fd < 0 {
+    unsafe {
+      syscall(HTTP_SYS_RT_SIGPROCMASK, 2, bytes_ptr(previous_mask), 0,
+          8, 0, 0);
+    }
+    return fd;
+  }
+  return fd;
+}
+
+pub fn http_signal_control_close(fd: int, ref previous_mask: bytes) {
+  let info = buffer(128);
+  while true {
+    let count = 0;
+    unsafe {
+      count = syscall(HTTP_SYS_READ, fd, bytes_ptr(info), 128, 0, 0, 0);
+    }
+    if count <= 0 { break; }
+  }
+  unsafe {
+    syscall(HTTP_SYS_CLOSE, fd, 0, 0, 0, 0, 0);
+    syscall(HTTP_SYS_RT_SIGPROCMASK, 2, bytes_ptr(previous_mask), 0,
+        8, 0, 0);
+  }
+}
+
+pub fn http_wait_shutdown_or_signal(ref shutdown_listener: file,
+                                signal_fd: int) -> int {
+  let pollfds = buffer(16);
+  let i = 0;
+  while i < 16 { pollfds[i] = 0; i = i + 1; }
+  let fd = 0;
+  unsafe { fd = file_fd(shutdown_listener); }
+  pollfds[0] = fd & 255;
+  pollfds[1] = (fd >> 8) & 255;
+  pollfds[2] = (fd >> 16) & 255;
+  pollfds[3] = (fd >> 24) & 255;
+  pollfds[4] = 1;
+  pollfds[8] = signal_fd & 255;
+  pollfds[9] = (signal_fd >> 8) & 255;
+  pollfds[10] = (signal_fd >> 16) & 255;
+  pollfds[11] = (signal_fd >> 24) & 255;
+  pollfds[12] = 1;
+  let ready = 0;
+  unsafe { ready = syscall(HTTP_SYS_POLL, bytes_ptr(pollfds), 2, 100, 0, 0, 0); }
+  if ready < 0 {
+    if ready == 0 - 4 { return 0; }
+    return ready;
+  }
+  if ready == 0 { return 0; }
+  if pollfds[6] != 0 || pollfds[7] != 0 ||
+     pollfds[14] != 0 || pollfds[15] != 0 { return 1; }
+  return 0;
+}
+
+fn http_crlf() -> string { return str(rune(13)) + "\n"; }
+
+struct HttpRequest {
+  method: string;
+  target: string;
+  version: string;
+  headers: string;
+  body: string;
+}
+
+struct HttpResponse {
+  status: int;
+  reason: string;
+  headers: string;
+  body: string;
+  error: string;
+}
+
+struct HttpChunkResult {
+  body: string;
+  complete: bool;
+  error: string;
+}
+
+struct HttpBodyRead {
+  raw: string;
+  error: string;
+}
+
+struct HttpRoutes {
+  paths: List[string];
+  bodies: List[string];
+}
+
+struct HttpPoolStats {
+  accepted: int;
+  completed_clients: int;
+  failed_clients: int;
+  error: string;
+}
+
+struct HttpServerConfig {
+  max_connections: int;
+  max_workers: int;
+  max_requests: int;
+  max_header_bytes: int;
+  max_body_bytes: int;
+  request_timeout_ms: int;
+  write_timeout_ms: int;
+}
+
+struct HttpUrl {
+  host: string;
+  port: int;
+  path: string;
+  secure: bool;
+  valid: bool;
+  error: string;
+}
+
+pub fn http_server_config_default() -> HttpServerConfig {
+  return HttpServerConfig { max_connections: 100, max_workers: 4,
+      max_requests: 100, max_header_bytes: HTTP_MAX_HEAD,
+      max_body_bytes: HTTP_MAX_BODY,
+      request_timeout_ms: HTTP_REQUEST_TIMEOUT_MS,
+      write_timeout_ms: HTTP_IO_TIMEOUT_MS };
+}
+
+pub fn http_server_config_error(config: HttpServerConfig) -> string {
+  if config.max_connections < 1 {
+    return "HTTP server connection limit must be positive";
+  }
+  if config.max_workers < 1 || config.max_workers > HTTP_MAX_POOL_WORKERS {
+    return "HTTP worker limit must be 1..64";
+  }
+  if config.max_requests < 1 {
+    return "HTTP request limit must be positive";
+  }
+  if config.max_header_bytes < 1 || config.max_header_bytes > HTTP_MAX_HEAD ||
+     config.max_body_bytes < 0 || config.max_body_bytes > HTTP_MAX_BODY {
+    return "HTTP request limits must not exceed compiled limits";
+  }
+  if config.request_timeout_ms < 1 || config.request_timeout_ms > 600000 {
+    return "HTTP request timeout must be 1..600000 ms";
+  }
+  if config.write_timeout_ms < 1 || config.write_timeout_ms > 600000 {
+    return "HTTP write timeout must be 1..600000 ms";
+  }
+  return "";
+}
+
+fn http_find(s: string, needle: string, from: int) -> int {
+  if len(needle) == 0 { return from; }
+  let i = from;
+  while i + len(needle) <= len(s) {
+    let j = 0;
+    let equal = true;
+    while j < len(needle) {
+      if byte_at(s, i + j) != byte_at(needle, j) { equal = false; j = len(needle); }
+      else { j = j + 1; }
+    }
+    if equal { return i; }
+    i = i + 1;
+  }
+  return -1;
+}
+
+fn http_trim_end(s: string, start: int, stop: int) -> int {
+  let end = stop;
+  while end > start && (byte_at(s, end - 1) == 32 || byte_at(s, end - 1) == 9) {
+    end = end - 1;
+  }
+  return end;
+}
+
+fn http_ascii_lower(c: int) -> int {
+  if c >= 65 && c <= 90 { return c + 32; }
+  return c;
+}
+
+fn http_header_eq(s: string, start: int, stop: int, name: string) -> bool {
+  if stop - start != len(name) { return false; }
+  let i = 0;
+  while i < len(name) {
+    if http_ascii_lower(byte_at(s, start + i)) != byte_at(name, i) { return false; }
+    i = i + 1;
+  }
+  return true;
+}
+
+fn http_header_value_eq(s: string, start: int, stop: int,
+                        wanted: string) -> bool {
+  while start < stop && (byte_at(s, start) == 32 || byte_at(s, start) == 9) {
+    start = start + 1;
+  }
+  stop = http_trim_end(s, start, stop);
+  if stop - start != len(wanted) { return false; }
+  let i = 0;
+  while i < len(wanted) {
+    if http_ascii_lower(byte_at(s, start + i)) != byte_at(wanted, i) {
+      return false;
+    }
+    i = i + 1;
+  }
+  return true;
+}
+
+// Decode one bounded chunked body. Incomplete input is distinct from malformed
+// input so socket readers can append another block before deciding.
+fn http_decode_chunked(raw: string, start: int, body_limit: int,
+                       head_limit: int) -> HttpChunkResult {
+  let decoded = Buf();
+  let cursor = start;
+  let crlf = http_crlf();
+  while cursor <= len(raw) {
+    let line_end = http_find(raw, crlf, cursor);
+    if line_end < 0 {
+      if len(raw) - cursor > 128 {
+        return HttpChunkResult { body: "", complete: true,
+                                 error: "chunk size line exceeds limit" };
+      }
+      return HttpChunkResult { body: "", complete: false, error: "" };
+    }
+    let size_end = cursor;
+    while size_end < line_end && byte_at(raw, size_end) != 59 {
+      size_end = size_end + 1;
+    }
+    if size_end == cursor {
+      return HttpChunkResult { body: "", complete: true,
+                               error: "empty chunk size" };
+    }
+    let size = 0;
+    let i = cursor;
+    while i < size_end {
+      let c = byte_at(raw, i);
+      let digit = -1;
+      if c >= 48 && c <= 57 { digit = c - 48; }
+      else if c >= 65 && c <= 70 { digit = c - 55; }
+      else if c >= 97 && c <= 102 { digit = c - 87; }
+      if digit < 0 {
+        return HttpChunkResult { body: "", complete: true,
+                                 error: "invalid chunk size" };
+      }
+      if size > (body_limit - digit) / 16 {
+        return HttpChunkResult { body: "", complete: true,
+                                 error: "HTTP body exceeds limit" };
+      }
+      size = size * 16 + digit;
+      if len(decoded) + size > body_limit {
+        return HttpChunkResult { body: "", complete: true,
+                                 error: "HTTP body exceeds limit" };
+      }
+      i = i + 1;
+    }
+    cursor = line_end + len(crlf);
+    if size == 0 {
+      let trailers = 0;
+      while true {
+        let trailer_end = http_find(raw, crlf, cursor);
+        if trailer_end < 0 {
+          if len(raw) - cursor > head_limit {
+            return HttpChunkResult { body: "", complete: true,
+                                     error: "HTTP trailers exceed limit" };
+          }
+          return HttpChunkResult { body: "", complete: false, error: "" };
+        }
+        if trailer_end == cursor {
+          cursor = trailer_end + len(crlf);
+          if cursor != len(raw) {
+            return HttpChunkResult { body: "", complete: true,
+                                     error: "bytes after HTTP message" };
+          }
+          return HttpChunkResult { body: str(bytes(decoded)), complete: true,
+                                   error: "" };
+        }
+        let colon = http_find(raw, ":", cursor);
+        if colon <= cursor || colon >= trailer_end ||
+           !http_valid_header_name(raw, cursor, colon) ||
+           !http_valid_header_value(raw, colon + 1, trailer_end) ||
+           http_header_eq(raw, cursor, colon, "content-length") ||
+           http_header_eq(raw, cursor, colon, "transfer-encoding") {
+          return HttpChunkResult { body: "", complete: true,
+                                   error: "invalid HTTP trailer" };
+        }
+        trailers = trailers + 1;
+        if trailers > 128 {
+          return HttpChunkResult { body: "", complete: true,
+                                   error: "too many HTTP trailers" };
+        }
+        cursor = trailer_end + len(crlf);
+      }
+    }
+    if cursor + size + len(crlf) > len(raw) {
+      return HttpChunkResult { body: "", complete: false, error: "" };
+    }
+    append_bytes(ref decoded, raw[cursor..cursor + size]);
+    cursor = cursor + size;
+    if raw[cursor..cursor + len(crlf)] != crlf {
+      return HttpChunkResult { body: "", complete: true,
+                               error: "invalid chunk terminator" };
+    }
+    cursor = cursor + len(crlf);
+  }
+  return HttpChunkResult { body: "", complete: false, error: "" };
+}
+
+fn http_header_token(c: int) -> bool {
+  if c >= 48 && c <= 57 { return true; }
+  if c >= 65 && c <= 90 { return true; }
+  if c >= 97 && c <= 122 { return true; }
+  return c == 33 || c == 35 || c == 36 || c == 37 || c == 38 ||
+         c == 39 || c == 42 || c == 43 || c == 45 || c == 46 ||
+         c == 94 || c == 95 || c == 96 || c == 124 || c == 126;
+}
+
+fn http_valid_header_name(s: string, start: int, stop: int) -> bool {
+  if start >= stop { return false; }
+  let i = start;
+  while i < stop {
+    if !http_header_token(byte_at(s, i)) { return false; }
+    i = i + 1;
+  }
+  return true;
+}
+
+fn http_valid_header_value(s: string, start: int, stop: int) -> bool {
+  let i = start;
+  while i < stop {
+    let c = byte_at(s, i);
+    if c == 127 || (c < 32 && c != 9) { return false; }
+    i = i + 1;
+  }
+  return true;
+}
+
+fn http_header_eq_bytes(ref raw: bytes, start: int, stop: int,
+                        name: string) -> bool {
+  if stop - start != len(name) { return false; }
+  let i = 0;
+  while i < len(name) {
+    if http_ascii_lower(raw[start + i]) != byte_at(name, i) { return false; }
+    i = i + 1;
+  }
+  return true;
+}
+
+fn http_header_name_bytes(ref raw: bytes, start: int, stop: int) -> bool {
+  if start >= stop { return false; }
+  let i = start;
+  while i < stop {
+    if !http_header_token(raw[i]) { return false; }
+    i = i + 1;
+  }
+  return true;
+}
+
+fn http_has_line_break(s: string) -> bool {
+  let i = 0;
+  while i < len(s) {
+    let c = byte_at(s, i);
+    if c == 10 || c == 13 { return true; }
+    i = i + 1;
+  }
+  return false;
+}
+
+// Validate the origin-form request-target used by the HTTP clients. A path is
+// written directly into the request line, so accepting whitespace, controls,
+// fragments or malformed percent escapes would make the wire request
+// ambiguous or invalid.
+pub fn http_valid_origin_target(path: string) -> bool {
+  if len(path) == 0 || len(path) > HTTP_MAX_TARGET || byte_at(path, 0) != 47 {
+    return false;
+  }
+  let i = 0;
+  while i < len(path) {
+    let c = byte_at(path, i);
+    if c < 33 || c > 126 || c == 35 || c == 92 { return false; }
+    if c == 37 {
+      if i + 2 >= len(path) || http_hex(byte_at(path, i + 1)) < 0 ||
+         http_hex(byte_at(path, i + 2)) < 0 {
+        return false;
+      }
+      i = i + 2;
+    }
+    i = i + 1;
+  }
+  return true;
+}
+
+pub fn http_valid_host_header(host: string) -> bool {
+  if len(host) == 0 || len(host) > 300 { return false; }
+  let i = 0;
+  while i < len(host) {
+    let c = byte_at(host, i);
+    if c < 33 || c > 126 || c == 34 || c == 35 || c == 39 || c == 44 ||
+       c == 47 || c == 64 || c == 92 || c == 96 || c == 127 {
+      return false;
+    }
+    i = i + 1;
+  }
+  return true;
+}
+
+// The path portion of an origin-form target, without the query string.
+pub fn http_target_path(target: string) -> string {
+  let i = 0;
+  while i < len(target) {
+    if byte_at(target, i) == 63 { return target[0..i]; }
+    i = i + 1;
+  }
+  return target;
+}
+
+// The query portion of an origin-form target, without the leading '?'.
+pub fn http_target_query(target: string) -> string {
+  let i = 0;
+  while i < len(target) {
+    if byte_at(target, i) == 63 {
+      return target[i + 1..len(target)];
+    }
+    i = i + 1;
+  }
+  return "";
+}
+
+// Legacy best-effort form decoder. Use http_url_decode_strict for untrusted input.
+pub fn http_url_decode(text: string) -> string {
+  let out = buffer(len(text));
+  let n = 0;
+  let i = 0;
+  while i < len(text) {
+    let c = byte_at(text, i);
+    if c == 43 {
+      out[n] = 32;
+      n = n + 1;
+      i = i + 1;
+    } else if c == 37 && i + 2 < len(text) {
+      let hi = http_hex(byte_at(text, i + 1));
+      let lo = http_hex(byte_at(text, i + 2));
+      if hi < 0 || lo < 0 { return ""; }
+      out[n] = hi * 16 + lo;
+      n = n + 1;
+      i = i + 3;
+    } else {
+      out[n] = c;
+      n = n + 1;
+      i = i + 1;
+    }
+  }
+  return string_from_bytes(out, n);
+}
+
+/// Returns the first decoded query value. This convenience helper does not
+/// reject duplicates; use http_query_value_unique for untrusted input.
+pub fn http_query_value(query: string, name: string) -> string {
+  let start = 0;
+  let i = 0;
+  while i <= len(query) {
+    if i == len(query) || byte_at(query, i) == 38 {
+      let part = query[start..i];
+      let eq = -1;
+      let j = 0;
+      while j < len(part) {
+        if byte_at(part, j) == 61 { eq = j; break; }
+        j = j + 1;
+      }
+      if eq >= 0 {
+        let key = http_url_decode(part[0..eq]);
+        if key == name {
+          return http_url_decode(part[eq + 1..len(part)]);
+        }
+    }
+      start = i + 1;
+    }
+    i = i + 1;
+  }
+  return "";
+}
+
+/// Decodes application/x-www-form-urlencoded bytes and rejects malformed escapes.
+pub fn http_url_decode_strict(text: string, ref decoded: string) -> bool {
+  let out = buffer(len(text));
+  let n = 0;
+  let i = 0;
+  while i < len(text) {
+    let c = byte_at(text, i);
+    if c == 43 {
+      out[n] = 32;
+      n = n + 1;
+      i = i + 1;
+    } else if c == 37 {
+      if i + 2 >= len(text) { return false; }
+      let hi = http_hex(byte_at(text, i + 1));
+      let lo = http_hex(byte_at(text, i + 2));
+      if hi < 0 || lo < 0 { return false; }
+      out[n] = hi * 16 + lo;
+      n = n + 1;
+      i = i + 3;
+    } else {
+      out[n] = c;
+      n = n + 1;
+      i = i + 1;
+    }
+  }
+  decoded = string_from_bytes(out, n);
+  return true;
+}
+
+fn http_encoded_value_unique(input: string, name: string, max_bytes: int,
+    ref value: string) -> int {
+  if len(input) > max_bytes || len(name) == 0 || len(name) > 256 { return -1; }
+  let found = false;
+  let candidate = "";
+  let start = 0;
+  let i = 0;
+  while i <= len(input) {
+    if i == len(input) || byte_at(input, i) == 38 {
+      let part = input[start..i];
+      let equal = -1;
+      let j = 0;
+      while j < len(part) {
+        if byte_at(part, j) == 61 { equal = j; break; }
+        j = j + 1;
+      }
+      if equal < 0 {
+        let key = "";
+        if !http_url_decode_strict(part, ref key) { return -1; }
+        if key == name {
+          if found { return -1; }
+          candidate = "";
+          found = true;
+        }
+      } else {
+        let key = "";
+        let decoded_value = "";
+        if !http_url_decode_strict(part[0..equal], ref key) ||
+           !http_url_decode_strict(part[equal + 1..len(part)],
+               ref decoded_value) { return -1; }
+        if key == name {
+          if found { return -1; }
+          candidate = decoded_value;
+          found = true;
+        }
+      }
+      start = i + 1;
+    }
+    i = i + 1;
+  }
+  if !found { return 0; }
+  value = candidate;
+  return 1;
+}
+
+/// Returns 1 for one strictly decoded match, 0 when absent, and -1 for
+/// duplicates, malformed percent escapes, or invalid arguments.
+pub fn http_query_value_unique(query: string, name: string,
+    ref value: string) -> int {
+  return http_encoded_value_unique(query, name, 8192, ref value);
+}
+
+/// Reads one unique, strictly decoded application/x-www-form-urlencoded field.
+/// Returns 1 when present, 0 when absent, or -1 for malformed or duplicate input.
+pub fn http_form_value_unique(form: string, name: string,
+    ref value: string) -> int {
+  return http_encoded_value_unique(form, name, 65536, ref value);
+}
+
+pub fn http_error(message: string) -> HttpRequest {
+  return HttpRequest { method: "", target: message, version: "", headers: "", body: "" };
+}
+
+pub fn http_response_error(message: string) -> HttpResponse {
+  return HttpResponse { status: 0, reason: "", headers: "", body: "", error: message };
+}
+
+// Parse one complete HTTP/1.x request. Exactly one framed body is accepted;
+// pipelining is rejected so callers can safely retain one request per socket.
+pub fn http_parse_request(raw: string) -> HttpRequest {
+  return http_parse_request_with_limits(raw, HTTP_MAX_HEAD, HTTP_MAX_BODY);
+}
+
+pub fn http_parse_request_with_limits(raw: string, head_limit: int,
+                                      body_limit: int) -> HttpRequest {
+  if head_limit < 1 || head_limit > HTTP_MAX_HEAD ||
+     body_limit < 0 || body_limit > HTTP_MAX_BODY {
+    return http_error("HTTP request limits must not exceed compiled limits");
+  }
+  let crlf = http_crlf();
+  let split = http_find(raw, crlf + crlf, 0);
+  if split < 0 {
+    if len(raw) > head_limit { return http_error("HTTP headers exceed limit"); }
+    return http_error("incomplete HTTP headers");
+  }
+  if split > head_limit { return http_error("HTTP headers exceed limit"); }
+  if len(raw) > head_limit + body_limit + 4 {
+    return http_error("HTTP request exceeds limit");
+  }
+  let line_end = http_find(raw, crlf, 0);
+  if line_end < 0 || line_end == 0 { return HttpRequest { method: "", target: "invalid HTTP request line", version: "", headers: "", body: "" }; }
+  let first = http_find(raw, " ", 0);
+  if first <= 0 || first >= line_end { return HttpRequest { method: "", target: "invalid HTTP method", version: "", headers: "", body: "" }; }
+  let second = http_find(raw, " ", first + 1);
+  if second <= first + 1 || second >= line_end { return HttpRequest { method: "", target: "invalid HTTP target", version: "", headers: "", body: "" }; }
+  let method = raw[0..first];
+  let target = raw[first + 1..second];
+  let version = raw[second + 1..line_end];
+  if len(method) > 32 || !http_valid_header_name(method, 0, len(method)) {
+    return http_error("invalid HTTP method token");
+  }
+  if len(target) > HTTP_MAX_TARGET {
+    return http_error("HTTP request target exceeds limit");
+  }
+  let target_i = 0;
+  while target_i < len(target) {
+    let c = byte_at(target, target_i);
+    if c < 33 || c > 126 || c == 35 {
+      return http_error("invalid HTTP request target");
+    }
+    target_i = target_i + 1;
+  }
+  if version != "HTTP/1.1" && version != "HTTP/1.0" { return HttpRequest { method: "", target: "unsupported HTTP version", version: "", headers: "", body: "" }; }
+  let headers = "";
+  if line_end + len(crlf) < split { headers = raw[line_end + len(crlf)..split]; }
+  let content_length = -1;
+  let chunked = false;
+  let transfer_encoding_seen = false;
+  let host_count = 0;
+  let cursor = line_end + len(crlf);
+  let header_count = 0;
+  while cursor < split {
+    let end = http_find(raw, crlf, cursor);
+    let stop = end;
+    if stop < 0 || stop > split { stop = split; }
+    if stop == cursor { return HttpRequest { method: "", target: "invalid empty HTTP header", version: "", headers: "", body: "" }; }
+    if byte_at(raw, cursor) == 32 || byte_at(raw, cursor) == 9 { return HttpRequest { method: "", target: "folded HTTP headers are unsupported", version: "", headers: "", body: "" }; }
+    let colon = http_find(raw, ":", cursor);
+    if colon <= cursor || colon >= stop ||
+       !http_valid_header_name(raw, cursor, colon) ||
+       !http_valid_header_value(raw, colon + 1, stop) {
+      return http_error("invalid HTTP header");
+    }
+    if http_header_eq(raw, cursor, colon, "transfer-encoding") {
+      if transfer_encoding_seen ||
+         !http_header_value_eq(raw, colon + 1, stop, "chunked") {
+        return http_error("unsupported Transfer-Encoding");
+      }
+      transfer_encoding_seen = true;
+      chunked = true;
+    }
+    if http_header_eq(raw, cursor, colon, "host") {
+      host_count = host_count + 1;
+      let host_start = colon + 1;
+      while host_start < stop &&
+            (byte_at(raw, host_start) == 32 || byte_at(raw, host_start) == 9) {
+        host_start = host_start + 1;
+      }
+      let host_end = http_trim_end(raw, host_start, stop);
+      let host_i = host_start;
+      while host_i < host_end {
+        if byte_at(raw, host_i) == 32 || byte_at(raw, host_i) == 9 {
+          return http_error("invalid Host header");
+        }
+        host_i = host_i + 1;
+      }
+      if host_count > 1 || host_start == host_end {
+        return http_error("invalid Host header");
+      }
+    }
+    if http_header_eq(raw, cursor, colon, "content-length") {
+      if content_length >= 0 { return HttpRequest { method: "", target: "duplicate Content-Length", version: "", headers: "", body: "" }; }
+      content_length = 0;
+      let value_start = colon + 1;
+      let value_end = http_trim_end(raw, value_start, stop);
+      let p = value_start;
+      while p < value_end && (byte_at(raw, p) == 32 || byte_at(raw, p) == 9) { p = p + 1; }
+      if p == value_end { return HttpRequest { method: "", target: "invalid Content-Length", version: "", headers: "", body: "" }; }
+      while p < value_end {
+        let digit = byte_at(raw, p) - 48;
+        if digit < 0 || digit > 9 { return HttpRequest { method: "", target: "invalid Content-Length", version: "", headers: "", body: "" }; }
+        if content_length > body_limit / 10 ||
+           (content_length == body_limit / 10 && digit > body_limit % 10) {
+          return HttpRequest { method: "", target: "HTTP body exceeds limit", version: "", headers: "", body: "" };
+        }
+        content_length = content_length * 10 + digit;
+        p = p + 1;
+      }
+    }
+    header_count = header_count + 1;
+    if header_count > 128 { return HttpRequest { method: "", target: "too many HTTP headers", version: "", headers: "", body: "" }; }
+    if stop < split { cursor = stop + len(crlf); } else { cursor = split; }
+  }
+  if version == "HTTP/1.1" && host_count != 1 { return http_error("HTTP/1.1 requires one Host header"); }
+  if chunked && content_length >= 0 {
+    return http_error("Transfer-Encoding with Content-Length is invalid");
+  }
+  if chunked {
+    let decoded = http_decode_chunked(raw, split + len(crlf) * 2,
+                                      body_limit, head_limit);
+    if !decoded.complete { return http_error("incomplete HTTP body"); }
+    if decoded.error != "" { return http_error(decoded.error); }
+    return HttpRequest { method: method, target: target,
+      version: version, headers: headers, body: decoded.body };
+  }
+  let body = raw[split + len(crlf) * 2..len(raw)];
+  if len(body) > body_limit { return http_error("HTTP body exceeds limit"); }
+  if content_length < 0 && len(body) != 0 { return HttpRequest { method: "", target: "body requires Content-Length", version: "", headers: "", body: "" }; }
+  if content_length >= 0 && len(body) < content_length { return http_error("incomplete HTTP body"); }
+  if content_length >= 0 && len(body) > content_length { return http_error("bytes after HTTP request"); }
+  // The caller should use net_read to obtain a complete message before
+  // passing it here; this parser accepts exactly one request and no pipeline.
+  return HttpRequest { method: method, target: target,
+    version: version, headers: headers, body: body };
+}
+
+pub fn http_request_ok(request: HttpRequest) -> bool { return request.method != ""; }
+
+// The parser has already validated the header block when this helper is used.
+// Return a fixed body length, or -1 for chunked/close-delimited framing.
+fn http_fixed_body_length(raw: string) -> int {
+  let crlf = http_crlf();
+  let head_end = http_find(raw, crlf + crlf, 0);
+  if head_end < 0 { return -1; }
+  let line_end = http_find(raw, crlf, 0);
+  if line_end < 0 { return -1; }
+  let cursor = line_end + len(crlf);
+  while cursor < head_end {
+    let stop = http_find(raw, crlf, cursor);
+    if stop < 0 || stop > head_end { stop = head_end; }
+    let colon = http_find(raw, ":", cursor);
+    if colon > cursor && colon < stop &&
+       http_header_eq(raw, cursor, colon, "transfer-encoding") {
+      return -1;
+    }
+    if colon > cursor && colon < stop &&
+       http_header_eq(raw, cursor, colon, "content-length") {
+      let start = colon + 1;
+      while start < stop && (byte_at(raw, start) == 32 ||
+                             byte_at(raw, start) == 9) { start = start + 1; }
+      let end = http_trim_end(raw, start, stop);
+      return int(raw[start..end]);
+    }
+    cursor = stop + len(crlf);
+  }
+  return -1;
+}
+
+// Accumulate a validated Content-Length body in a Buf and materialize the
+// complete message once. This avoids copying the entire prefix on every short
+// socket read when a client fragments a large body.
+fn http_read_fixed_body(ref socket: file, raw: string, body_start: int,
+                        body_length: int, deadline: int) -> HttpBodyRead {
+  // Read the remainder straight into one exact-size buffer. The
+  // previous Buf append loop (4KiB chunk allocations + growth
+  // copies) discarded multiples of the body size in the caller's
+  // task arena and OOM-killed ~1MiB bodies in long-lived tasks.
+  let total = body_start + body_length;
+  let buf = buffer(total);
+  let have = len(raw);
+  if have > total { have = total; }
+  let i = 0;
+  while i < have { buf[i] = byte_at(raw, i); i = i + 1; }
+  let fd = io_fd(ref socket);
+  let received = have;
+  while received < total {
+    let now = clock_monotonic_ms();
+    let remaining = deadline - now;
+    if now < 0 { return HttpBodyRead { raw: "", error: "monotonic clock failed" }; }
+    if remaining <= 0 { return HttpBodyRead { raw: "", error: "HTTP request timed out" }; }
+    match net_set_timeout(socket, remaining) {
+      Result.Ok(value) => { }
+      Result.Err(error) => {
+        return HttpBodyRead { raw: "", error: "socket timeout failed: " + error };
+      }
+    }
+    let n = io_read_into(fd, ref buf, received, total - received);
+    if n < 0 {
+      let after = clock_monotonic_ms();
+      if after < 0 || after >= deadline {
+        return HttpBodyRead { raw: "", error: "HTTP request timed out" };
+      }
+      if n == 0 - 11 || n == 0 - 35 {
+        continue;  // EAGAIN (Linux/Darwin): deadline rechecked above
+      }
+      return HttpBodyRead { raw: "", error: "socket read failed: " + io_error_name(0 - n) };
+    }
+    if n == 0 {
+      return HttpBodyRead { raw: "", error: "unexpected EOF in HTTP request" };
+    }
+    received = received + n;
+  }
+  return HttpBodyRead { raw: str(buf), error: "" };
+}
+
+// Read exactly one request from a connected socket. The runtime's net_read
+// performs one blocking read, so this accumulates chunks until the head and
+// Content-Length body are complete. EOF or malformed input is returned as an
+// invalid HttpRequest, including recoverable socket read errors.
+pub fn http_read_request_with_timeout(ref socket: file,
+                                      timeout_ms: int) -> HttpRequest {
+  return http_read_request_with_limits(ref socket, HTTP_MAX_HEAD,
+      HTTP_MAX_BODY, timeout_ms);
+}
+
+pub fn http_read_request_with_limits(ref socket: file, head_limit: int,
+                                     body_limit: int,
+                                     timeout_ms: int) -> HttpRequest {
+  if head_limit < 1 || head_limit > HTTP_MAX_HEAD ||
+     body_limit < 0 || body_limit > HTTP_MAX_BODY {
+    return http_error("HTTP request limits must not exceed compiled limits");
+  }
+  if timeout_ms < 1 || timeout_ms > 600000 {
+    return http_error("HTTP request timeout must be 1..600000 ms");
+  }
+  let started = clock_monotonic_ms();
+  if started < 0 { return http_error("monotonic clock failed"); }
+  let deadline = started + timeout_ms;
+  let raw = "";
+  while len(raw) <= head_limit + body_limit + 4 {
+    let request = http_parse_request_with_limits(raw, head_limit, body_limit);
+    if http_request_ok(request) { return request; }
+    if request.target != "incomplete HTTP headers" &&
+       request.target != "incomplete HTTP body" {
+      return request;
+    }
+    if request.target == "incomplete HTTP body" {
+      let body_length = http_fixed_body_length(raw);
+      if body_length >= 0 {
+        let crlf = http_crlf();
+        let body_start = http_find(raw, crlf + crlf, 0) + len(crlf) * 2;
+        let body_read = http_read_fixed_body(ref socket, raw, body_start,
+            body_length, deadline);
+        if body_read.error != "" { return http_error(body_read.error); }
+        return http_parse_request_with_limits(body_read.raw, head_limit,
+                                              body_limit);
+      }
+    }
+    let now = clock_monotonic_ms();
+    let remaining = deadline - now;
+    if now < 0 || remaining <= 0 {
+      return http_error("HTTP request timed out");
+    }
+    match net_set_timeout(socket, remaining) {
+      Result.Ok(value) => { }
+      Result.Err(error) => {
+        return http_error("socket timeout failed: " + error);
+      }
+    }
+    match net_wait_readable(socket, socket, remaining) {
+      Result.Ok(bits) => {
+        if bits == 0 { return http_error("HTTP request timed out"); }
+      }
+      Result.Err(error) => {
+        return http_error("socket wait failed: " + error);
+      }
+    }
+    match net_try_read(socket, 4096) {
+      Result.Ok(chunk) => {
+        if len(chunk) == 0 { return http_error("unexpected EOF in HTTP request"); }
+        let after_read = clock_monotonic_ms();
+        if after_read < 0 || after_read >= deadline {
+          return http_error("HTTP request timed out");
+        }
+        raw = raw + chunk;
+      }
+      Result.Err(error) => {
+        let after_read = clock_monotonic_ms();
+        if after_read < 0 || after_read >= deadline {
+          return http_error("HTTP request timed out");
+        }
+        return http_error("socket read failed: " + error);
+      }
+    }
+  }
+  return http_error("HTTP request exceeds limit");
+}
+
+pub fn http_read_request(ref socket: file) -> HttpRequest {
+  return http_read_request_with_timeout(ref socket, HTTP_REQUEST_TIMEOUT_MS);
+}
+
+fn http_request_error_response(request: HttpRequest) -> string {
+  if request.target == "HTTP request timed out" {
+    return http_response(408, "Request Timeout", "request timed out");
+  }
+  return http_response(400, "Bad Request", request.target);
+}
+
+// A minimal exact-path text route. Applications can accept a socket, call
+// http_read_request, pass the result here, write the response and close it.
+pub fn http_route_text(method: string, target: string, error: string,
+                       path: string, body: string) -> string {
+  if method == "" { return http_response(400, "Bad Request", error); }
+  if method != "GET" { return http_response(405, "Method Not Allowed", "method not allowed"); }
+  if target != path { return http_response(404, "Not Found", "not found"); }
+  return http_response(200, "OK", body);
+}
+
+pub fn http_response_for_version(response: string, version: string) -> string {
+  if version == "HTTP/1.0" && len(response) >= 8 &&
+     response[0..8] == "HTTP/1.1" {
+    return "HTTP/1.0" + response[8..len(response)];
+  }
+  return response;
+}
+
+pub fn http_routes() -> HttpRoutes {
+  return HttpRoutes { paths: List[string](), bodies: List[string]() };
+}
+
+pub fn http_routes_add(ref routes: HttpRoutes, path: string, body: string) {
+  if len(routes.paths) >= 256 { die("HTTP route limit exceeded"); }
+  push(ref routes.paths, path);
+  push(ref routes.bodies, body);
+}
+
+pub fn http_route_table_response(method: string, target: string, error: string,
+                                 ref routes: HttpRoutes) -> string {
+  return http_route_table_response_mode(method, target, error, ref routes,
+                                        false);
+}
+
+pub fn http_route_table_response_mode(method: string, target: string, error: string,
+                                  ref routes: HttpRoutes,
+                                  keep_alive: bool) -> string {
+  if method == "" {
+    return http_response_mode(400, "Bad Request", error, keep_alive);
+  }
+  if method != "GET" {
+    return http_response_mode(405, "Method Not Allowed",
+                              "method not allowed", keep_alive);
+  }
+  let found = -1;
+  let i = 0;
+  while i < len(routes.paths) {
+    if get(ref routes.paths, i) == target { found = i; }
+    i = i + 1;
+  }
+  if found < 0 {
+    return http_response_mode(404, "Not Found", "not found", keep_alive);
+  }
+  return http_response_mode(200, "OK", get(ref routes.bodies, found),
+                            keep_alive);
+}
+
+// Handle and close one accepted connection using a single exact-path text
+// route. A server loop can call this after each successful net_accept.
+pub fn http_write_all(ref socket: file, data: string) -> Result[int, string] {
+  return http_write_all_with_timeout(ref socket, data, HTTP_IO_TIMEOUT_MS);
+}
+
+// Complete a write under one total deadline. SO_SNDTIMEO alone limits each
+// syscall independently and lets a slow peer extend a response indefinitely
+// by accepting small prefixes just before each inactivity timeout.
+pub fn http_write_all_with_timeout(ref socket: file, data: string,
+                                   timeout_ms: int) -> Result[int, string] {
+  if timeout_ms < 1 || timeout_ms > 600000 {
+    return Result.Err("HTTP write timeout must be 1..600000 ms");
+  }
+  if len(data) == 0 { return Result.Ok(0); }
+  let started = clock_monotonic_ms();
+  if started < 0 { return Result.Err("monotonic clock failed"); }
+  let deadline = started + timeout_ms;
+  let written = 0;
+  while written < len(data) {
+    let now = clock_monotonic_ms();
+    let remaining = deadline - now;
+    if now < 0 { return Result.Err("monotonic clock failed"); }
+    if remaining <= 0 { return Result.Err("HTTP write timed out"); }
+    match net_set_timeout(socket, remaining) {
+      Result.Ok(value) => { }
+      Result.Err(error) => {
+        return Result.Err("socket timeout failed: " + error);
+      }
+    }
+    match net_try_write(socket, data[written..len(data)]) {
+      Result.Ok(count) => {
+        if count <= 0 { return Result.Err("socket write made no progress"); }
+        written = written + count;
+        let after = clock_monotonic_ms();
+        if after < 0 { return Result.Err("monotonic clock failed"); }
+        if after >= deadline { return Result.Err("HTTP write timed out"); }
+      }
+      Result.Err(error) => {
+        let after = clock_monotonic_ms();
+        if after >= deadline { return Result.Err("HTTP write timed out"); }
+        return Result.Err(error);
+      }
+    }
+  }
+  return Result.Ok(written);
+}
+
+pub fn http_serve_text_once(socket: file, path: string,
+                            body: string) -> Result[int, string] {
+  let request = http_read_request(ref socket);
+  let response = http_request_error_response(request);
+  if request.method != "" {
+    response = http_response_for_version(
+        http_route_text(request.method, request.target,
+                        request.target, path, body), request.version);
+  }
+  match http_write_all(ref socket, response) {
+    Result.Ok(sent) => { close(socket); return Result.Ok(sent); }
+    Result.Err(error) => { close(socket); return Result.Err(error); }
+  }
+}
+
+pub fn http_serve_routes_once(socket: file,
+                              ref routes: HttpRoutes) -> Result[int, string] {
+  let request = http_read_request(ref socket);
+  let response = http_request_error_response(request);
+  if request.method != "" {
+    response = http_response_for_version(
+        http_route_table_response(request.method, request.target,
+                                  request.target, ref routes), request.version);
+  }
+  match http_write_all(ref socket, response) {
+    Result.Ok(sent) => { close(socket); return Result.Ok(sent); }
+    Result.Err(error) => { close(socket); return Result.Err(error); }
+  }
+}
+
+pub fn http_request_wants_keep_alive(request: HttpRequest) -> bool {
+  if http_header_has_token(request.headers, "connection", "close") {
+    return false;
+  }
+  if request.version == "HTTP/1.1" { return true; }
+  return http_header_has_token(request.headers, "connection", "keep-alive");
+}
+
+// Serve multiple sequential requests on one accepted socket. Pipelining is
+// still rejected by the request parser; clients may send the next request once
+// they receive the previous response. The final response always closes.
+fn http_serve_routes_connection_internal(socket: file,
+                                    ref routes: HttpRoutes,
+                                    max_requests: int,
+                                    request_timeout_ms: int,
+                                    write_timeout_ms: int,
+                                    head_limit: int,
+                                    body_limit: int) -> Result[int, string] {
+  if max_requests < 1 {
+    close(socket);
+    return Result.Err("HTTP connection request limit must be positive");
+  }
+  if request_timeout_ms < 1 || request_timeout_ms > 600000 {
+    close(socket);
+    return Result.Err("HTTP request timeout must be 1..600000 ms");
+  }
+  if write_timeout_ms < 1 || write_timeout_ms > 600000 {
+    close(socket);
+    return Result.Err("HTTP write timeout must be 1..600000 ms");
+  }
+  if head_limit < 1 || head_limit > HTTP_MAX_HEAD ||
+     body_limit < 0 || body_limit > HTTP_MAX_BODY {
+    close(socket);
+    return Result.Err("HTTP request limits must not exceed compiled limits");
+  }
+  let served = 0;
+  while served < max_requests {
+    let request = http_read_request_with_limits(ref socket, head_limit,
+        body_limit, request_timeout_ms);
+    let keep_alive = request.method != "" &&
+                     http_request_wants_keep_alive(request) &&
+                     served + 1 < max_requests;
+    let response = http_request_error_response(request);
+    if request.method != "" {
+      response = http_route_table_response_mode(request.method,
+          request.target, request.target, ref routes, keep_alive);
+      response = http_response_for_version(response, request.version);
+    }
+    match http_write_all_with_timeout(ref socket, response,
+                                      write_timeout_ms) {
+      Result.Err(error) => {
+        close(socket);
+        return Result.Err("HTTP response write failed: " + error);
+      }
+      Result.Ok(sent) => { served = served + 1; }
+    }
+    if !keep_alive {
+      close(socket);
+      return Result.Ok(served);
+    }
+  }
+  close(socket);
+  return Result.Ok(served);
+}
+
+pub fn http_serve_routes_connection(socket: file,
+                                    ref routes: HttpRoutes,
+                                    max_requests: int) -> Result[int, string] {
+  return http_serve_routes_connection_internal(socket, ref routes,
+      max_requests, HTTP_REQUEST_TIMEOUT_MS, HTTP_IO_TIMEOUT_MS,
+      HTTP_MAX_HEAD, HTTP_MAX_BODY);
+}
+
+pub fn http_serve_routes_connection_with_timeout(socket: file,
+                                    ref routes: HttpRoutes,
+                                    max_requests: int,
+                                    request_timeout_ms: int) -> Result[int, string] {
+  return http_serve_routes_connection_internal(socket, ref routes,
+      max_requests, request_timeout_ms, HTTP_IO_TIMEOUT_MS,
+      HTTP_MAX_HEAD, HTTP_MAX_BODY);
+}
+
+// Independently bound request reads and response writes for each connection.
+pub fn http_serve_routes_connection_with_timeouts(socket: file,
+                                    ref routes: HttpRoutes,
+                                    max_requests: int,
+                                    request_timeout_ms: int,
+                                    write_timeout_ms: int) -> Result[int, string] {
+  return http_serve_routes_connection_internal(socket, ref routes,
+      max_requests, request_timeout_ms, write_timeout_ms,
+      HTTP_MAX_HEAD, HTTP_MAX_BODY);
+}
+
+pub fn http_serve_routes_connection_with_limits(socket: file,
+                                    ref routes: HttpRoutes,
+                                    max_requests: int,
+                                    head_limit: int, body_limit: int,
+                                    request_timeout_ms: int,
+                                    write_timeout_ms: int) -> Result[int, string] {
+  return http_serve_routes_connection_internal(socket, ref routes,
+      max_requests, request_timeout_ms, write_timeout_ms,
+      head_limit, body_limit);
+}
+
+// Worker entry point for `spawn`: the socket is moved into the task, while
+// path/body are retained string copies. Each worker owns its route table and
+// serves one connection without sharing mutable state with the listener task.
+pub fn http_serve_text_worker(socket: file, path: string,
+                              body: string) -> int {
+  let routes = http_routes();
+  http_routes_add(ref routes, path, body);
+  match http_serve_routes_connection(socket, ref routes, 1) {
+    Result.Ok(count) => { return count; }
+    Result.Err(error) => { return 0 - 1; }
+  }
+  return 0 - 1;
+}
+
+fn http_route_config_length(config: string, ref cursor: int) -> int {
+  let value = 0;
+  let digits = 0;
+  while cursor < len(config) && byte_at(config, cursor) != 58 {
+    let c = byte_at(config, cursor);
+    if c < 48 || c > 57 { return 0 - 1; }
+    let digit = c - 48;
+    if value > (HTTP_MAX_ROUTE_CONFIG - digit) / 10 { return 0 - 1; }
+    value = value * 10 + digit;
+    digits = digits + 1;
+    cursor = cursor + 1;
+  }
+  if digits == 0 || cursor >= len(config) { return 0 - 1; }
+  cursor = cursor + 1;
+  return value;
+}
+
+pub fn http_routes_config_encode(ref routes: HttpRoutes) -> string {
+  if len(routes.paths) != len(routes.bodies) || len(routes.paths) > 256 {
+    return "";
+  }
+  let config = str(len(routes.paths)) + ":";
+  let i = 0;
+  while i < len(routes.paths) {
+    let path = get(ref routes.paths, i);
+    let body = get(ref routes.bodies, i);
+    config = config + str(len(path)) + ":" + path +
+             str(len(body)) + ":" + body;
+    if len(config) > HTTP_MAX_ROUTE_CONFIG {
+      return "";
+    }
+    i = i + 1;
+  }
+  return config;
+}
+
+pub fn http_routes_config_decode(config: string,
+                                 ref routes: HttpRoutes) -> string {
+  if len(config) > HTTP_MAX_ROUTE_CONFIG {
+    return "HTTP route table exceeds 1 MiB";
+  }
+  let cursor = 0;
+  let count = http_route_config_length(config, ref cursor);
+  if count < 0 || count > 256 {
+    return "invalid HTTP route count";
+  }
+  let i = 0;
+  while i < count {
+    let path_len = http_route_config_length(config, ref cursor);
+    if path_len < 1 || cursor + path_len > len(config) {
+      return "invalid HTTP route path length";
+    }
+    let path = config[cursor..cursor + path_len];
+    cursor = cursor + path_len;
+    let body_len = http_route_config_length(config, ref cursor);
+    if body_len < 0 || cursor + body_len > len(config) {
+      return "invalid HTTP route body length";
+    }
+    let body = config[cursor..cursor + body_len];
+    cursor = cursor + body_len;
+    http_routes_add(ref routes, path, body);
+    i = i + 1;
+  }
+  if cursor != len(config) {
+    return "trailing bytes in HTTP route table";
+  }
+  return "";
+}
+
+pub fn http_serve_routes_worker_with_timeouts(socket: file, config: string,
+                                            max_requests: int,
+                                            request_timeout_ms: int,
+                                            write_timeout_ms: int) -> int {
+  let worker_config = str(max_requests) + ":" + str(request_timeout_ms) +
+      ":" + str(write_timeout_ms) + ":" + str(HTTP_MAX_HEAD) + ":" +
+      str(HTTP_MAX_BODY);
+  return http_serve_routes_worker_configured(socket, config, worker_config);
+}
+
+pub fn http_serve_routes_worker_configured(socket: file, config: string,
+                                           worker_config: string) -> int {
+  let starts = List[int]();
+  push(ref starts, 0);
+  let cursor = 0;
+  while cursor < len(worker_config) && len(starts) < 5 {
+    if byte_at(worker_config, cursor) == 58 {
+      push(ref starts, cursor + 1);
+    }
+    cursor = cursor + 1;
+  }
+  if len(starts) != 5 { close(socket); return 0 - 2; }
+  let max_requests = int(worker_config[get(ref starts, 0)..get(ref starts, 1) - 1]);
+  let request_timeout_ms = int(worker_config[get(ref starts, 1)..get(ref starts, 2) - 1]);
+  let write_timeout_ms = int(worker_config[get(ref starts, 2)..get(ref starts, 3) - 1]);
+  let head_limit = int(worker_config[get(ref starts, 3)..get(ref starts, 4) - 1]);
+  let body_limit = int(worker_config[get(ref starts, 4)..len(worker_config)]);
+  let routes = http_routes();
+  let decode_error = http_routes_config_decode(config, ref routes);
+  if decode_error != "" { close(socket); return 0 - 2; }
+  match http_serve_routes_connection_with_limits(socket, ref routes,
+      max_requests, head_limit, body_limit, request_timeout_ms,
+      write_timeout_ms) {
+    Result.Err(error) => { return 0 - 3; }
+    Result.Ok(count) => { return count; }
+  }
+  return 0 - 1;
+}
+
+pub fn http_serve_routes_worker(socket: file, config: string) -> int {
+  return http_serve_routes_worker_with_timeouts(socket, config, 100,
+      HTTP_REQUEST_TIMEOUT_MS, HTTP_IO_TIMEOUT_MS);
+}
+
+// Accept up to max_connections and serve them with at most max_workers
+// concurrent task workers. The listener stops accepting while all slots are
+// occupied, leaving excess clients in the kernel listen backlog. The function
+// owns the listener and joins every worker before returning.
+pub fn http_serve_routes_pool_configured_stats(listener: file,
+                              ref routes: HttpRoutes,
+                              server_config: HttpServerConfig) -> HttpPoolStats {
+  let max_connections = server_config.max_connections;
+  let max_workers = server_config.max_workers;
+  let max_requests = server_config.max_requests;
+  let request_timeout_ms = server_config.request_timeout_ms;
+  let write_timeout_ms = server_config.write_timeout_ms;
+  let head_limit = server_config.max_header_bytes;
+  let body_limit = server_config.max_body_bytes;
+  let config_error = http_server_config_error(server_config);
+  if config_error != "" {
+    close(listener);
+    return HttpPoolStats { accepted: 0, completed_clients: 0,
+        failed_clients: 0, error: config_error };
+  }
+  let config = http_routes_config_encode(ref routes);
+  if config == "" {
+    close(listener);
+    return HttpPoolStats { accepted: 0, completed_clients: 0, failed_clients: 0,
+                           error: "HTTP route table is invalid or exceeds 1 MiB" };
+  }
+  let mark = task_mark();
+  let accepted = 0;
+  let completed_clients = 0;
+  let failed_clients = 0;
+  let worker_failed = 0;
+  let accept_error = "";
+  while accepted < max_connections {
+    while task_pending(mark) >= max_workers {
+      let worker_result = task_join_any(mark);
+      if worker_result == 0 - 2 { worker_failed = worker_result; }
+      else if worker_result < 0 { failed_clients = failed_clients + 1; }
+      else { completed_clients = completed_clients + 1; }
+    }
+    match net_accept(listener) {
+      Result.Err(error) => {
+        accept_error = error;
+        break;
+      }
+      Result.Ok(socket) => {
+        let worker_config = str(max_requests) + ":" +
+            str(request_timeout_ms) + ":" + str(write_timeout_ms) + ":" +
+            str(head_limit) + ":" + str(body_limit);
+        spawn http_serve_routes_worker_configured(socket, config,
+            worker_config);
+        accepted = accepted + 1;
+      }
+    }
+  }
+  close(listener);
+  while task_pending(mark) > 0 {
+    let worker_result = task_join_any(mark);
+    if worker_result == 0 - 2 { worker_failed = worker_result; }
+    else if worker_result < 0 { failed_clients = failed_clients + 1; }
+    else { completed_clients = completed_clients + 1; }
+  }
+  if accept_error != "" {
+    return HttpPoolStats { accepted: accepted, completed_clients: completed_clients,
+        failed_clients: failed_clients, error: "HTTP accept failed: " + accept_error };
+  }
+  if worker_failed == 0 - 2 {
+    return HttpPoolStats { accepted: accepted, completed_clients: completed_clients,
+        failed_clients: failed_clients,
+        error: "HTTP worker could not decode the route table" };
+  }
+  return HttpPoolStats { accepted: accepted, completed_clients: completed_clients,
+      failed_clients: failed_clients, error: "" };
+}
+
+// Each task owns its duplicated listener handles and accepts many clients.
+// Results pack accepted and failed-client counts in base-1e9 digits; the
+// lifetime cap keeps the encoding bounded and lets the supervisor recycle it.
+pub fn http_reusable_accept(ref listener: file, ref shutdown_listener: file,
+                        signal_fd: int) -> Result[file, int] {
+  if signal_fd < 0 { return net_accept_wait(listener, shutdown_listener); }
+  return net_accept_wait_signal(listener, shutdown_listener, signal_fd);
+}
+
+pub fn http_serve_routes_reusable_worker(listener: file,
+                              shutdown_listener: file, config: string,
+                              max_requests: int,
+                              request_timeout_ms: int) -> int {
+  return http_serve_routes_reusable_worker_signal(listener, shutdown_listener,
+      config, max_requests, request_timeout_ms, 0 - 1);
+}
+
+fn http_serve_routes_reusable_worker_signal(listener: file,
+                              shutdown_listener: file,
+                              config: string, max_requests: int,
+                              request_timeout_ms: int,
+                              signal_fd: int) -> int {
+  let limits = str(max_requests) + ":" + str(request_timeout_ms) + ":" +
+      str(HTTP_IO_TIMEOUT_MS) + ":" + str(HTTP_MAX_HEAD) + ":" +
+      str(HTTP_MAX_BODY) + ":" + str(signal_fd);
+  return http_serve_routes_reusable_worker_configured(listener,
+      shutdown_listener, config, limits);
+}
+
+pub fn http_serve_routes_reusable_worker_configured(listener: file,
+                              shutdown_listener: file, config: string,
+                              limits: string) -> int {
+  let starts = List[int]();
+  push(ref starts, 0);
+  let cursor = 0;
+  while cursor < len(limits) && len(starts) < 6 {
+    if byte_at(limits, cursor) == 58 { push(ref starts, cursor + 1); }
+    cursor = cursor + 1;
+  }
+  if len(starts) != 4 && len(starts) != 6 {
+    close(listener); close(shutdown_listener); return 0 - 2;
+  }
+  let max_requests = int(limits[get(ref starts, 0)..get(ref starts, 1) - 1]);
+  let request_timeout_ms = int(limits[get(ref starts, 1)..get(ref starts, 2) - 1]);
+  let write_timeout_ms = int(limits[get(ref starts, 2)..get(ref starts, 3) - 1]);
+  let head_limit = HTTP_MAX_HEAD;
+  let body_limit = HTTP_MAX_BODY;
+  let signal_fd = 0 - 1;
+  if len(starts) == 4 {
+    signal_fd = int(limits[get(ref starts, 3)..len(limits)]);
+  } else {
+    head_limit = int(limits[get(ref starts, 3)..get(ref starts, 4) - 1]);
+    body_limit = int(limits[get(ref starts, 4)..get(ref starts, 5) - 1]);
+    signal_fd = int(limits[get(ref starts, 5)..len(limits)]);
+  }
+  let accepted = 0;
+  let failed = 0;
+  while accepted < HTTP_REUSABLE_WORKER_MAX_CONNECTIONS {
+    match http_reusable_accept(ref listener, ref shutdown_listener, signal_fd) {
+      Result.Err(code) => {
+        close(listener); close(shutdown_listener);
+        if code == 0 - 1 {
+          return accepted * HTTP_REUSABLE_WORKER_STATS_BASE + failed;
+        }
+        return 0 - 2;
+      }
+      Result.Ok(socket) => {
+        accepted = accepted + 1;
+        let worker_config = str(max_requests) + ":" +
+            str(request_timeout_ms) + ":" + str(write_timeout_ms) + ":" +
+            str(head_limit) + ":" + str(body_limit);
+        let result = http_serve_routes_worker_configured(socket, config,
+            worker_config);
+        if result < 0 { failed = failed + 1; }
+      }
+    }
+  }
+  close(listener); close(shutdown_listener);
+  return accepted * HTTP_REUSABLE_WORKER_STATS_BASE + failed;
+}
+
+// Run a fixed set of reusable accept workers until shutdown_listener becomes
+// readable. Both listeners are owned and closed here; bind shutdown to
+// loopback or a trusted administrative network.
+fn http_serve_routes_until_shutdown_internal(listener: file,
+                              shutdown_listener: file,
+                              ref routes: HttpRoutes, max_workers: int,
+                              max_requests: int,
+                              request_timeout_ms: int,
+                              write_timeout_ms: int,
+                              head_limit: int,
+                              body_limit: int,
+                              signal_fd: int) -> HttpPoolStats {
+  if max_workers < 1 || max_workers > HTTP_MAX_POOL_WORKERS {
+    close(listener); close(shutdown_listener);
+    return HttpPoolStats { accepted: 0, completed_clients: 0, failed_clients: 0,
+                           error: "HTTP worker limit must be 1..64" };
+  }
+  if max_requests < 1 {
+    close(listener); close(shutdown_listener);
+    return HttpPoolStats { accepted: 0, completed_clients: 0, failed_clients: 0,
+                           error: "HTTP request limit must be positive" };
+  }
+  if request_timeout_ms < 1 || request_timeout_ms > 600000 {
+    close(listener); close(shutdown_listener);
+    return HttpPoolStats { accepted: 0, completed_clients: 0, failed_clients: 0,
+                           error: "HTTP request timeout must be 1..600000 ms" };
+  }
+  if write_timeout_ms < 1 || write_timeout_ms > 600000 {
+    close(listener); close(shutdown_listener);
+    return HttpPoolStats { accepted: 0, completed_clients: 0, failed_clients: 0,
+                           error: "HTTP write timeout must be 1..600000 ms" };
+  }
+  let config = http_routes_config_encode(ref routes);
+  if config == "" {
+    close(listener); close(shutdown_listener);
+    return HttpPoolStats { accepted: 0, completed_clients: 0, failed_clients: 0,
+                           error: "HTTP route table is invalid or exceeds 1 MiB" };
+  }
+  let mark = task_mark();
+  let started = 0;
+  let live_workers = 0;
+  let accepted = 0;
+  let failed_clients = 0;
+  let worker_failed = false;
+  let serve_error = "";
+  while started < max_workers && serve_error == "" {
+    match net_dup(listener) {
+      Result.Err(error) => { serve_error = "HTTP listener duplicate failed: " + error; }
+      Result.Ok(worker_listener) => {
+        match net_dup(shutdown_listener) {
+          Result.Err(error) => {
+            close(worker_listener);
+            serve_error = "HTTP shutdown listener duplicate failed: " + error;
+          }
+          Result.Ok(worker_shutdown) => {
+            let worker_limits = str(max_requests) + ":" +
+                str(request_timeout_ms) + ":" + str(write_timeout_ms) +
+                ":" + str(head_limit) + ":" + str(body_limit) + ":" +
+                str(signal_fd);
+            spawn http_serve_routes_reusable_worker_configured(worker_listener,
+                worker_shutdown, config, worker_limits);
+            started = started + 1;
+            live_workers = live_workers + 1;
+          }
+        }
+      }
+    }
+  }
+  if live_workers == 0 {
+    close(listener); close(shutdown_listener);
+    if serve_error == "" { serve_error = "HTTP worker pool did not start"; }
+    return HttpPoolStats { accepted: 0, completed_clients: 0,
+        failed_clients: 0, error: serve_error };
+  }
+  let stopping = false;
+  while !stopping && live_workers > 0 {
+    if signal_fd < 0 {
+      match net_wait_readable(shutdown_listener, shutdown_listener, 100) {
+        Result.Err(error) => {
+          if serve_error == "" { serve_error = "HTTP shutdown poll failed: " + error; }
+        }
+        Result.Ok(ready) => { if ready != 0 { stopping = true; } }
+      }
+    } else {
+      let ready = http_wait_shutdown_or_signal(ref shutdown_listener,
+          signal_fd);
+      if ready != 0 { stopping = true; }
+    }
+    while task_any_ready(mark) {
+      let worker_result = task_join_any(mark);
+      live_workers = live_workers - 1;
+      if worker_result == 0 - 2 {
+        worker_failed = true;
+      } else if worker_result >= 0 {
+        let worker_accepted = worker_result / HTTP_REUSABLE_WORKER_STATS_BASE;
+        let worker_failed_clients = worker_result % HTTP_REUSABLE_WORKER_STATS_BASE;
+        accepted = accepted + worker_accepted;
+        failed_clients = failed_clients + worker_failed_clients;
+        if !stopping && serve_error == "" {
+          match net_dup(listener) {
+            Result.Err(error) => {
+              serve_error = "HTTP listener duplicate failed: " + error;
+            }
+            Result.Ok(worker_listener) => {
+              match net_dup(shutdown_listener) {
+                Result.Err(error) => {
+                  close(worker_listener);
+                  serve_error = "HTTP shutdown listener duplicate failed: " + error;
+                }
+                Result.Ok(worker_shutdown) => {
+                  let worker_limits = str(max_requests) + ":" +
+                      str(request_timeout_ms) + ":" + str(write_timeout_ms) +
+                      ":" + str(head_limit) + ":" + str(body_limit) + ":" +
+                      str(signal_fd);
+                  spawn http_serve_routes_reusable_worker_configured(worker_listener,
+                      worker_shutdown, config, worker_limits);
+                  live_workers = live_workers + 1;
+                }
+              }
+            }
+          }
+        }
+      } else {
+        worker_failed = true;
+      }
+    }
+    if worker_failed && serve_error == "" {
+      serve_error = "HTTP reusable worker failed while accepting clients";
+    }
+  }
+  close(listener); close(shutdown_listener);
+  while task_pending(mark) > 0 {
+    let worker_result = task_join_any(mark);
+    if worker_result == 0 - 2 {
+      worker_failed = true;
+    } else if worker_result >= 0 {
+      let worker_accepted = worker_result / HTTP_REUSABLE_WORKER_STATS_BASE;
+      let worker_failed_clients = worker_result % HTTP_REUSABLE_WORKER_STATS_BASE;
+      accepted = accepted + worker_accepted;
+      failed_clients = failed_clients + worker_failed_clients;
+    } else {
+      worker_failed = true;
+    }
+  }
+  let completed_clients = accepted - failed_clients;
+  if serve_error == "" && worker_failed {
+    serve_error = "HTTP reusable worker failed while accepting clients";
+  }
+  if serve_error != "" {
+    return HttpPoolStats { accepted: accepted, completed_clients: completed_clients,
+        failed_clients: failed_clients, error: serve_error };
+  }
+  return HttpPoolStats { accepted: accepted, completed_clients: completed_clients,
+      failed_clients: failed_clients, error: "" };
+}
+
+pub fn http_serve_routes_until_shutdown_configured_stats(listener: file,
+                              shutdown_listener: file,
+                              ref routes: HttpRoutes,
+                              config: HttpServerConfig) -> HttpPoolStats {
+  let config_error = http_server_config_error(config);
+  if config_error != "" {
+    close(listener); close(shutdown_listener);
+    return HttpPoolStats { accepted: 0, completed_clients: 0,
+        failed_clients: 0, error: config_error };
+  }
+  return http_serve_routes_until_shutdown_internal(listener,
+      shutdown_listener, ref routes, config.max_workers, config.max_requests,
+      config.request_timeout_ms, config.write_timeout_ms,
+      config.max_header_bytes, config.max_body_bytes, 0 - 1);
+}
+
+pub fn http_serve_routes_until_signal_configured_stats(listener: file,
+                              ref routes: HttpRoutes,
+                              config: HttpServerConfig) -> HttpPoolStats {
+  let config_error = http_server_config_error(config);
+  if config_error != "" {
+    close(listener);
+    return HttpPoolStats { accepted: 0, completed_clients: 0,
+        failed_clients: 0, error: config_error };
+  }
+  let previous_mask = buffer(8);
+  let signal_fd = http_signal_control_open(ref previous_mask);
+  if signal_fd < 0 {
+    close(listener);
+    return HttpPoolStats { accepted: 0, completed_clients: 0,
+        failed_clients: 0, error: "could not create process signal listener" };
+  }
+  let address = buffer(4);
+  address[0] = 127;
+  address[3] = 1;
+  match net_listen(address, 0) {
+    Result.Err(error) => {
+      close(listener);
+      http_signal_control_close(signal_fd, ref previous_mask);
+      return HttpPoolStats { accepted: 0, completed_clients: 0,
+          failed_clients: 0, error: "could not create signal wake listener: " + error };
+    }
+    Result.Ok(wake_listener) => {
+      let stats = http_serve_routes_until_shutdown_internal(listener,
+          wake_listener, ref routes, config.max_workers, config.max_requests,
+          config.request_timeout_ms, config.write_timeout_ms,
+          config.max_header_bytes, config.max_body_bytes, signal_fd);
+      http_signal_control_close(signal_fd, ref previous_mask);
+      return stats;
+    }
+  }
+  return HttpPoolStats { accepted: 0, completed_clients: 0,
+      failed_clients: 0, error: "signal server ended unexpectedly" };
+}
+
+pub fn http_serve_routes_pool(listener: file, ref routes: HttpRoutes,
+                              max_connections: int,
+                              max_workers: int) -> Result[int, string] {
+  let config = http_server_config_default();
+  config.max_connections = max_connections;
+  config.max_workers = max_workers;
+  let stats = http_serve_routes_pool_configured_stats(listener, ref routes,
+      config);
+  if stats.error != "" { return Result.Err(stats.error); }
+  return Result.Ok(stats.accepted);
+}
+
+// Serve a bounded number of accepted connections in sequence. This function
+// owns and closes the listener; every accepted socket is closed by the
+// one-shot handler. A caller that needs concurrency can keep ownership of the
+// listener and schedule accepted sockets using an application-specific model.
+pub fn http_serve_routes_n(listener: file, ref routes: HttpRoutes,
+                           max_connections: int) -> Result[int, string] {
+  if max_connections < 1 {
+    close(listener);
+    return Result.Err("HTTP server connection limit must be positive");
+  }
+  let served = 0;
+  while served < max_connections {
+    match net_accept(listener) {
+      Result.Err(error) => {
+        close(listener);
+        return Result.Err("HTTP accept failed: " + error);
+      }
+      Result.Ok(socket) => {
+        match http_serve_routes_once(socket, ref routes) {
+          Result.Err(error) => {
+            close(listener);
+            return Result.Err("HTTP connection failed: " + error);
+          }
+          Result.Ok(sent) => { served = served + 1; }
+        }
+      }
+    }
+  }
+  close(listener);
+  return Result.Ok(served);
+}
+
+fn http_path_has_parent_segment(path: string) -> bool {
+  let start = 0;
+  let i = 0;
+  while i <= len(path) {
+    let boundary = i == len(path);
+    if !boundary { boundary = byte_at(path, i) == 47; }
+    if boundary {
+      if i - start == 2 && byte_at(path, start) == 46 &&
+         byte_at(path, start + 1) == 46 {
+        return true;
+      }
+      start = i + 1;
+    }
+    i = i + 1;
+  }
+  return false;
+}
+
+// Serve a UTF-8/text file beneath `root` for a GET request. Query strings are
+// ignored; parent segments and backslashes are rejected. Directories map to
+// index.html. This deliberately does not decode percent escapes or infer MIME
+// types, so deployments should expose only files intended as plain text.
+pub struct HttpStaticResult {
+  status: int;
+  keep_alive: bool;
+  bytes_out: int;
+}
+
+fn http_ends_with(s: string, suffix: string) -> bool {
+  return len(s) >= len(suffix) && s[len(s) - len(suffix) .. len(s)] == suffix;
+}
+
+fn http_mime_type(path: string) -> string {
+  if http_ends_with(path, ".html") || http_ends_with(path, ".htm") {
+    return "text/html; charset=utf-8";
+  }
+  if http_ends_with(path, ".css") { return "text/css; charset=utf-8"; }
+  if http_ends_with(path, ".js") || http_ends_with(path, ".mjs") {
+    return "text/javascript; charset=utf-8";
+  }
+  if http_ends_with(path, ".json") { return "application/json"; }
+  if http_ends_with(path, ".txt") { return "text/plain; charset=utf-8"; }
+  if http_ends_with(path, ".md") { return "text/markdown; charset=utf-8"; }
+  if http_ends_with(path, ".xml") { return "application/xml"; }
+  if http_ends_with(path, ".png") { return "image/png"; }
+  if http_ends_with(path, ".jpg") || http_ends_with(path, ".jpeg") {
+    return "image/jpeg";
+  }
+  if http_ends_with(path, ".gif") { return "image/gif"; }
+  if http_ends_with(path, ".svg") { return "image/svg+xml"; }
+  if http_ends_with(path, ".webp") { return "image/webp"; }
+  if http_ends_with(path, ".avif") { return "image/avif"; }
+  if http_ends_with(path, ".ico") { return "image/x-icon"; }
+  if http_ends_with(path, ".wasm") { return "application/wasm"; }
+  if http_ends_with(path, ".pdf") { return "application/pdf"; }
+  if http_ends_with(path, ".mp3") { return "audio/mpeg"; }
+  if http_ends_with(path, ".mp4") { return "video/mp4"; }
+  if http_ends_with(path, ".webm") { return "video/webm"; }
+  if http_ends_with(path, ".woff") { return "font/woff"; }
+  if http_ends_with(path, ".woff2") { return "font/woff2"; }
+  return "application/octet-stream";
+}
+
+fn http_etag_of(content: string) -> string {
+  let h = 2166136261;
+  let i = 0;
+  while i < len(content) {
+    h = ((h ^ byte_at(content, i)) * 16777619) & 2147483647;
+    i = i + 1;
+  }
+  let hex = "0123456789abcdef";
+  let tail = "";
+  let shift = 28;
+  while shift >= 0 {
+    tail = tail + str(rune(byte_at(hex, (h >> shift) & 15)));
+    shift = shift - 4;
+  }
+  return "\"" + str(len(content)) + "-" + tail + "\"";
+}
+
+fn http_static_trim(s: string) -> string {
+  let a = 0;
+  while a < len(s) && (byte_at(s, a) == 32 || byte_at(s, a) == 9) { a = a + 1; }
+  let b = len(s);
+  while b > a && (byte_at(s, b - 1) == 32 || byte_at(s, b - 1) == 9) { b = b - 1; }
+  return s[a .. b];
+}
+
+fn http_range_num(s: string) -> int {
+  if len(s) == 0 { return 0 - 1; }
+  let n = 0;
+  let i = 0;
+  while i < len(s) {
+    let c = byte_at(s, i);
+    if c < 48 || c > 57 { return 0 - 1; }
+    let digit = c - 48;
+    if n > (9223372036854775807 - digit) / 10 { return 0 - 1; }
+    n = n * 10 + digit;
+    i = i + 1;
+  }
+  return n;
+}
+
+// 0 = ignore the header (serve 200), 1 = satisfiable slice, 2 = unsatisfiable (416).
+fn http_parse_range(value: string, total: int, ref start: int,
+                    ref end: int) -> int {
+  let v = http_static_trim(value);
+  if len(v) < 7 || v[0..6] != "bytes=" { return 0; }
+  let rest = v[6..len(v)];
+  if http_find(rest, ",", 0) >= 0 { return 0; }
+  let dash = http_find(rest, "-", 0);
+  if dash < 0 { return 0; }
+  let left = http_static_trim(rest[0..dash]);
+  let right = http_static_trim(rest[dash + 1..len(rest)]);
+  if total == 0 { return 2; }
+  if len(left) == 0 {
+    let n = http_range_num(right);
+    if n <= 0 { return 0; }
+    if n >= total { start = 0; } else { start = total - n; }
+    end = total - 1;
+    return 1;
+  }
+  start = http_range_num(left);
+  if start < 0 { return 0; }
+  if len(right) == 0 {
+    end = total - 1;
+  } else {
+    end = http_range_num(right);
+    if end < 0 { return 0; }
+    if end >= total { end = total - 1; }
+  }
+  if start >= total { return 2; }
+  if end < start { return 0; }
+  return 1;
+}
+
+fn http_static_head(version: string, status: int, reason: string,
+                    ctype: string, clen: int, etag: string,
+                    content_range: string, keep: bool) -> string {
+  let v = "HTTP/1.1";
+  if version == "HTTP/1.0" { v = "HTTP/1.0"; }
+  let head = v + " " + str(status) + " " + reason + "\r\n";
+  if ctype != "" { head = head + "Content-Type: " + ctype + "\r\n"; }
+  head = head + "Content-Length: " + str(clen) + "\r\n";
+  if etag != "" { head = head + "ETag: " + etag + "\r\n"; }
+  if content_range != "" {
+    head = head + "Content-Range: " + content_range + "\r\n";
+  }
+  if status == 200 || status == 206 {
+    head = head + "Accept-Ranges: bytes\r\n";
+  }
+  if keep {
+    head = head + "Connection: keep-alive\r\n";
+  } else {
+    head = head + "Connection: close\r\n";
+  }
+  return head + "\r\n";
+}
+
+fn http_static_finish(ref socket: file, method: string, version: string,
+                      status: int, reason: string, ctype: string,
+                      body: string, etag: string, content_range: string,
+                      keep: bool) -> HttpStaticResult {
+  let head = http_static_head(version, status, reason, ctype, len(body),
+                              etag, content_range, keep);
+  let sent = 0;
+  match http_write_all(ref socket, head) {
+    Result.Ok(n) => { sent = sent + n; }
+    Result.Err(e) => {
+      return HttpStaticResult { status: status, keep_alive: false,
+                                bytes_out: sent };
+    }
+  }
+  if method != "HEAD" && len(body) > 0 {
+    match http_write_all(ref socket, body) {
+      Result.Ok(n) => { sent = sent + n; }
+      Result.Err(e) => {
+        return HttpStaticResult { status: status, keep_alive: false,
+                                  bytes_out: sent };
+      }
+    }
+  }
+  return HttpStaticResult { status: status, keep_alive: keep,
+                            bytes_out: sent };
+}
+
+fn http_static_content(ref socket: file, method: string, version: string,
+                       headers: string, keep: bool, mime_path: string,
+                       content: string) -> HttpStaticResult {
+  let etag = http_etag_of(content);
+  let inm = http_header_value(headers, "if-none-match");
+  if inm == "*" || (inm != "" && inm == etag) {
+    return http_static_finish(ref socket, method, version, 304, "Not Modified",
+                              "", "", etag, "", keep);
+  }
+  let range = http_header_value(headers, "range");
+  let start = 0;
+  let end = len(content) - 1;
+  let rs = 0;
+  if range != "" {
+    rs = http_parse_range(range, len(content), ref start, ref end);
+  }
+  let ctype = http_mime_type(mime_path);
+  if rs == 2 {
+    return http_static_finish(ref socket, method, version, 416,
+                              "Range Not Satisfiable", ctype, "", etag,
+                              "bytes */" + str(len(content)), keep);
+  }
+  if rs == 1 {
+    let slice = content[start .. end + 1];
+    return http_static_finish(ref socket, method, version, 206,
+                              "Partial Content", ctype, slice, etag,
+                              "bytes " + str(start) + "-" + str(end) + "/" +
+                              str(len(content)), keep);
+  }
+  return http_static_finish(ref socket, method, version, 200, "OK", ctype,
+                            content, etag, "", keep);
+}
+
+// Serve one already-parsed GET/HEAD beneath `root`: binary bodies, MIME by
+// extension, ETag conditional requests, single-range requests, directory
+// index.html fallback. The caller keeps the socket when keep_alive comes
+// back true and reads the next request itself. Parent segments, backslashes
+// and NULs are refused; percent escapes are not decoded (same contract as
+// http_serve_static_text_once).
+pub fn http_serve_static(ref socket: file, method: string, target: string,
+                         version: string, headers: string,
+                         root: string) -> HttpStaticResult {
+  let keep = version == "HTTP/1.1";
+  if http_header_has_token(headers, "connection", "close") { keep = false; }
+  if version != "HTTP/1.1" &&
+     http_header_has_token(headers, "connection", "keep-alive") {
+    keep = true;
+  }
+  if method != "GET" && method != "HEAD" {
+    return http_static_finish(ref socket, method, version, 405,
+                              "Method Not Allowed",
+                              "text/plain; charset=utf-8",
+                              "method not allowed", "", "", keep);
+  }
+  let end = http_find(target, "?", 0);
+  if end < 0 { end = len(target); }
+  let relative = "";
+  if end > 1 { relative = target[1..end]; }
+  if len(target) == 0 || byte_at(target, 0) != 47 ||
+     http_path_has_parent_segment(relative) ||
+     http_find(relative, "\\", 0) >= 0 ||
+     http_find(relative, str(rune(0)), 0) >= 0 {
+    return http_static_finish(ref socket, method, version, 400, "Bad Request",
+                              "text/plain; charset=utf-8", "invalid path",
+                              "", "", keep);
+  }
+  if len(relative) == 0 || byte_at(relative, len(relative) - 1) == 47 {
+    relative = relative + "index.html";
+  }
+  match try_read_file_beneath(root, relative) {
+    Result.Ok(content) => {
+      return http_static_content(ref socket, method, version, headers, keep,
+                                 relative, content);
+    }
+    Result.Err(error) => {
+      if error == "file too large" {
+        return http_static_finish(ref socket, method, version, 413,
+                                  "Payload Too Large",
+                                  "text/plain; charset=utf-8",
+                                  "file too large", "", "", keep);
+      }
+      let alt = relative + "/index.html";
+      match try_read_file_beneath(root, alt) {
+        Result.Ok(content) => {
+          return http_static_content(ref socket, method, version, headers, keep,
+                                     alt, content);
+        }
+        Result.Err(e2) => {
+          return http_static_finish(ref socket, method, version, 404,
+                                    "Not Found",
+                                    "text/plain; charset=utf-8",
+                                    "not found", "", "", keep);
+        }
+      }
+    }
+  }
+}
+
+pub fn http_serve_static_text_once(socket: file,
+                                   root: string) -> Result[int, string] {
+  let request = http_read_request(ref socket);
+  let response = "";
+  if !http_request_ok(request) {
+    response = http_request_error_response(request);
+  } else if request.method != "GET" {
+    response = http_response(405, "Method Not Allowed", "method not allowed");
+  } else if len(request.target) == 0 || byte_at(request.target, 0) != 47 {
+    response = http_response(400, "Bad Request", "origin-form path required");
+  } else {
+    let end = http_find(request.target, "?", 0);
+    if end < 0 { end = len(request.target); }
+    let relative = "";
+    if end > 1 { relative = request.target[1..end]; }
+    if http_path_has_parent_segment(relative) ||
+       http_find(relative, "\\", 0) >= 0 {
+      response = http_response(400, "Bad Request", "invalid path");
+    } else {
+      if len(relative) == 0 || byte_at(relative, len(relative) - 1) == 47 {
+        relative = relative + "index.html";
+      }
+      if http_find(relative, str(rune(0)), 0) >= 0 {
+        response = http_response(400, "Bad Request", "invalid path");
+      } else { match try_read_file_beneath(root, relative) {
+        Result.Ok(content) => { response = http_response(200, "OK", content); }
+        Result.Err(error) => {
+          if error == "file too large" {
+            response = http_response(413, "Payload Too Large", "file too large");
+          } else {
+            response = http_response(404, "Not Found", "not found");
+          }
+        }
+      }
+      }
+    }
+  }
+  response = http_response_for_version(response, request.version);
+  match http_write_all(ref socket, response) {
+    Result.Ok(sent) => { close(socket); return Result.Ok(sent); }
+    Result.Err(error) => { close(socket); return Result.Err(error); }
+  }
+}
+
+// Parse one complete HTTP/1.x response. Call with eof=true only after the
+// transport has reached a clean end-of-stream; unframed bodies use that EOF as
+// their delimiter. Explicit Content-Length and chunked framing stay strict.
+// head_limit/body_limit let a streaming route grow past the default 1 MiB cap.
+fn http_parse_response_mode_limits(raw: string, eof: bool, head_limit: int,
+                                   body_limit: int) -> HttpResponse {
+  if head_limit < 1 || head_limit > HTTP_MAX_HEAD ||
+     body_limit < 0 || body_limit > HTTP_STREAM_MAX_BODY {
+    return http_response_error("HTTP response limits out of range");
+  }
+  if len(raw) > head_limit + body_limit { return http_response_error("HTTP response exceeds limit"); }
+  let data = bytes(raw);
+  let split = -1;
+  let scan = 0;
+  while scan + 3 < len(raw) {
+    if data[scan] == 13 && data[scan + 1] == 10 &&
+       data[scan + 2] == 13 && data[scan + 3] == 10 {
+      split = scan;
+      scan = len(raw);
+    } else { scan = scan + 1; }
+  }
+  if split < 0 { return http_response_error("incomplete HTTP headers"); }
+  if split > head_limit { return http_response_error("HTTP headers exceed limit"); }
+  let line_end = -1;
+  scan = 0;
+  while scan + 1 < split {
+    if data[scan] == 13 && data[scan + 1] == 10 { line_end = scan; scan = split; }
+    else { scan = scan + 1; }
+  }
+  if line_end < 0 { return http_response_error("invalid HTTP status line"); }
+  let first = -1;
+  scan = 0;
+  while scan < line_end {
+    if data[scan] == 32 { first = scan; scan = line_end; }
+    else { scan = scan + 1; }
+  }
+  if first <= 0 || first >= line_end { return http_response_error("invalid HTTP version"); }
+  let second = -1;
+  scan = first + 1;
+  while scan < line_end {
+    if data[scan] == 32 { second = scan; scan = line_end; }
+    else { scan = scan + 1; }
+  }
+  if second <= first + 1 || second >= line_end { return http_response_error("invalid HTTP status code"); }
+  let version = raw[0..first];
+  if version != "HTTP/1.1" && version != "HTTP/1.0" { return http_response_error("unsupported HTTP version"); }
+  let status = 0;
+  let i = first + 1;
+  while i < second {
+    let digit = byte_at(raw, i) - 48;
+    if digit < 0 || digit > 9 { return http_response_error("invalid HTTP status code"); }
+    status = status * 10 + digit;
+    i = i + 1;
+  }
+  if i - first != 4 || status < 100 || status > 599 { return http_response_error("invalid HTTP status code"); }
+  let reason = raw[second + 1..line_end];
+  if len(reason) > 128 || !http_valid_header_value(reason, 0, len(reason)) {
+    return http_response_error("invalid HTTP reason phrase");
+  }
+  let headers = "";
+  let crlf_len = 2;
+  if line_end + crlf_len < split { headers = raw[line_end + crlf_len..split]; }
+  let content_length = -1;
+  let chunked = false;
+  let transfer_encoding_seen = false;
+  let cursor = line_end + crlf_len;
+  let count = 0;
+  while cursor < split {
+    let stop = cursor;
+    while stop + 1 <= split && !(data[stop] == 13 && data[stop + 1] == 10) { stop = stop + 1; }
+    if stop == cursor || data[cursor] == 32 || data[cursor] == 9 { return http_response_error("invalid or folded HTTP header"); }
+    let colon = cursor;
+    while colon < stop && data[colon] != 58 { colon = colon + 1; }
+    if colon <= cursor || colon >= stop ||
+       !http_header_name_bytes(ref data, cursor, colon) ||
+       !http_valid_header_value(raw, colon + 1, stop) {
+      return http_response_error("invalid HTTP header");
+    }
+    if http_header_eq_bytes(ref data, cursor, colon, "transfer-encoding") {
+      if transfer_encoding_seen ||
+         !http_header_value_eq(raw, colon + 1, stop, "chunked") {
+        return http_response_error("unsupported Transfer-Encoding");
+      }
+      transfer_encoding_seen = true;
+      chunked = true;
+    }
+    if http_header_eq_bytes(ref data, cursor, colon, "content-length") {
+      if content_length >= 0 { return http_response_error("duplicate Content-Length"); }
+      content_length = 0;
+      let p = colon + 1;
+      let end_value = stop;
+      while end_value > p && (data[end_value - 1] == 32 || data[end_value - 1] == 9) { end_value = end_value - 1; }
+      while p < end_value && (data[p] == 32 || data[p] == 9) { p = p + 1; }
+      if p == end_value { return http_response_error("invalid Content-Length"); }
+      while p < end_value {
+        let digit = data[p] - 48;
+        if digit < 0 || digit > 9 { return http_response_error("invalid Content-Length"); }
+        if content_length > (body_limit - digit) / 10 {
+          return http_response_error("HTTP body exceeds limit");
+        }
+        content_length = content_length * 10 + digit;
+        p = p + 1;
+      }
+    }
+    count = count + 1;
+    if count > 128 { return http_response_error("too many HTTP headers"); }
+    if stop < split { cursor = stop + crlf_len; } else { cursor = split; }
+  }
+  if chunked && content_length >= 0 {
+    return http_response_error("Transfer-Encoding with Content-Length is invalid");
+  }
+  if chunked {
+    let decoded = http_decode_chunked(raw, split + crlf_len * 2,
+                                      body_limit, head_limit);
+    if !decoded.complete { return http_response_error("incomplete HTTP body"); }
+    if decoded.error != "" { return http_response_error(decoded.error); }
+    return HttpResponse { status: status, reason: reason, headers: headers,
+                          body: decoded.body, error: "" };
+  }
+  let body = raw[split + crlf_len * 2..len(raw)];
+  if len(body) > body_limit { return http_response_error("HTTP body exceeds limit"); }
+  if content_length < 0 && !eof && len(body) == 0 {
+    return http_response_error("incomplete HTTP body");
+  }
+  if content_length < 0 && len(body) != 0 && !eof { return http_response_error("body requires Content-Length"); }
+  if content_length >= 0 && len(body) < content_length { return http_response_error("incomplete HTTP body"); }
+  if content_length >= 0 && len(body) > content_length { return http_response_error("bytes after HTTP response"); }
+  return HttpResponse { status: status, reason: reason, headers: headers,
+                        body: body, error: "" };
+}
+
+// Parse a complete response whose framing ended at transport EOF.
+pub fn http_parse_response(raw: string) -> HttpResponse {
+  return http_parse_response_mode_limits(raw, false, HTTP_MAX_HEAD,
+                                         HTTP_MAX_BODY);
+}
+
+pub fn http_parse_response_eof(raw: string) -> HttpResponse {
+  return http_parse_response_mode_limits(raw, true, HTTP_MAX_HEAD,
+                                         HTTP_MAX_BODY);
+}
+
+pub fn http_parse_response_with_limits(raw: string, head_limit: int,
+                                       body_limit: int) -> HttpResponse {
+  return http_parse_response_mode_limits(raw, false, head_limit, body_limit);
+}
+
+pub fn http_parse_response_eof_with_limits(raw: string, head_limit: int,
+                                           body_limit: int) -> HttpResponse {
+  return http_parse_response_mode_limits(raw, true, head_limit, body_limit);
+}
+
+pub fn http_response_ok(response: HttpResponse) -> bool { return response.status != 0; }
+
+fn http_read_response_limits_inner(ref socket: file, head_limit: int,
+                                   body_limit: int,
+                                   timeout_ms: int) -> HttpResponse {
+  return http_read_response_prefixed(ref socket, "", head_limit,
+                                     body_limit, timeout_ms);
+}
+
+struct HttpChunkRead {
+  data: string;
+  error: string;
+  eof: bool;
+}
+
+pub struct HttpChunkScan {
+  state: int;   // 0 size line, 1 data, 2 data CRLF, 3 trailers, 4 done
+  need: int;
+  line: string;
+  bad: int;
+}
+
+fn http_wait_chunk(ref socket: file, deadline: int, limit: int) -> HttpChunkRead {
+  let now = clock_monotonic_ms();
+  if now < 0 {
+    return HttpChunkRead { data: "", error: "monotonic clock failed", eof: false };
+  }
+  let remaining = deadline - now;
+  if remaining <= 0 {
+    return HttpChunkRead { data: "", error: "HTTP response timed out", eof: false };
+  }
+  match net_set_timeout(socket, remaining) {
+    Result.Ok(value) => { }
+    Result.Err(error) => {
+      return HttpChunkRead { data: "", error: "socket timeout failed: " + error, eof: false };
+    }
+  }
+  match net_wait_readable(socket, socket, remaining) {
+    Result.Ok(bits) => {
+      if bits == 0 {
+        return HttpChunkRead { data: "", error: "HTTP response timed out", eof: false };
+      }
+    }
+    Result.Err(error) => {
+      return HttpChunkRead { data: "", error: "socket wait failed: " + error, eof: false };
+    }
+  }
+  match net_try_read(socket, limit) {
+    Result.Ok(chunk) => {
+      if len(chunk) == 0 {
+        return HttpChunkRead { data: "", error: "", eof: true };
+      }
+      let after = clock_monotonic_ms();
+      if after < 0 || after >= deadline {
+        return HttpChunkRead { data: "", error: "HTTP response timed out", eof: false };
+      }
+      return HttpChunkRead { data: chunk, error: "", eof: false };
+    }
+    Result.Err(error) => {
+      let after = clock_monotonic_ms();
+      if after < 0 || after >= deadline {
+        return HttpChunkRead { data: "", error: "HTTP response timed out", eof: false };
+      }
+      return HttpChunkRead { data: "", error: "socket read failed: " + error, eof: false };
+    }
+  }
+}
+
+fn http_chunk_scan_line(ref sc: HttpChunkScan, c: int, max_size: int) {
+  if c == 10 {
+    let ln = sc.line;
+    if len(ln) > 0 && byte_at(ln, len(ln) - 1) == 13 {
+      ln = ln[0..len(ln) - 1];
+    }
+    sc.line = "";
+    if sc.state == 2 {
+      if len(ln) != 0 { sc.bad = 1; }
+      else { sc.state = 0; }
+      return;
+    }
+    if sc.state == 3 {
+      if len(ln) == 0 { sc.state = 4; }
+      return;
+    }
+    if len(ln) == 0 { sc.bad = 1; return; }
+    let v = 0;
+    let digits = 0;
+    let j = 0;
+    while j < len(ln) {
+      let ch = byte_at(ln, j);
+      if ch == 59 { j = len(ln); }
+      else {
+        let d = 0 - 1;
+        if ch >= 48 && ch <= 57 { d = ch - 48; }
+        else if ch >= 65 && ch <= 70 { d = ch - 55; }
+        else if ch >= 97 && ch <= 102 { d = ch - 87; }
+        if d < 0 { sc.bad = 1; return; }
+        if v > max_size { sc.bad = 1; return; }
+        v = v * 16 + d;
+        digits = digits + 1;
+        j = j + 1;
+      }
+    }
+    if digits == 0 || v > max_size { sc.bad = 1; return; }
+    if v == 0 { sc.state = 3; sc.line = ""; }
+    else { sc.state = 1; sc.need = v; }
+    return;
+  }
+  if len(sc.line) >= 1024 { sc.bad = 1; return; }
+  sc.line = sc.line + str(rune(c));
+}
+
+pub fn http_chunk_scan(text: string, ref sc: HttpChunkScan, max_size: int) {
+  let i = 0;
+  while i < len(text) && sc.state != 4 && sc.bad == 0 {
+    if sc.state == 0 || sc.state == 2 || sc.state == 3 {
+      http_chunk_scan_line(ref sc, byte_at(text, i), max_size);
+      i = i + 1;
+    } else {
+      let take = len(text) - i;
+      if take > sc.need { take = sc.need; }
+      sc.need = sc.need - take;
+      i = i + take;
+      if sc.need == 0 { sc.state = 2; sc.line = ""; }
+    }
+  }
+}
+
+// Same reader, continuing from bytes the caller already consumed
+// (a head it peeked to decide between streaming and buffering).
+pub fn http_read_response_prefixed(ref socket: file, prefix: string,
+                                   head_limit: int, body_limit: int,
+                                   timeout_ms: int) -> HttpResponse {
+  if head_limit < 1 || head_limit > HTTP_MAX_HEAD ||
+     body_limit < 0 || body_limit > HTTP_STREAM_MAX_BODY {
+    return http_response_error("HTTP response limits out of range");
+  }
+  if timeout_ms < 1 || timeout_ms > 600000 {
+    return http_response_error("HTTP response timeout must be 1..600000 ms");
+  }
+  let started = clock_monotonic_ms();
+  if started < 0 { return http_response_error("monotonic clock failed"); }
+  let deadline = started + timeout_ms;
+  let crlf = http_crlf();
+  let marker = crlf + crlf;
+  let raw = prefix;
+  let split = http_find(raw, marker, 0);
+  while split < 0 {
+    if len(raw) > head_limit + 4 || len(raw) > head_limit + body_limit {
+      return http_response_error("HTTP headers exceed limit");
+    }
+    let part = http_wait_chunk(ref socket, deadline, 8192);
+    if part.error != "" { return http_response_error(part.error); }
+    if part.eof {
+      return http_parse_response_eof_with_limits(raw, head_limit, body_limit);
+    }
+    raw = raw + part.data;
+    split = http_find(raw, marker, 0);
+  }
+  if split > head_limit { return http_response_error("HTTP headers exceed limit"); }
+  let parsed = http_parse_response_with_limits(raw, head_limit, body_limit);
+  if http_response_ok(parsed) { return parsed; }
+  if parsed.error != "incomplete HTTP body" &&
+     parsed.error != "body requires Content-Length" {
+    return parsed;
+  }
+  let body_start = split + len(marker);
+  if body_start > len(raw) { body_start = len(raw); }
+  let head = raw[0..body_start];
+  let initial = raw[body_start..len(raw)];
+  let chunked = http_header_value(raw[0..split], "transfer-encoding") == "chunked";
+  let content_length = http_fixed_body_length(raw);
+  if !chunked && content_length >= 0 {
+    let body_read = http_read_fixed_body(ref socket, raw, body_start,
+        content_length, deadline);
+    if body_read.error != "" { return http_response_error(body_read.error); }
+    return http_parse_response_with_limits(body_read.raw, head_limit, body_limit);
+  }
+  let body = Buf();
+  if len(initial) > 0 { append_bytes(ref body, initial); }
+  let body_len = len(initial);
+  let sc = HttpChunkScan { state: 0, need: 0, line: "", bad: 0 };
+  if chunked {
+    http_chunk_scan(initial, ref sc, body_limit);
+    if sc.state == 4 || sc.bad == 1 {
+      let body_raw = bytes(body);
+      let all = head + string_from_bytes(body_raw, body_len);
+      return http_parse_response_with_limits(all, head_limit, body_limit);
+    }
+  }
+  while true {
+    let part = http_wait_chunk(ref socket, deadline, 8192);
+    if part.error != "" { return http_response_error(part.error); }
+    if part.eof {
+      let body_raw = bytes(body);
+      let all = head + string_from_bytes(body_raw, body_len);
+      return http_parse_response_eof_with_limits(all, head_limit, body_limit);
+    }
+    if body_len + len(part.data) > head_limit + body_limit {
+      return http_response_error("HTTP response exceeds limit");
+    }
+    append_bytes(ref body, part.data);
+    body_len = body_len + len(part.data);
+    if chunked {
+      http_chunk_scan(part.data, ref sc, body_limit);
+      if sc.state == 4 || sc.bad == 1 {
+        let body_raw = bytes(body);
+        let all = head + string_from_bytes(body_raw, body_len);
+        return http_parse_response_with_limits(all, head_limit, body_limit);
+      }
+    }
+  }
+  return http_response_error("HTTP response exceeds limit");
+}
+
+fn http_read_response_inner(ref socket: file) -> HttpResponse {
+  return http_read_response_limits_inner(ref socket, HTTP_MAX_HEAD,
+                                         HTTP_MAX_BODY, HTTP_IO_TIMEOUT_MS);
+}
+// Own and close the response socket; connection reuse is not supported.
+pub fn http_read_response(socket: file) -> HttpResponse {
+  let response = http_read_response_inner(ref socket);
+  close(socket);
+  return response;
+}
+
+// The same framed read without the close: the caller owns the socket and may
+// reuse it for the next response on a kept-alive connection (the proxy does).
+pub fn http_read_response_keep(ref socket: file) -> HttpResponse {
+  return http_read_response_inner(ref socket);
+}
+
+// Reads only the response head (through the blank line) into head[],
+// leaving the body unread in the socket. status_out gets the status
+// code and body_len_out the Content-Length (-1 when absent or
+// chunked). Used to decide between streaming and buffering before a
+// single body byte is copied.
+pub fn http_response_head_read(ref socket: file, ref head: bytes,
+                               ref head_len: int, ref read_len: int,
+                               ref status_out: int,
+                               ref body_len_out: int) -> bool {
+  let fd = 0;
+  unsafe { fd = file_fd(socket); }
+  let deadline = clock_monotonic_ms() + HTTP_IO_TIMEOUT_MS;
+  let hn = 0;
+  let split = -1;
+  while split < 0 && hn < len(head) {
+    let now = clock_monotonic_ms();
+    if now >= deadline { return false; }
+    let n = io_read_into(fd, ref head, hn, len(head) - hn);
+    if n == 0 - 11 || n == 0 - 35 {
+      // Non-blocking socket with nothing queued: wait for the
+      // readiness the net layer's readers also wait on.
+      match net_wait_readable(socket, socket, 200) {
+        Result.Ok(bits) => { if bits == 0 { return false; } }
+        Result.Err(e) => { return false; }
+      }
+      continue;
+    }
+    if n < 0 { return false; }
+    if n == 0 { return false; }
+    let start = hn;
+    hn = hn + n;
+    let scan = start;
+    while scan + 3 < hn {
+      if head[scan] == 13 && head[scan + 1] == 10 &&
+         head[scan + 2] == 13 && head[scan + 3] == 10 {
+        split = scan + 4;
+        scan = hn;
+      } else {
+        scan = scan + 1;
+      }
+    }
+  }
+  if split < 0 { return false; }
+  read_len = hn;
+  head_len = split;
+  let hv = clone(head[0..split]);
+  let parsed = http_response_head_parse(str(hv), 0);
+  if parsed.status == 0 { return false; }
+  status_out = parsed.status;
+  let cl_s = http_header_value(parsed.headers, "content-length");
+  if len(cl_s) == 0 {
+    body_len_out = 0 - 1;
+  } else {
+    let cl = 0;
+    let i2 = 0;
+    while i2 < len(cl_s) {
+      let d = byte_at(cl_s, i2) - 48;
+      if d < 0 || d > 9 { return false; }
+      cl = cl * 10 + d;
+      i2 = i2 + 1;
+    }
+    body_len_out = cl;
+  }
+  return true;
+}
+
+// Parses a head-only response string (status line + headers, no
+// body) into an HttpResponse with an empty body.
+pub fn http_response_head_parse(hs: string, body_len: int) -> HttpResponse {
+  let data = bytes(hs);
+  let split = -1;
+  let scan = 0;
+  while scan + 3 < len(hs) {
+    if data[scan] == 13 && data[scan + 1] == 10 &&
+       data[scan + 2] == 13 && data[scan + 3] == 10 {
+      split = scan;
+      scan = len(hs);
+    } else { scan = scan + 1; }
+  }
+  if split < 0 { return http_response_error("incomplete HTTP headers"); }
+  let line_end = -1;
+  scan = 0;
+  while scan + 1 < split {
+    if data[scan] == 13 && data[scan + 1] == 10 {
+      line_end = scan;
+      scan = split;
+    } else { scan = scan + 1; }
+  }
+  if line_end < 0 { return http_response_error("invalid HTTP status line"); }
+  let first = -1;
+  scan = 0;
+  while scan < line_end {
+    if data[scan] == 32 { first = scan; scan = line_end; }
+    else { scan = scan + 1; }
+  }
+  if first <= 0 || first >= line_end {
+    return http_response_error("invalid HTTP version");
+  }
+  let second = -1;
+  scan = first + 1;
+  while scan < line_end {
+    if data[scan] == 32 { second = scan; scan = line_end; }
+    else { scan = scan + 1; }
+  }
+  if second <= first + 1 || second >= line_end {
+    return http_response_error("invalid HTTP status code");
+  }
+  let status = 0;
+  let i = first + 1;
+  while i < second {
+    let d = byte_at(hs, i) - 48;
+    if d < 0 || d > 9 { return http_response_error("invalid HTTP status code"); }
+    status = status * 10 + d;
+    i = i + 1;
+  }
+  if i - first != 4 || status < 100 || status > 599 {
+    return http_response_error("invalid HTTP status code");
+  }
+  let reason = hs[second + 1..line_end];
+  let headers = "";
+  if line_end + 2 < split { headers = hs[line_end + 2..split]; }
+  return HttpResponse { status: status, reason: reason, headers: headers,
+                        body: "", error: "" };
+}
+
+// Copies exactly body_len bytes from one socket to another through
+// a fixed caller buffer: memory stays O(len(scratch)) regardless of
+// body size (no whole-body materialisation). Returns bytes copied,
+// or -1 on error/EOF.
+pub fn http_body_copy(ref from: file, ref to: file, body_len: int,
+                      ref scratch: bytes) -> int {
+  if body_len < 0 || len(scratch) < 1 { return 0 - 1; }
+  let ffd = 0;
+  unsafe { ffd = file_fd(from); }
+  let tfd = 0;
+  unsafe { tfd = file_fd(to); }
+  // Idle deadline, not a total one: a 20 GiB transfer at 100 MB/s is
+  // legitimate and a fixed total budget would kill it. The deadline slides
+  // forward on every byte that arrives.
+  let deadline = clock_monotonic_ms() + HTTP_IO_TIMEOUT_MS;
+  let remaining = body_len;
+  let copied = 0;
+  while remaining > 0 {
+    let now = clock_monotonic_ms();
+    if now >= deadline { return 0 - 1; }
+    let want = remaining;
+    if want > len(scratch) { want = len(scratch); }
+    let n = io_read_into(ffd, ref scratch, 0, want);
+    if n == 0 - 11 || n == 0 - 35 {
+      match net_wait_readable(from, from, 200) {
+        Result.Ok(bits) => { if bits == 0 { return 0 - 1; } }
+        Result.Err(e) => { return 0 - 1; }
+      }
+      continue;
+    }
+    if n <= 0 { return 0 - 1; }
+    let off = 0;
+    while off < n {
+      let w = io_write_from(tfd, ref scratch, off, n - off);
+      if w == 0 - 11 || w == 0 - 35 {
+        // No wait_writable builtin: poll the socket with a zero
+        // timeout by retrying after a short sleep.
+        sleep_ms(2);
+        continue;
+      }
+      if w <= 0 { return 0 - 1; }
+      off = off + w;
+    }
+    remaining = remaining - n;
+    copied = copied + n;
+    deadline = clock_monotonic_ms() + HTTP_IO_TIMEOUT_MS;
+  }
+  return copied;
+}
+
+fn http_url_error(message: string) -> HttpUrl {
+  return HttpUrl { host: "", port: 0, path: "", secure: false,
+                   valid: false, error: message };
+}
+
+pub fn http_parse_url(url: string) -> HttpUrl {
+  if len(url) == 0 || len(url) > 2048 {
+    return http_url_error("URL must contain 1..2048 bytes");
+  }
+  let secure = false;
+  let authority_start = 0;
+  if len(url) >= 7 && url[0..7] == "http://" {
+    authority_start = 7;
+  } else if len(url) >= 8 && url[0..8] == "https://" {
+    secure = true;
+    authority_start = 8;
+  } else {
+    return http_url_error("URL must use http:// or https://");
+  }
+  let authority_end = authority_start;
+  while authority_end < len(url) && byte_at(url, authority_end) != 47 &&
+        byte_at(url, authority_end) != 63 && byte_at(url, authority_end) != 35 {
+    authority_end = authority_end + 1;
+  }
+  if authority_end == authority_start { return http_url_error("URL host is empty"); }
+  let authority = url[authority_start..authority_end];
+  if http_find(authority, "@", 0) >= 0 ||
+     http_find(authority, "\\", 0) >= 0 || http_has_line_break(authority) {
+    return http_url_error("URL authority contains unsupported characters");
+  }
+  let ipv6_literal = len(authority) > 0 && byte_at(authority, 0) == 91;
+  let host = authority;
+  let port_text = "";
+  let has_port = false;
+  if ipv6_literal {
+    let close = http_find(authority, "]", 0);
+    if close < 0 { return http_url_error("invalid bracketed IPv6 host"); }
+    host = authority[1..close];
+    if close + 1 < len(authority) {
+      if byte_at(authority, close + 1) != 58 {
+        return http_url_error("invalid characters after IPv6 host");
+      }
+      has_port = true;
+      port_text = authority[close + 2..len(authority)];
+    }
+    match net_ipv6_parse(host) {
+      Result.Ok(groups) => { }
+      Result.Err(error) => { return http_url_error("invalid URL IPv6 host: " + error); }
+    }
+  } else {
+    let colon = http_find(authority, ":", 0);
+    if colon >= 0 && http_find(authority, ":", colon + 1) >= 0 {
+      return http_url_error("IPv6 URL literals must be bracketed");
+    }
+    if colon >= 0 {
+      host = authority[0..colon];
+      has_port = true;
+      port_text = authority[colon + 1..len(authority)];
+    }
+  }
+  let port = 80;
+  if secure { port = 443; }
+  if has_port {
+    if len(port_text) == 0 { return http_url_error("URL port is empty"); }
+    port = 0;
+    let i = 0;
+    while i < len(port_text) {
+      let digit = byte_at(port_text, i) - 48;
+      if digit < 0 || digit > 9 || port > (65535 - digit) / 10 {
+        return http_url_error("URL port must be 1..65535");
+      }
+      port = port * 10 + digit;
+      i = i + 1;
+    }
+    if port == 0 { return http_url_error("URL port must be 1..65535"); }
+  }
+  if len(host) == 0 || len(host) > 253 { return http_url_error("invalid URL host length"); }
+  let i = 0;
+  if !ipv6_literal {
+    let label_start = 0;
+    i = 0;
+    while i <= len(host) {
+      if i == len(host) || byte_at(host, i) == 46 {
+        let final_root_dot = i == len(host) && i > 0 &&
+                             label_start == len(host) &&
+                             byte_at(host, i - 1) == 46;
+        if !final_root_dot {
+          if i == label_start || i - label_start > 63 ||
+             byte_at(host, label_start) == 45 || byte_at(host, i - 1) == 45 {
+            return http_url_error("invalid URL host label");
+          }
+        }
+        label_start = i + 1;
+      } else {
+        let c = byte_at(host, i);
+        if !((c >= 48 && c <= 57) || (c >= 65 && c <= 90) ||
+             (c >= 97 && c <= 122) || c == 45) {
+          return http_url_error("URL host must use ASCII DNS labels");
+        }
+      }
+      i = i + 1;
+    }
+  }
+  let path = "/";
+  if authority_end < len(url) && byte_at(url, authority_end) == 47 {
+    let path_end = http_find(url, "#", authority_end);
+    if path_end < 0 { path_end = len(url); }
+    path = url[authority_end..path_end];
+  } else if authority_end < len(url) && byte_at(url, authority_end) == 63 {
+    let path_end = http_find(url, "#", authority_end);
+    if path_end < 0 { path_end = len(url); }
+    path = "/" + url[authority_end..path_end];
+  }
+  if !http_valid_origin_target(path) {
+    return http_url_error("URL path contains an invalid character");
+  }
+  return HttpUrl { host: host, port: port, path: path, secure: secure,
+                   valid: true, error: "" };
+}
+
+fn http_hex(c: int) -> int {
+  if c >= 48 && c <= 57 { return c - 48; }
+  if c >= 65 && c <= 70 { return c - 55; }
+  if c >= 97 && c <= 102 { return c - 87; }
+  return -1;
+}
+
+fn http_eq_ci(a: string, b: string) -> bool {
+  if len(a) != len(b) { return false; }
+  let i = 0;
+  while i < len(a) {
+    if http_ascii_lower(byte_at(a, i)) != http_ascii_lower(byte_at(b, i)) {
+      return false;
+    }
+    i = i + 1;
+  }
+  return true;
+}
+
+fn http_has_string(ref values: List[string], value: string) -> bool {
+  let i = 0;
+  while i < len(values) {
+    if get(ref values, i) == value { return true; }
+    i = i + 1;
+  }
+  return false;
+}
+
+pub fn http_header_value(headers: string, wanted: string) -> string {
+  let cursor = 0;
+  let found = "";
+  let count = 0;
+  let crlf = http_crlf();
+  while cursor < len(headers) {
+    let stop = http_find(headers, crlf, cursor);
+    if stop < 0 { stop = len(headers); }
+    let colon = http_find(headers, ":", cursor);
+    if colon > cursor && colon < stop &&
+       http_header_eq(headers, cursor, colon, wanted) {
+      let start = colon + 1;
+      while start < stop && (byte_at(headers, start) == 32 ||
+                             byte_at(headers, start) == 9) {
+        start = start + 1;
+      }
+      let end = http_trim_end(headers, start, stop);
+      found = headers[start..end];
+      count = count + 1;
+    }
+    if stop == len(headers) { cursor = stop; }
+    else { cursor = stop + len(crlf); }
+  }
+  if count != 1 { return ""; }
+  return found;
+}
+
+
+fn http_header_has_token(headers: string, wanted: string,
+                         token: string) -> bool {
+  let cursor = 0;
+  let crlf = http_crlf();
+  while cursor < len(headers) {
+    let stop = http_find(headers, crlf, cursor);
+    if stop < 0 { stop = len(headers); }
+    let colon = http_find(headers, ":", cursor);
+    if colon > cursor && colon < stop &&
+       http_header_eq(headers, cursor, colon, wanted) {
+      let item = colon + 1;
+      while item < stop {
+        while item < stop && (byte_at(headers, item) == 32 ||
+               byte_at(headers, item) == 9 || byte_at(headers, item) == 44) {
+          item = item + 1;
+        }
+        let end = item;
+        while end < stop && byte_at(headers, end) != 44 { end = end + 1; }
+        let trimmed = http_trim_end(headers, item, end);
+        if trimmed > item && http_eq_ci(headers[item..trimmed], token) {
+          return true;
+        }
+        if end == stop { item = stop; }
+        else { item = end + 1; }
+      }
+    }
+    if stop == len(headers) { cursor = stop; }
+    else { cursor = stop + len(crlf); }
+  }
+  return false;
+}
+
+fn http_url_origin(url: HttpUrl) -> string {
+  let scheme = "http://";
+  let default_port = 80;
+  if url.secure { scheme = "https://"; default_port = 443; }
+  let host = url.host;
+  if http_find(host, ":", 0) >= 0 { host = "[" + host + "]"; }
+  let origin = scheme + host;
+  if url.port != default_port { origin = origin + ":" + str(url.port); }
+  return origin;
+}
+
+fn http_normalize_path(path: string) -> string {
+  let segments = List[string]();
+  let cursor = 1;
+  let trailing = len(path) > 0 && byte_at(path, len(path) - 1) == 47;
+  while cursor <= len(path) {
+    let end = http_find(path, "/", cursor);
+    if end < 0 { end = len(path); }
+    let segment = path[cursor..end];
+    if segment == ".." {
+      if len(segments) > 0 { pop(ref segments); }
+    } else if segment != "" && segment != "." {
+      push(ref segments, segment);
+    }
+    if end == len(path) { cursor = len(path) + 1; }
+    else { cursor = end + 1; }
+  }
+  let normalized = "/";
+  let i = 0;
+  while i < len(segments) {
+    if i > 0 { normalized = normalized + "/"; }
+    normalized = normalized + get(ref segments, i);
+    i = i + 1;
+  }
+  if trailing && normalized != "/" { normalized = normalized + "/"; }
+  return normalized;
+}
+
+fn http_normalize_target(target: string) -> string {
+  let query = http_find(target, "?", 0);
+  if query < 0 { return http_normalize_path(target); }
+  return http_normalize_path(target[0..query]) + target[query..len(target)];
+}
+
+pub fn http_redirect_target(current: string, location: string) -> Result[string, string] {
+  if len(location) == 0 || len(location) > 2048 {
+    return Result.Err("redirect has an empty or oversized Location");
+  }
+  let fragment = http_find(location, "#", 0);
+  if fragment >= 0 { location = location[0..fragment]; }
+  let source = http_parse_url(current);
+  if !source.valid { return Result.Err(source.error); }
+  let candidate = "";
+  if (len(location) >= 7 && location[0..7] == "http://") ||
+     (len(location) >= 8 && location[0..8] == "https://") {
+    candidate = location;
+  } else {
+    let base = http_url_origin(source);
+    if len(location) > 0 && byte_at(location, 0) == 47 {
+      candidate = base + http_normalize_target(location);
+    } else if len(location) > 0 && byte_at(location, 0) == 63 {
+      let query = http_find(source.path, "?", 0);
+      let path = source.path;
+      if query >= 0 { path = path[0..query]; }
+      candidate = base + path + location;
+    } else {
+      let path = source.path;
+      let query = http_find(path, "?", 0);
+      if query >= 0 { path = path[0..query]; }
+      let slash = len(path);
+      while slash > 0 && byte_at(path, slash - 1) != 47 {
+        slash = slash - 1;
+      }
+      candidate = base + http_normalize_target(path[0..slash] + location);
+    }
+  }
+  let destination = http_parse_url(candidate);
+  if !destination.valid { return Result.Err(destination.error); }
+  if !http_eq_ci(source.host, destination.host) ||
+     source.port != destination.port || source.secure != destination.secure {
+    return Result.Err("cross-origin redirects are disabled");
+  }
+  return Result.Ok(candidate);
+}
+
+// Fetch one HTTP/1.x response from a numeric IPv4 address. DNS, redirects,
+// TLS, chunked responses and connection reuse are outside this first client.
+pub fn http_get_ipv4(address: bytes, port: int, host: string,
+                     path: string) -> HttpResponse {
+  if !http_valid_origin_target(path) {
+    return http_response_error("invalid HTTP origin-form request target");
+  }
+  if !http_valid_host_header(host) {
+    return http_response_error("invalid HTTP Host header value");
+  }
+  match net_connect(address, port) {
+    Result.Ok(socket) => {
+      let crlf = http_crlf();
+      let request = "GET " + path + " HTTP/1.1" + crlf + "Host: " + host +
+                    crlf + "Connection: close" + crlf + crlf;
+      match http_write_all(ref socket, request) {
+        Result.Err(error) => {
+          close(socket);
+          return http_response_error("request write failed: " + error);
+        }
+        Result.Ok(count) => { }
+      }
+      let response = http_read_response_inner(ref socket);
+      close(socket);
+      return response;
+    }
+    Result.Err(error) => { return http_response_error("connect failed: " + error); }
+  }
+}
+
+
+pub fn http_get_ipv6(address: bytes, port: int, host: string,
+                     path: string) -> HttpResponse {
+  if !http_valid_origin_target(path) {
+    return http_response_error("invalid HTTP origin-form request target");
+  }
+  if !http_valid_host_header(host) {
+    return http_response_error("invalid HTTP Host header value");
+  }
+  match net_connect6(address, port) {
+    Result.Ok(socket) => {
+      let crlf = http_crlf();
+      let request = "GET " + path + " HTTP/1.1" + crlf + "Host: " + host +
+                    crlf + "Connection: close" + crlf + crlf;
+      match http_write_all(ref socket, request) {
+        Result.Err(error) => {
+          close(socket);
+          return http_response_error("request write failed: " + error);
+        }
+        Result.Ok(count) => { }
+      }
+      let response = http_read_response_inner(ref socket);
+      close(socket);
+      return response;
+    }
+    Result.Err(error) => { return http_response_error("connect failed: " + error); }
+  }
+}
+pub fn http_method_valid(method: string) -> bool {
+  if len(method) == 0 || len(method) > 16 { return false; }
+  let i = 0;
+  while i < len(method) {
+    let c = byte_at(method, i);
+    if c < 65 || c > 90 { return false; }
+    i = i + 1;
+  }
+  return true;
+}
+
+pub fn http_request_header_reserved(name: string) -> bool {
+  let lower = "";
+  let i = 0;
+  while i < len(name) {
+    let c = byte_at(name, i);
+    if c >= 65 && c <= 90 { c = c + 32; }
+    lower = lower + str(rune(c));
+    i = i + 1;
+  }
+  return lower == "host" || lower == "content-length" ||
+         lower == "connection" || lower == "transfer-encoding";
+}
+
+fn http_request_connected_limits(ref socket: file, host: string,
+                                 method: string, path: string,
+                                 headers: List[string], body: string,
+                                 timeout_ms: int,
+                                 response_body_limit: int) -> HttpResponse {
+  if !http_method_valid(method) {
+    return http_response_error("invalid HTTP method");
+  }
+  if !http_valid_origin_target(path) {
+    return http_response_error("invalid HTTP origin-form request target");
+  }
+  if !http_valid_host_header(host) {
+    return http_response_error("invalid HTTP Host header value");
+  }
+  if len(body) > HTTP_MAX_BODY {
+    return http_response_error("HTTP request body exceeds limit");
+  }
+  if timeout_ms < 1 || timeout_ms > 600000 {
+    return http_response_error("HTTP request timeout must be 1..600000 ms");
+  }
+  if response_body_limit < 1 || response_body_limit > HTTP_STREAM_MAX_BODY {
+    return http_response_error("HTTP response body limit out of range");
+  }
+  let crlf = http_crlf();
+  let extra = "";
+  let i = 0;
+  while i < len(headers) {
+    let line = get(ref headers, i);
+    if !http_header_line_valid(line) {
+        return http_response_error("invalid HTTP request header");
+    }
+    let name = http_header_line_name(line);
+    if http_request_header_reserved(name) {
+        return http_response_error("reserved HTTP request header: " + name);
+    }
+    extra = extra + line + crlf;
+    i = i + 1;
+  }
+  match net_set_timeout(socket, timeout_ms) {
+    Result.Err(error) => {
+        return http_response_error("socket timeout failed: " + error);
+    }
+    Result.Ok(value) => { }
+  }
+  let request = method + " " + path + " HTTP/1.1" + crlf + "Host: " + host +
+                crlf + "Connection: close" + crlf + extra +
+                "Content-Length: " + str(len(body)) + crlf + crlf + body;
+  match http_write_all_with_timeout(ref socket, request, timeout_ms) {
+    Result.Err(error) => {
+        return http_response_error("request write failed: " + error);
+    }
+    Result.Ok(count) => { }
+  }
+  return http_read_response_limits_inner(ref socket, HTTP_MAX_HEAD,
+                                         response_body_limit, timeout_ms);
+}
+
+fn http_request_connected(ref socket: file, host: string, method: string,
+                          path: string, headers: List[string], body: string,
+                          timeout_ms: int) -> HttpResponse {
+  return http_request_connected_limits(ref socket, host, method, path,
+                                       headers, body, timeout_ms,
+                                       HTTP_MAX_BODY);
+}
+
+// A generic one-shot HTTP request. The body is framed with Content-Length;
+// caller headers must not repeat Host, Content-Length, Connection or
+// Transfer-Encoding.
+pub fn http_request_ipv4(address: bytes, port: int, host: string,
+                         method: string, path: string,
+                         headers: List[string], body: string,
+                         timeout_ms: int) -> HttpResponse {
+  if len(address) != 4 {
+    return http_response_error("HTTP IPv4 address must contain 4 bytes");
+  }
+  match net_connect(address, port) {
+    Result.Err(error) => { return http_response_error("connect failed: " + error); }
+    Result.Ok(socket) => {
+      let response = http_request_connected(ref socket, host, method, path,
+                                            headers, body, timeout_ms);
+      close(socket);
+      return response;
+    }
+  }
+}
+
+pub fn http_request_ipv6(address: bytes, port: int, host: string,
+                         method: string, path: string,
+                         headers: List[string], body: string,
+                         timeout_ms: int) -> HttpResponse {
+  if len(address) != 16 {
+    return http_response_error("HTTP IPv6 address must contain 16 bytes");
+  }
+  match net_connect6(address, port) {
+    Result.Err(error) => { return http_response_error("connect failed: " + error); }
+    Result.Ok(socket) => {
+      let response = http_request_connected(ref socket, host, method, path,
+                                            headers, body, timeout_ms);
+      close(socket);
+      return response;
+    }
+  }
+}
+
+pub fn http_request_ipv4_response_limits(address: bytes, port: int,
+                                         host: string, method: string,
+                                         path: string,
+                                         headers: List[string], body: string,
+                                         timeout_ms: int,
+                                         response_body_limit: int) -> HttpResponse {
+  if len(address) != 4 {
+    return http_response_error("HTTP IPv4 address must contain 4 bytes");
+  }
+  match net_connect(address, port) {
+    Result.Err(error) => { return http_response_error("connect failed: " + error); }
+    Result.Ok(socket) => {
+      let response = http_request_connected_limits(ref socket, host, method,
+          path, headers, body, timeout_ms, response_body_limit);
+      close(socket);
+      return response;
+    }
+  }
+}
+
+pub fn http_request_ipv6_response_limits(address: bytes, port: int,
+                                         host: string, method: string,
+                                         path: string,
+                                         headers: List[string], body: string,
+                                         timeout_ms: int,
+                                         response_body_limit: int) -> HttpResponse {
+  if len(address) != 16 {
+    return http_response_error("HTTP IPv6 address must contain 16 bytes");
+  }
+  match net_connect6(address, port) {
+    Result.Err(error) => { return http_response_error("connect failed: " + error); }
+    Result.Ok(socket) => {
+      let response = http_request_connected_limits(ref socket, host, method,
+          path, headers, body, timeout_ms, response_body_limit);
+      close(socket);
+      return response;
+    }
+  }
+}
+
+// Resolve an IPv4 A record through the caller-selected DNS server, then make
+// the same bounded one-shot HTTP request as http_get_ipv4.
+pub fn http_get_host(host: string, port: int, path: string,
+                     resolver: bytes, dns_port: int) -> HttpResponse {
+  match net_dns_ipv4(host, resolver, dns_port) {
+    Result.Ok(ip) => {
+      let address = buffer(4);
+      address[0] = net_ipv4_octet(ip, 0);
+      address[1] = net_ipv4_octet(ip, 1);
+      address[2] = net_ipv4_octet(ip, 2);
+      address[3] = net_ipv4_octet(ip, 3);
+      let host_header = host;
+      if port != 80 { host_header = host + ":" + str(port); }
+      return http_get_ipv4(address, port, host_header, path);
+    }
+    Result.Err(error) => {
+      return http_response_error("DNS lookup failed: " + error);
+    }
+  }
+}
+
+// Resolve AAAA through a caller-selected IPv6 nameserver and make one GET.
+pub fn http_get_host6(host: string, port: int, path: string,
+                      resolver: bytes, dns_port: int) -> HttpResponse {
+  match net_dns_ipv6(host, resolver, dns_port) {
+    Result.Ok(groups) => {
+      let address = net_ipv6_octets(ref groups);
+      let host_header = host;
+      if port != 80 { host_header = host + ":" + str(port); }
+      return http_get_ipv6(address, port, host_header, path);
+    }
+    Result.Err(error) => {
+      return http_response_error("IPv6 DNS lookup failed: " + error);
+    }
+  }
+}
+
+// Resolve using IPv4 nameservers in /etc/resolv.conf, then issue one GET.
+pub fn http_get(host: string, port: int, path: string) -> HttpResponse {
+  match net_dns_ipv4_system(host) {
+    Result.Ok(ip) => {
+      let address = buffer(4);
+      address[0] = net_ipv4_octet(ip, 0);
+      address[1] = net_ipv4_octet(ip, 1);
+      address[2] = net_ipv4_octet(ip, 2);
+      address[3] = net_ipv4_octet(ip, 3);
+      let host_header = host;
+      if port != 80 { host_header = host + ":" + str(port); }
+      let response = http_get_ipv4(address, port, host_header, path);
+      if http_response_ok(response) { return response; }
+      match net_dns_ipv6_system(host) {
+        Result.Ok(groups) => {
+          let address6 = net_ipv6_octets(ref groups);
+          let response6 = http_get_ipv6(address6, port, host_header, path);
+          if http_response_ok(response6) { return response6; }
+          return http_response_error("IPv4 request failed: " + response.error +
+                                     "; IPv6 request failed: " + response6.error);
+        }
+        Result.Err(error6) => {
+          return http_response_error("IPv4 request failed: " + response.error +
+                                     "; IPv6 DNS lookup failed: " + error6);
+        }
+      }
+    }
+    Result.Err(error) => {
+      match net_dns_ipv6_system(host) {
+        Result.Ok(groups) => {
+          let address6 = net_ipv6_octets(ref groups);
+          let host_header = host;
+          if port != 80 { host_header = host + ":" + str(port); }
+          return http_get_ipv6(address6, port, host_header, path);
+        }
+        Result.Err(error6) => {
+          return http_response_error("DNS lookup failed: IPv4 " + error +
+                                     "; IPv6 " + error6);
+        }
+      }
+    }
+  }
+}
+
+fn http_get_parsed(url: HttpUrl) -> HttpResponse {
+  if url.secure {
+    return http_response_error("HTTPS URL requires importing http_tls.sd");
+  }
+  match net_ipv6_parse(url.host) {
+    Result.Ok(groups) => {
+      let address = net_ipv6_octets(ref groups);
+      let host_header = "[" + url.host + "]";
+      if url.port != 80 { host_header = host_header + ":" + str(url.port); }
+      return http_get_ipv6(address, url.port, host_header, url.path);
+    }
+    Result.Err(error) => { }
+  }
+  match net_ipv4_parse(url.host) {
+    Result.Ok(ip) => {
+      let address = buffer(4);
+      address[0] = net_ipv4_octet(ip, 0);
+      address[1] = net_ipv4_octet(ip, 1);
+      address[2] = net_ipv4_octet(ip, 2);
+      address[3] = net_ipv4_octet(ip, 3);
+      let host_header = url.host;
+      if url.port != 80 { host_header = host_header + ":" + str(url.port); }
+      return http_get_ipv4(address, url.port, host_header, url.path);
+    }
+    Result.Err(error) => { return http_get(url.host, url.port, url.path); }
+  }
+}
+
+// Follow at most `max_redirects` HTTP redirects. The policy is same-origin.
+pub fn http_get_url(url: string, max_redirects: int) -> HttpResponse {
+  if max_redirects < 0 || max_redirects > 10 {
+    return http_response_error("redirect limit must be 0..10");
+  }
+  let current = url;
+  let visited = List[string]();
+  let redirects = 0;
+  while true {
+    if http_has_string(ref visited, current) {
+      return http_response_error("redirect loop detected");
+    }
+    push(ref visited, current);
+    let parsed = http_parse_url(current);
+    if !parsed.valid { return http_response_error("invalid URL: " + parsed.error); }
+    let response = http_get_parsed(parsed);
+    if response.status != 301 && response.status != 302 &&
+       response.status != 303 && response.status != 307 &&
+       response.status != 308 {
+      return response;
+    }
+    if redirects >= max_redirects {
+      return http_response_error("redirect limit exceeded");
+    }
+    let location = http_header_value(response.headers, "location");
+    if location == "" {
+      return http_response_error("redirect response has no unique Location");
+    }
+    match http_redirect_target(current, location) {
+      Result.Ok(next) => { current = next; }
+      Result.Err(error) => { return http_response_error(error); }
+    }
+    redirects = redirects + 1;
+  }
+  return http_response_error("redirect state ended unexpectedly");
+}
+
+fn http_response_mode(status: int, reason: string, body: string,
+                      keep_alive: bool) -> string {
+  if status < 200 || status > 599 { die("HTTP final response status out of range"); }
+  if status < 200 || status == 204 || status == 205 || status == 304 {
+    die("HTTP status does not allow a streamed response body");
+  }
+  if len(reason) > 128 { die("HTTP reason phrase exceeds 128 bytes"); }
+  let i = 0;
+  while i < len(reason) {
+    let c = byte_at(reason, i);
+    if c == 127 || c == 13 || c == 10 || (c < 32 && c != 9) {
+      die("HTTP reason phrase contains a control byte");
+    }
+    i = i + 1;
+  }
+  if len(body) > HTTP_MAX_BODY { die("HTTP response body exceeds limit"); }
+  let crlf = http_crlf();
+  let connection = "close";
+  if keep_alive { connection = "keep-alive"; }
+  return "HTTP/1.1 " + str(status) + " " + reason + crlf + "Content-Length: " +
+    str(len(body)) + crlf + "Connection: " + connection + crlf +
+    "Content-Type: text/plain; charset=utf-8" + crlf + crlf + body;
+}
+
+pub fn http_response(status: int, reason: string, body: string) -> string {
+  return http_response_mode(status, reason, body, false);
+}
+
+pub fn http_header_add(ref headers: List[string], name: string,
+                       value: string) {
+  if len(name) == 0 || len(name) > 128 || len(value) > 4096 {
+    die("HTTP header length out of range");
+  }
+  let i = 0;
+  while i < len(name) {
+    let c = byte_at(name, i);
+    if !http_header_token(c) { die("HTTP header name is not a token"); }
+    i = i + 1;
+  }
+  i = 0;
+  while i < len(value) {
+    let c = byte_at(value, i);
+    if c == 127 || (c < 32 && c != 9) {
+      die("HTTP header value contains a control byte");
+    }
+    i = i + 1;
+  }
+  push(ref headers, name + ": " + value);
+}
+
+pub fn http_header_line_valid(line: string) -> bool {
+  if len(line) == 0 || len(line) > 4096 { return false; }
+  let colon = -1;
+  let i = 0;
+  while i < len(line) {
+    if byte_at(line, i) == 58 { colon = i; break; }
+    i = i + 1;
+  }
+  if colon <= 0 { return false; }
+  i = 0;
+  while i < colon {
+    if !http_header_token(byte_at(line, i)) { return false; }
+    i = i + 1;
+  }
+  i = colon + 1;
+  while i < len(line) {
+    let c = byte_at(line, i);
+    if c == 127 || (c < 32 && c != 9) { return false; }
+    i = i + 1;
+  }
+  return true;
+}
+
+pub fn http_header_line_name(line: string) -> string {
+  let i = 0;
+  while i < len(line) {
+    if byte_at(line, i) == 58 { return line[0..i]; }
+    i = i + 1;
+  }
+  return line;
+}
+
+fn http_header_name_reserved(name: string) -> bool {
+  let lower = "";
+  let i = 0;
+  while i < len(name) {
+    let c = byte_at(name, i);
+    if c >= 65 && c <= 90 { c = c + 32; }
+    lower = lower + str(rune(c));
+    i = i + 1;
+  }
+  return lower == "content-length" || lower == "connection" ||
+         lower == "content-type" || lower == "transfer-encoding";
+}
+
+// Caller headers are complete lines; framing and Content-Type are builder-owned.
+pub fn http_response_headers(status: int, reason: string,
+                             content_type: string,
+                             headers: List[string], body: string,
+                             keep_alive: bool) -> string {
+  if status < 100 || status > 599 { die("HTTP status out of range"); }
+  if len(reason) > 128 { die("HTTP reason phrase exceeds 128 bytes"); }
+  if len(body) > HTTP_MAX_BODY { die("HTTP response body exceeds limit"); }
+  if (status == 204 || status == 205 || status == 304) && len(body) > 0 {
+    die("HTTP status does not allow a response body");
+  }
+  let i = 0;
+  while i < len(reason) {
+    let c = byte_at(reason, i);
+    if c == 127 || c == 13 || c == 10 || (c < 32 && c != 9) {
+      die("HTTP reason phrase contains a control byte");
+    }
+    i = i + 1;
+  }
+  let crlf = http_crlf();
+  let extra = "";
+  i = 0;
+  while i < len(headers) {
+    let line = get(ref headers, i);
+    if !http_header_line_valid(line) { die("invalid HTTP response header"); }
+    let name = http_header_line_name(line);
+    if http_header_name_reserved(name) {
+      die("reserved HTTP response header: " + name);
+    }
+    extra = extra + line + crlf;
+    i = i + 1;
+  }
+  let connection = "close";
+  if keep_alive { connection = "keep-alive"; }
+  let type_line = "";
+  if len(content_type) > 0 {
+    if !http_header_line_valid("Content-Type: " + content_type) {
+      die("HTTP content type contains an invalid header value");
+    }
+    type_line = "Content-Type: " + content_type + crlf;
+  }
+  let length_line = "Content-Length: " + str(len(body)) + crlf;
+  if status == 204 || status == 304 {
+    length_line = "";
+  }
+  return "HTTP/1.1 " + str(status) + " " + reason + crlf + extra +
+    length_line + "Connection: " + connection + crlf + type_line + crlf + body;
+}
+
+pub fn http_response_json(status: int, reason: string, json: string,
+                          headers: List[string], keep_alive: bool) -> string {
+  return http_response_headers(status, reason,
+      "application/json; charset=utf-8", headers, json, keep_alive);
+}
+
+// ---------------------------------------------------- chunked/streaming writer
+fn http_chunk_hex(value: int) -> string {
+  if value == 0 { return "0"; }
+  let digits = "0123456789abcdef";
+  let out = "";
+  while value > 0 {
+    let digit = value & 15;
+    out = digits[digit..digit + 1] + out;
+    value = value >> 4;
+  }
+  return out;
+}
+
+// Starts a chunked response; the caller writes bounded chunks and terminates it.
+pub fn http_stream_response_headers(status: int, reason: string,
+                                    content_type: string,
+                                    headers: List[string],
+                                    keep_alive: bool) -> string {
+  if status < 200 || status > 599 { die("HTTP final response status out of range"); }
+  if status == 204 || status == 205 || status == 304 {
+    die("HTTP status does not allow a streamed response body");
+  }
+  if len(reason) > 128 { die("HTTP reason phrase exceeds 128 bytes"); }
+  let i = 0;
+  while i < len(reason) {
+    let c = byte_at(reason, i);
+    if c == 127 || c == 13 || c == 10 || (c < 32 && c != 9) {
+      die("HTTP reason phrase contains a control byte");
+    }
+    i = i + 1;
+  }
+  let crlf = http_crlf();
+  let extra = "";
+  i = 0;
+  while i < len(headers) {
+    let line = get(ref headers, i);
+    if !http_header_line_valid(line) { die("invalid HTTP response header"); }
+    let name = http_header_line_name(line);
+    if http_header_name_reserved(name) {
+      die("reserved HTTP response header: " + name);
+    }
+    extra = extra + line + crlf;
+    i = i + 1;
+  }
+  let connection = "close";
+  if keep_alive { connection = "keep-alive"; }
+  let type_line = "";
+  if len(content_type) > 0 {
+    if !http_header_line_valid("Content-Type: " + content_type) {
+      die("HTTP content type contains an invalid header value");
+    }
+    type_line = "Content-Type: " + content_type + crlf;
+  }
+  return "HTTP/1.1 " + str(status) + " " + reason + crlf + extra +
+    "Transfer-Encoding: chunked" + crlf + "Connection: " + connection +
+    crlf + type_line + crlf;
+}
+
+pub fn http_chunk_frame(data: string) -> string {
+  if len(data) == 0 { return ""; }
+  let crlf = http_crlf();
+  return http_chunk_hex(len(data)) + crlf + data + crlf;
+}
+
+// Frame and write one chunk. Returns the number of body bytes written.
+pub fn http_stream_write(ref socket: file, data: string,
+                         timeout_ms: int) -> Result[int, string] {
+  if len(data) == 0 { return Result.Ok(0); }
+  if timeout_ms < 1 || timeout_ms > 600000 {
+    return Result.Err("HTTP stream timeout must be 1..600000 ms");
+  }
+  let frame = http_chunk_frame(data);
+  match http_write_all_with_timeout(ref socket, frame, timeout_ms) {
+    Result.Err(error) => { return Result.Err(error); }
+    Result.Ok(count) => { return Result.Ok(len(data)); }
+  }
+}
+
+// Write a chunk while enforcing a per-route body limit. `sent_total` is the
+// body byte count already written; the return value is the new total.
+pub fn http_stream_write_limited(ref socket: file, data: string,
+                                 timeout_ms: int, limit: int,
+                                 sent_total: int) -> Result[int, string] {
+  if limit < 0 || sent_total < 0 || sent_total > limit ||
+     len(data) > limit - sent_total {
+    return Result.Err("HTTP stream body exceeds route limit");
+  }
+  match http_stream_write(ref socket, data, timeout_ms) {
+    Result.Err(error) => { return Result.Err(error); }
+    Result.Ok(count) => { return Result.Ok(sent_total + count); }
+  }
+}
+
+pub fn http_stream_end(ref socket: file,
+                       timeout_ms: int) -> Result[int, string] {
+  if timeout_ms < 1 || timeout_ms > 600000 {
+    return Result.Err("HTTP stream timeout must be 1..600000 ms");
+  }
+  let terminator = "0" + http_crlf() + http_crlf();
+  return http_write_all_with_timeout(ref socket, terminator, timeout_ms);
+}
