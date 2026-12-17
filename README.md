@@ -46,7 +46,8 @@ x86-64, PostgreSQL, loopback HTTP behind a TLS reverse proxy.
   protected form; submissions stay pending until approved/removed at
   `/admin/comments` (`cms.write`, audited). Optional e-mail notification via
   SMTP (`comment_notify_email` in settings); contact form has optional
-  `contact_notify_email` too. No external integration yet.
+  `contact_notify_email` too. Optional external comment moderation webhook
+  (`comment_moderation_url/secret`, JSON `{"action":"approve|spam|pending"}`).
 - **Contact form**: public `/contact` (localized `/en/contact`, `/pt-br/contact`)
   with double-submit CSRF cookie, honeypot, signed minimum fill time (≥1 s),
   length/email validation, per-IP hash rate limit (5/hour, no raw IP stored) and

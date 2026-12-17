@@ -195,6 +195,17 @@ details through the configured SMTP/CA to `comment_notify_email` (validated
 e-mail); HTML is escaped and subject is base64-encoded; failures are logged
 without exposing secrets or blocking storage. No external comment integration.
 
+## External comment moderation note (2026-12-17)
+
+Moderation URL/secret are `cms.settings`-only; URL is validated http(s) and
+the server POSTs comment PII (author/email/body) to it (admin-configured SSRF
+surface like webhooks — prefer HTTPS and restrict admin). Response is bounded
+to 4 KiB/depth 8; only exact `approve`/`spam` actions change status, malformed
+responses/timeouts/non-2xx fail open to `pending` (no automatic approval on
+errors). Spam rows are hidden publicly and shown in `/admin/comments`;
+`spam` status has no email/webhook notification. Optional HMAC-SHA256 signature
+header matches webhooks.
+
 ## Contact notification + SMTP security note (2026-12-17)
 
 Contact notification (`contact_notify_email`, validated e-mail, `cms.settings`

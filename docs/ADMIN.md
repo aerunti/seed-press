@@ -137,7 +137,10 @@ rejected after use, expiry or account deactivation.
   or delete (CSRF + audit). Comments are escaped and not cached. An optional
   “E-mail para notificar novos comentários” in `/admin/settings` sends a
   notification via the configured SMTP when a pending comment arrives
-  (failures are logged; storage still succeeds).
+  (failures are logged; storage still succeeds). Optional “URL de moderação
+  externa de comentários” + secret in `/admin/settings` POSTs new comments to
+  an external JSON endpoint returning `{"action":"approve|spam|pending"}`;
+  spam is stored hidden for admin review, errors fall back to pending.
 - Contact messages arrive via public `/contact` and are moderated at
   `/admin/messages` (`cms.write`): the list shows name/e-mail/subject/body/time
   and status `new`/`read`, with mark read/unread/delete actions (CSRF + audit).

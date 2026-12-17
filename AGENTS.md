@@ -63,6 +63,9 @@ Read this file before working on SeedPress.
 - Contact/comment notification e-mails share `cms_send_mail` (implicit TLS +
   CA env); keep recipients validated, escape HTML, log failures without
   blocking storage, and keep SMTP secrets/CA out of templates/SQL.
+- External comment moderation follows the same admin-configured URL/secret
+  rules as webhooks; malformed/error responses fail open to pending (never
+  auto-approve), spam stays hidden and only exact actions are accepted.
 - Outbound webhooks are admin-configured (`cms.settings`): keep URL/secret/
   event validation, HMAC-SHA256 signature header, short timeout, failures
   logged without blocking; treat URL as SSRF surface and document HTTPS.
