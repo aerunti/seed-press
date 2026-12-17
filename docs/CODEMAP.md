@@ -52,8 +52,9 @@
     `admin_post_form.html`, `admin_settings.html`, `admin_media.html`,
     `admin_taxonomies.html`, `admin_menus.html`, `admin_users.html`,
     `admin_revisions.html`, `admin_analytics.html`, `admin_audit.html`,
-    `admin_import.html`, `admin_messages.html`, `admin_security.html`,
-    `admin_themes.html`, `admin_editor.js`, `admin_media.js`.
+    `admin_import.html`, `admin_messages.html`, `admin_comments.html`,
+    `admin_security.html`, `admin_themes.html`, `admin_editor.js`,
+    `admin_media.js`.
 - `src/smtp/`, `src/tls/`, `src/x509/`, `src/mlkem/`, `src/mem/`, `src/ecdsa/`
   — vendored `seed-libs` TLS/SMTP dependencies used for reset email delivery.
 - `src/sync/` — vendored `seed-libs/sync` shared memory/atomics used by the
@@ -92,6 +93,7 @@
 | `seedpress_audit_log` | admin action audit rows (user, action, target, time) |
 | `seedpress_password_resets` | one-time hashed password reset tokens (30 min) |
 | `seedpress_contact_messages` | public contact form messages (name/email/subject/body, status new/read, hashed client key, timestamps; migration `cms-contact-v4`) |
+| `seedpress_comments` | moderated post comments (post_id, author/body, pending/approved, hashed client key, timestamps; migration `cms-comments-v11`) |
 | `seedpress_user_totp` | per-user TOTP secret + confirmed flag (migration `cms-security-v6`) |
 | `seedpress_login_challenges` | hashed short-lived 2FA login challenges with attempt counter (5 min, max 5) |
 | `seedpress_user_recovery_codes` | hashed single-use 2FA recovery codes (migration `cms-recovery-v8`) |
@@ -107,6 +109,7 @@
 | `GET/POST /login`, `GET/POST /login/2fa`, `POST /logout` | identity (2FA challenge handled in `main.sd` + `cms_login_2fa_page`) | public / signed-in + CSRF |
 | `GET/POST /forgot-password` | request reset email (generic response) | public |
 | `GET/POST /contact`, `/en/contact`, `/pt-br/contact` | public contact form + CSRF/antispam (handled in `main.sd` with `cms_contact_*`) | public (CSRF cookie) |
+| `POST /blog/:slug/comments` (and `/en/...`, `/pt-br/...`) | public comment submit (handled in `main.sd` with `cms_comment_store`) | public (CSRF cookie) |
 | `GET/POST /reset-password` | one-time token reset | public (capability token) |
 | `GET /health/live`, `/health/ready` | operations | none |
 | `GET /admin` | dashboard | `cms.read` |
@@ -119,6 +122,7 @@
 | `POST /admin/analytics` | save retention days / compact raw log | `cms.settings` (CSRF) |
 | `GET/POST /admin/import` | JSON/WXR/Markdown content import (dry-run + confirm) | `cms.write` |
 | `GET/POST /admin/messages` | contact messages inbox (read/unread/delete) | `cms.write` |
+| `GET/POST /admin/comments` | moderated comments inbox (approve/pending/delete) | `cms.write` |
 | `GET/POST /admin/users` | users, roles, status, sessions, reset links | `cms.users` |
 | `GET/POST /admin/audit` | audit log, retention setting and prune | `cms.users` |
 | `GET/POST /admin/security` | own-account TOTP enrollment/confirm/disable | `cms.read` |

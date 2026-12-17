@@ -143,6 +143,8 @@ SEEDPRESS_ANALYTICS_LOG="$WORK/cli-analytics.log" ./build/seedpress analytics-co
 grep -q 'analytics-compact ok' "$WORK/cli-compact.out" || fail "analytics-compact CLI output missing"
 grep -q "^$CLI_OLD" "$WORK/cli-analytics.log" && fail "analytics-compact CLI kept old raw line"
 grep -q "^$CLI_OLD" "$WORK/cli-analytics.log.days" || fail "analytics-compact CLI lost summary"
+expect_code 200 "http://127.0.0.1:$PORT/blog/bem-vindo-ao-seedpress"
+grep -q 'name="post_id"' "$WORK/body" && fail "comments enabled by default"
 expect_code 200 "http://127.0.0.1:$PORT/"
 grep -q 'plausible.io/js/script.js' "$WORK/body" && fail "external analytics enabled by default"
 csrf=$(csrf_of "$WORK/admin.jar")
@@ -154,7 +156,8 @@ expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/setti
   --data-urlencode 'logo_url=' --data-urlencode 'favicon_url=' --data-urlencode 'social_image=' \
   --data-urlencode 'hero_title=Hero' --data-urlencode 'hero_text=Texto' \
   --data-urlencode 'footer_text=Rodape' --data-urlencode 'blog_title=Noticias' \
-  --data-urlencode 'analytics_provider=plausible' --data-urlencode 'analytics_provider_id=smoke.example'
+  --data-urlencode 'analytics_provider=plausible' --data-urlencode 'analytics_provider_id=smoke.example' \
+  --data-urlencode 'comments_enabled=1'
 expect_code 200 "http://127.0.0.1:$PORT/"
 grep -q 'SeedPress Teste' "$WORK/body" && grep -q -- '--brand: #0f766e' "$WORK/body" && grep -q 'class="font-serif"' "$WORK/body" || fail "settings not applied"
 grep -q 'data-domain="smoke.example"' "$WORK/body" && grep -q 'https://plausible.io/js/script.js' "$WORK/body" || fail "external analytics snippet missing"
@@ -539,6 +542,65 @@ expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/theme
   --data-urlencode "csrf=$csrf" --data-urlencode 'action=activate' --data-urlencode 'slug=default'
 expect_code 200 "http://127.0.0.1:$PORT/"
 grep -q 'Dark theme active' "$WORK/body" && fail "default theme still using override"
+# ---- optional moderated comments -------------------------------------------
+expect_code 200 "http://127.0.0.1:$PORT/en/blog/bem-vindo-ao-seedpress"
+grep -q 'Post comment' "$WORK/body" || fail "comments en form missing"
+CJAR="$WORK/comment.jar"
+comment_page() {
+  local url="$1"
+  curl -s -c "$CJAR" -b "$CJAR" "$url" -o "$WORK/comment.html"
+  python3 - "$WORK/comment.html" << 'PY'
+import re, sys
+s = open(sys.argv[1], encoding="utf-8").read()
+for name in ("csrf", "started", "proof", "post_id"):
+    m = re.search(r'name="' + name + r'" value="([^"]*)"', s)
+    print(m.group(1) if m else "")
+PY
+}
+readarray -t CM < <(comment_page "http://127.0.0.1:$PORT/blog/bem-vindo-ao-seedpress")
+CCSRF="${CM[0]}"; CSTARTED="${CM[1]}"; CPROOF="${CM[2]}"; CPOSTID="${CM[3]}"
+[ -n "$CCSRF" ] && [ -n "$CPROOF" ] && [ -n "$CPOSTID" ] || fail "comment hidden fields missing"
+sleep 1.2
+expect_code 303 -b "$CJAR" -c "$CJAR" -X POST "http://127.0.0.1:$PORT/blog/bem-vindo-ao-seedpress/comments" \
+  --data-urlencode "csrf=$CCSRF" --data-urlencode 'name=Leitor Teste' \
+  --data-urlencode 'email=leitor@example.test' --data-urlencode 'body=Comentário pendente <script>alert(1)</script>' \
+  --data-urlencode 'website=' --data-urlencode "started=$CSTARTED" --data-urlencode "proof=$CPROOF" \
+  --data-urlencode "post_id=$CPOSTID"
+[ "$(sql "select count(*) from seedpress_comments where status='pending'")" = 1 ] || fail "comment not stored pending"
+expect_code 200 "http://127.0.0.1:$PORT/blog/bem-vindo-ao-seedpress?comment=ok"
+grep -q 'aguardando moderação' "$WORK/body" || fail "comment pending message missing"
+grep -q 'Comentário pendente' "$WORK/body" && fail "pending comment shown publicly"
+expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/comments"
+grep -q 'Leitor Teste' "$WORK/body" && grep -q 'Comentário pendente' "$WORK/body" || fail "admin comments list missing"
+cid=$(sql "select id from seedpress_comments order by id desc limit 1")
+expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/comments" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'action=approve' --data-urlencode "id=$cid"
+[ "$(sql "select status from seedpress_comments where id=$cid")" = approved ] || fail "comment approve failed"
+expect_code 200 "http://127.0.0.1:$PORT/blog/bem-vindo-ao-seedpress"
+grep -q 'Leitor Teste' "$WORK/body" && grep -q '&lt;script&gt;alert(1)&lt;/script&gt;' "$WORK/body" && ! grep -q '<script>alert(1)</script>' "$WORK/body" || fail "approved comment missing or not escaped"
+# honeypot
+readarray -t CM < <(comment_page "http://127.0.0.1:$PORT/blog/bem-vindo-ao-seedpress")
+CCSRF="${CM[0]}"; CSTARTED="${CM[1]}"; CPROOF="${CM[2]}"; CPOSTID="${CM[3]}"
+expect_code 303 -b "$CJAR" -X POST "http://127.0.0.1:$PORT/blog/bem-vindo-ao-seedpress/comments" \
+  --data-urlencode "csrf=$CCSRF" --data-urlencode 'name=Bot' --data-urlencode 'email=' \
+  --data-urlencode 'body=spam' --data-urlencode 'website=http://spam.test' \
+  --data-urlencode "started=$CSTARTED" --data-urlencode "proof=$CPROOF" --data-urlencode "post_id=$CPOSTID"
+[ "$(sql "select count(*) from seedpress_comments")" = 1 ] || fail "comment honeypot stored spam"
+# time trap
+readarray -t CM < <(comment_page "http://127.0.0.1:$PORT/blog/bem-vindo-ao-seedpress")
+CCSRF="${CM[0]}"; CSTARTED="${CM[1]}"; CPROOF="${CM[2]}"; CPOSTID="${CM[3]}"
+expect_code 303 -b "$CJAR" -X POST "http://127.0.0.1:$PORT/blog/bem-vindo-ao-seedpress/comments" \
+  --data-urlencode "csrf=$CCSRF" --data-urlencode 'name=Fast Bot' --data-urlencode 'email=' \
+  --data-urlencode 'body=fast' --data-urlencode 'website=' \
+  --data-urlencode "started=$CSTARTED" --data-urlencode "proof=$CPROOF" --data-urlencode "post_id=$CPOSTID"
+[ "$(sql "select count(*) from seedpress_comments")" = 1 ] || fail "fast comment stored"
+expect_code 403 -b "$CJAR" -X POST "http://127.0.0.1:$PORT/blog/bem-vindo-ao-seedpress/comments" \
+  --data-urlencode 'csrf=bad' --data-urlencode 'name=X' --data-urlencode 'email=' --data-urlencode 'body=X' \
+  --data-urlencode 'website=' --data-urlencode 'started=1' --data-urlencode 'proof=bad' --data-urlencode 'post_id=1'
+expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/comments" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'action=delete' --data-urlencode "id=$cid"
+[ "$(sql "select count(*) from seedpress_comments")" = 0 ] || fail "comment delete failed"
+
 # ---- template/i18n shared cache + public cache store/bump/prune -----------
 expect_code 200 "http://127.0.0.1:$PORT/en/search?q=SeedPress"
 grep -q 'Sitemap' "$WORK/body" || fail "english template/i18n not rendered"
@@ -578,7 +640,7 @@ expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/setti
   --data-urlencode 'hero_title=Hero' --data-urlencode 'hero_text=Texto' \
   --data-urlencode 'footer_text=Rodape' --data-urlencode 'blog_title=Noticias' \
   --data-urlencode 'analytics_provider=plausible' --data-urlencode 'analytics_provider_id=smoke.example' \
-  --data-urlencode 'admin_locale=en'
+  --data-urlencode 'comments_enabled=1' --data-urlencode 'admin_locale=en'
 [ "$(sql "select value from seedpress_settings where key='admin_locale'")" = en ] || fail "admin_locale not saved"
 expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin"
 grep -q 'SeedPress Dashboard' "$WORK/body" && grep -q 'Pages' "$WORK/body" && grep -q '+ New page' "$WORK/body" || fail "admin dashboard not translated"
@@ -605,5 +667,5 @@ stored_body=$(sql "select body from seedpress_pages where slug='equipe-renomeada
 printf '%s' "$stored_body" | grep -q '\*\*dedicada\*\*' || fail "markdown not stored in database"
 {
   echo "seedpress-smoke-test $(date -Is) ok"
-  echo "public + i18n(content/UI/routing/pt-BR/en) + SEO/sitemap/robots + settings/theme + lifecycle(markdown/preview/revisions/trash/schedule/301) + taxonomies/search/menu + media + RBAC(users/reset) + XSS/CSRF + analytics(filters/export/retention/utm)/audit(retention)/2fa(recovery/reset) + import(json/wxr/markdown) + contact(csrf/antispam/moderation) + themes(activate/override) + admin_i18n(en) + cache(html/template/i18n)/prune + export + DB persistence"
+  echo "public + i18n(content/UI/routing/pt-BR/en) + SEO/sitemap/robots + settings/theme + lifecycle(markdown/preview/revisions/trash/schedule/301) + taxonomies/search/menu + media + RBAC(users/reset) + XSS/CSRF + analytics(filters/export/retention/utm)/audit(retention)/2fa(recovery/reset) + import(json/wxr/markdown) + contact(csrf/antispam/moderation) + comments(moderated/antispam) + themes(activate/override) + admin_i18n(en) + cache(html/template/i18n)/prune + export + DB persistence"
 } | tee "$ROOT/build/smoke-latest.txt"

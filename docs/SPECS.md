@@ -338,6 +338,27 @@ Implemented deviations/details from the target above:
   Public templates use `{{t_*}}` keys from the TSV catalogs; admin UI remains
   pt-BR for now.
 
+### Optional moderated comments (v11, implemented 2026-12-17)
+
+- Migration `cms-comments-v11` adds `seedpress_comments(id, post_id,
+  author_name, author_email, body, status pending/approved, ip_hash,
+  created_at, approved_at)` with post/status index and setting
+  `comments_enabled=0` (off by default).
+- When enabled, `cms_public_post` loads approved comments and renders the
+  localized comment form with generated double-submit cookie
+  `seedweb_comment_csrf` (CmsReply emits Set-Cookie), signed `started`/`proof`,
+  hidden post_id and honeypot `website`. `POST /blog/:slug/comments` (and
+  `/en/...`, `/pt-br/...`) is handled in `main.sd` (`comment.submit`):
+  urlencoded + CSRF + proof, honeypot fake success, 1s..24h fill-time check,
+  validation (name ≤100, optional valid email ≤320, body 1..3000), per-IP-hash
+  rate limit 5/hour via `cms_comment_store`, redirects back with
+  `?comment=ok|invalid|rate`. Comments are stored `pending`; only approved
+  rows are rendered (body escaped).
+- `/admin/comments` (`cms.write`) lists last 100 comments and supports
+  approve/pending/delete (CSRF + audit `comment.approve/pending/delete`);
+  settings select toggles `comments_enabled` (0/1). Public comment routes are
+  dynamic (not cached). No comment e-mail notification/external integration.
+
 ### Admin UI catalog translation (v10, implemented 2026-12-17)
 
 - Migration `cms-admin-locale-v10` adds setting `admin_locale` (default

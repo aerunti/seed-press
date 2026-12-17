@@ -320,3 +320,26 @@ admin_range_30	30 dias
 admin_range_all	todo o histórico
 admin_editor_url	URL inválida. Use https://, http://, /, # ou mailto:.
 admin_editor_media	URL inválida. Use https://, http://, / ou /media/....
+comments_title	Comentários
+comments_empty	Nenhum comentário aprovado ainda.
+comments_name	Nome
+comments_email	E-mail (opcional; não publicado)
+comments_body	Comentário
+comments_submit	Enviar comentário
+comments_note	Comentários passam por moderação antes de aparecer no site.
+comments_ok	Comentário enviado e aguardando moderação.
+comments_error	Não foi possível enviar o comentário. Verifique os campos.
+comments_rate	Muitos comentários deste endereço. Tente novamente mais tarde.
+admin_comments_title	Comentários
+admin_comments_eyebrow	Comunicação
+admin_comments_intro	Comentários enviados nos artigos do blog. Aprove para exibir no site ou exclua.
+admin_comments_empty	Nenhum comentário ainda.
+admin_comments_approve	Aprovar
+admin_comments_pending	Voltar para pendente
+admin_comments_delete	Excluir
+admin_comments_post	Artigo
+admin_comments_status	Status
+admin_comments_moderated	Moderado
+admin_comments_pending_note	Pendente
+admin_comments_approved_note	Aprovado
+admin_ui_comments_nav	Comentários

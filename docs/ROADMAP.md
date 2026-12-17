@@ -11,11 +11,11 @@ tests), i18n (public UI/content, pt-BR/en, locale routing) and internal
 analytics/audit are implemented and verified by
 `tools/smoke-test.sh`, `tools/smtp-test.sh`, `tools/backup-drill.sh` and
 `tools/load-test.sh`; analytics filters/export/retention/compaction/UTM+
-referrer, external snippet, 2FA TOTP/recovery/admin reset, audit retention,
-local theme package activation and admin UI pt-BR/en catalog verified. Items
-below left unchecked remain future work (notably comments, additional locales
-and handler-side error translation, runtime plugin/hook API and external
-audit/production validation).
+referrer, external snippet, moderated comments, 2FA TOTP/recovery/admin reset,
+audit retention, local theme package activation and admin UI pt-BR/en catalog
+verified. Items below left unchecked remain future work (notably additional
+locales and handler-side error translation, runtime plugin/hook API,
+documentation/audit/production validation).
 
 Product requirements: `docs/PRD.md`. Technical
 contracts: `docs/SPECS.md`. Security state: `docs/SECURITY.md`.
@@ -191,8 +191,14 @@ tooling/documentation validated; external audit complete before stable tag.
   `/admin/messages` (`cms.write`: mark read/unread/delete); localized
   `/contact`, `/en/contact`, `/pt-br/contact`; smoke covers happy path,
   honeypot, time trap, invalid email, rate limit, CSRF, moderation.
-- [ ] Optional comments (native moderated or external integration — decide from
-  user feedback); no e-mail notification for contact messages yet.
+- [x] Optional moderated comments (native): setting `comments_enabled` (default
+  off), public comment form on post pages with CSRF/honeypot/time trap/rate
+  limit/validation, pending storage in `seedpress_comments` (migration
+  `cms-comments-v11`), admin moderation inbox `/admin/comments`
+  (`cms.write`: approve/pending/delete, audited), approved comments escaped
+  publicly; smoke covers the flow. External comment integrations and comment
+  e-mail notifications not implemented; contact form still has no e-mail
+  notification.
 - [x] Content i18n: pt-BR/en public UI catalogs, locale-prefixed routes
   (`/en`, `/pt-br`), page/post translation tables + admin locale editing,
   localized lists/search/sitemap and language switcher.

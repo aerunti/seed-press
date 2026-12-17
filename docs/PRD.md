@@ -91,10 +91,12 @@ and extended smoke/load evidence. SMTP reset delivery (verified end-to-end with 
 pooling are now implemented too. The public contact form (CSRF/antispam/storage/moderation) is implemented too.
 Analytics filters/export/retention/compaction are implemented too. Still
 2FA TOTP and audit retention are implemented too. Local theme packages are
-implemented too. Admin UI templates are translated pt-BR/en via TSV. Still pending from this
-PRD: comments, additional locales beyond pt-BR/en and handler-side validation
-error translation, runtime plugin/hook API and theme marketplace, GA4 external
-snippet, external security audit and production validation.
+implemented too. Admin UI templates are translated pt-BR/en via TSV and optional moderated
+comments are implemented. Still pending from this PRD: external comment
+integrations/notifications, additional locales beyond pt-BR/en and
+handler-side validation error translation, runtime plugin/hook API and theme
+marketplace, GA4 external snippet, external security audit and production
+validation.
 
 ## 4. Competitive comparison (qualitative)
 

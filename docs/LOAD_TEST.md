@@ -240,3 +240,16 @@ use `t_admin_ui_*` keys and editor alerts use `t_admin_editor_*` data
 attributes. Smoke verifies English pages after switching `admin_locale=en`.
 This affects admin/dynamic rendering only; public cached/dynamic load figures
 are unchanged.
+
+## Note — optional moderated comments (2026-12-17)
+
+Migration `cms-comments-v11` adds `seedpress_comments` and setting
+`comments_enabled` (default `0`). When enabled in `/admin/settings`, post
+pages show approved comments and a comment form using the same double-submit
+CSRF cookie pattern (`seedweb_comment_csrf`), signed started/proof, honeypot,
+min fill time, email/name/body validation and per-IP-hash rate limit (5/hour).
+Submitted comments stay `pending` until approved at `/admin/comments`
+(`cms.write`: approve/pending/delete, audited). Pending comments are never
+rendered publicly; approved bodies are escaped by templates. Smoke covers
+default-off, en/pt form, pending/hidden, approve, XSS escape, honeypot, time
+trap, CSRF and delete. Public cached/dynamic load paths are unchanged.

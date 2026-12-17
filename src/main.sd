@@ -584,6 +584,10 @@ fn handle(db: int, secure: bool, trusted_proxy: string,
         if cms_result.redirect != "" {
           http_header_add(ref headers, "Location", cms_result.redirect);
         }
+        if len(cms_result.cookie_name) > 0 {
+          set_cookie(ref headers, cms_result.cookie_name, cms_result.cookie_value,
+              cms_result.cookie_ttl, secure);
+        }
       } else if handler == "health.live" {
         content_type = "application/json; charset=utf-8";
         body = "{\"status\":\"live\"}";
@@ -659,6 +663,67 @@ fn handle(db: int, secure: bool, trusted_proxy: string,
                   ref headers, ref status, ref reason, ref content_type, ref body);
             }
           }
+        }
+      } else if handler == "comment.submit" {
+        let submitted = ""; let name = ""; let email = ""; let message = "";
+        let website = ""; let started = ""; let proof = ""; let post_id_raw = "";
+        let fields = field(request.body, "csrf", ref submitted) &&
+            field(request.body, "name", ref name) &&
+            field(request.body, "email", ref email) &&
+            field(request.body, "body", ref message) &&
+            field(request.body, "website", ref website) &&
+            field(request.body, "started", ref started) &&
+            field(request.body, "proof", ref proof) &&
+            field(request.body, "post_id", ref post_id_raw);
+        let comment_csrf = "";
+        let have_comment_csrf = web_auth_cookie_token(cookies,
+            "seedweb_comment_csrf", ref comment_csrf);
+        let csrf_ok = false;
+        if have_comment_csrf && len(submitted) > 0 {
+          match web_auth_token_hash(comment_csrf) {
+            Result.Ok(hash) => { csrf_ok = web_auth_token_matches(submitted, hash); }
+            Result.Err(error) => { csrf_ok = false; }
+          }
+        }
+        if !form_content_type(request.headers) || !fields || !csrf_ok {
+          status = 403; reason = "Forbidden"; body = "Invalid request";
+        } else if cms_comment_proof(comment_csrf, started) != proof {
+          status = 403; reason = "Forbidden"; body = "Invalid request";
+        } else {
+          let back = request_path;
+          if len(back) > 9 && back[len(back) - 9..len(back)] == "/comments" {
+            back = back[0..len(back) - 9];
+          }
+          let outcome = "invalid";
+          if len(website) > 0 {
+            outcome = "ok";
+          } else {
+            let started_epoch = 0;
+            let time_ok = web_framework_parse_positive_integer(started,
+                ref started_epoch);
+            let elapsed = time_now_seconds() - started_epoch;
+            if !time_ok || elapsed < 1 || elapsed > 86400 {
+              outcome = "invalid";
+            } else {
+              let post_id = 0;
+              let pid_ok = web_framework_parse_positive_integer(post_id_raw, ref post_id);
+              if !pid_ok || post_id <= 0 {
+                outcome = "invalid";
+              } else {
+                let client_key = "";
+                if !auth_client_key(ref socket, request, trusted_proxy,
+                    ref client_key) { client_key = "unknown-client"; }
+                let rc = cms_comment_store(db, post_id, name, email, message,
+                    client_key);
+                if rc == 0 { outcome = "ok"; }
+                else if rc == 2 { outcome = "rate"; }
+                else { outcome = "invalid"; }
+              }
+            }
+          }
+          status = 303; reason = "See Other"; body = "";
+          http_header_add(ref headers, "Location",
+              back + "?comment=" + outcome);
         }
       } else if handler == "login" {
         let login_csrf = "";

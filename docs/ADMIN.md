@@ -130,6 +130,11 @@ rejected after use, expiry or account deactivation.
 - **Audit retention**: `/admin/audit` (`cms.users`) lists the last 100 actions
   and lets administrators save `audit_retention_days` (1..3650) and prune older
   rows with CSRF; both actions are audited.
+- **Comments**: enable “Comentários” (On/Off) in `/admin/settings`; post pages
+  then show approved comments and a form. New comments are stored pending and
+  moderated at `/admin/comments` (`cms.write`): approve, move back to pending
+  or delete (CSRF + audit). Comments are escaped and not cached; no e-mail
+  notification.
 - Contact messages arrive via public `/contact` and are moderated at
   `/admin/messages` (`cms.write`): the list shows name/e-mail/subject/body/time
   and status `new`/`read`, with mark read/unread/delete actions (CSRF + audit).

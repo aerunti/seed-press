@@ -64,6 +64,8 @@ Read this file before working on SeedPress.
 - Themes: only trusted local files under `SEEDPRESS_THEMES_DIR`; keep theme
   slug validation/path allowlist, activation under `cms.settings` + CSRF and
   cache bump; never add archive upload/extraction without a new security review.
+- Comments stay disabled by default; submissions are pending until approved,
+  rendered escaped, never cached, and moderated under `cms.write` + CSRF.
 - 2FA: never log TOTP secrets/codes/recovery codes; recovery codes are hashed,
   single-use and shown once; admin reset requires `cms.users` + CSRF and is
   audited. Challenges are hashed, single-use, 5 min,

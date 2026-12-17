@@ -1,0 +1,27 @@
+<section class="admin">
+  <p><a class="text-link" href="/admin">← {{t_admin_comments_title}} / Dashboard</a></p>
+  <div class="admin-head">
+    <div>
+      <p class="eyebrow">{{t_admin_comments_eyebrow}}</p>
+      <h1>{{t_admin_comments_title}}</h1>
+      <p class="muted">{{t_admin_comments_intro}} (comments_enabled={{comments_enabled_label}})</p>
+    </div>
+  </div>
+  {{#if error}}<p class="alert error">{{error}}</p>{{/if}}
+  <div class="surface panel">
+    <ul class="admin-list">
+      {{#each comment}}<li>
+        <div>
+          <span class="item-title">{{comment.name}}</span> <span class="badge">{{comment.status}}</span>
+          <span class="muted small">{{comment.email}} · {{comment.created}} · /blog/{{comment.post_slug}}</span>
+          <p style="white-space:pre-wrap">{{comment.body}}</p>
+        </div>
+        <div class="admin-actions">
+          <form method="post" action="/admin/comments"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="id" value="{{comment.id}}"><input type="hidden" name="action" value="approve"><button class="btn ghost" type="submit">{{t_admin_comments_approve}}</button></form>
+          <form method="post" action="/admin/comments"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="id" value="{{comment.id}}"><input type="hidden" name="action" value="pending"><button class="btn ghost" type="submit">{{t_admin_comments_pending}}</button></form>
+          <form method="post" action="/admin/comments"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="id" value="{{comment.id}}"><input type="hidden" name="action" value="delete"><button class="btn ghost danger" type="submit">{{t_admin_comments_delete}}</button></form>
+        </div>
+      </li>{{/each}}
+    </ul>
+  </div>
+</section>

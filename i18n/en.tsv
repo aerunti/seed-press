@@ -320,3 +320,26 @@ admin_range_30	30 days
 admin_range_all	all history
 admin_editor_url	Invalid URL. Use https://, http://, /, # or mailto:.
 admin_editor_media	Invalid URL. Use https://, http://, / or /media/....
+comments_title	Comments
+comments_empty	No approved comments yet.
+comments_name	Name
+comments_email	Email (optional; not published)
+comments_body	Comment
+comments_submit	Post comment
+comments_note	Comments are moderated before appearing on the site.
+comments_ok	Comment submitted and awaiting moderation.
+comments_error	Could not submit the comment. Check the fields.
+comments_rate	Too many comments from this address. Try again later.
+admin_comments_title	Comments
+admin_comments_eyebrow	Communication
+admin_comments_intro	Comments submitted on blog posts. Approve to display on the site or delete.
+admin_comments_empty	No comments yet.
+admin_comments_approve	Approve
+admin_comments_pending	Move to pending
+admin_comments_delete	Delete
+admin_comments_post	Post
+admin_comments_status	Status
+admin_comments_moderated	Moderated
+admin_comments_pending_note	Pending
+admin_comments_approved_note	Approved
+admin_ui_comments_nav	Comments

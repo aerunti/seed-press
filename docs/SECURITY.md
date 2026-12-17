@@ -182,6 +182,17 @@ do not open a connection. Cache pruning removes only `.html` files in
 `SEEDPRESS_CACHE_DIR` on admin mutation redirects (`cms_cache_bump`); keep that
 directory writable only by the service account and gitignored.
 
+## Comments security note (2026-12-17)
+
+Comments are disabled by default (`comments_enabled=0`). When enabled, the
+public form reuses double-submit `seedweb_comment_csrf`, signed started/proof,
+honeypot, 1s..24h fill-time trap, length/email validation and per-IP-hash rate
+limit (5/hour, no raw IP). All submissions are stored `pending`; only
+`approved` rows render publicly and bodies/names are escaped by templates.
+Moderation requires `cms.write` + CSRF and is audited; comment routes are
+excluded from the HTML cache. No external comment integration or notification
+email.
+
 ## Admin UI i18n note (2026-12-17)
 
 Admin catalog keys are trusted app files loaded like public catalogs; dynamic

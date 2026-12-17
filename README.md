@@ -41,6 +41,10 @@ x86-64, PostgreSQL, loopback HTTP behind a TLS reverse proxy.
   headers (CSP, frame deny, referrer policy). Routes/permissions:
   - `admin` role: `cms.read`, `cms.write`, `cms.settings`, `cms.users`.
   - `editor` role: `cms.read`, `cms.write` (settings/users return 403).
+- **Comments (optional, moderated)**: disabled by default; enable in
+  `/admin/settings`. Post pages show approved comments and a CSRF/antispam-
+  protected form; submissions stay pending until approved/removed at
+  `/admin/comments` (`cms.write`, audited). No external integration/e-mail.
 - **Contact form**: public `/contact` (localized `/en/contact`, `/pt-br/contact`)
   with double-submit CSRF cookie, honeypot, signed minimum fill time (≥1 s),
   length/email validation, per-IP hash rate limit (5/hour, no raw IP stored) and
@@ -230,7 +234,7 @@ while running need an admin action or restart).
   `excerpt`, `meta_title`, `meta_description`, `date`, `categories`, `tags`);
   no external media download, 500 KB per import, dry-run + explicit
   confirmation. Full database restore is via `tools/restore.sh`/`pg_dump`.
-- No comments (native moderated or external), RSS, GA4 external snippet,
+- No external comment integration, RSS, GA4 external snippet,
   runtime plugin/hook/extension API yet (local theme packages with template
   overrides exist); admin handler validation error strings remain Portuguese
   and only pt-BR/en UI catalogs exist; contact form messages are stored in PostgreSQL and must be checked in
