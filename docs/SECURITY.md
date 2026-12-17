@@ -199,8 +199,8 @@ Admin catalog keys are trusted app files loaded like public catalogs; dynamic
 values remain escaped by `web_template`. Setting `admin_locale` is restricted
 to `pt-BR`/`en` and only `cms.settings` + CSRF can change it. Editor URL alert
 messages are read from `data-msg-*` attributes populated from the catalog, not
-injected into JS source. Handler-side validation error strings are still
-Portuguese and escaped as before.
+injected into JS source. Admin handler validation/error strings are resolved
+from `admin_err_*` catalog keys via `cms_admin_t` and remain escaped as before.
 
 ## External analytics + UTM/referrer privacy note (2026-12-17)
 

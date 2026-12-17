@@ -236,8 +236,8 @@ while running need an admin action or restart).
   confirmation. Full database restore is via `tools/restore.sh`/`pg_dump`.
 - No external comment integration, RSS, GA4 external snippet,
   runtime plugin/hook/extension API yet (local theme packages with template
-  overrides exist); admin handler validation error strings remain Portuguese
-  and only pt-BR/en UI catalogs exist; contact form messages are stored in PostgreSQL and must be checked in
+  overrides exist); only pt-BR/en UI catalogs exist (admin templates and common
+  validation errors are translated); contact form messages are stored in PostgreSQL and must be checked in
   `/admin/messages` (no e-mail notification). 2FA includes 8 single-use hashed
   recovery codes and admin reset for another user in `/admin/users`; TOTP
   secrets are stored in the DB (restrict DB access/encryption at rest).

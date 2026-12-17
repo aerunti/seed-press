@@ -93,7 +93,8 @@ rejected after use, expiry or account deactivation.
 - **i18n**: settings `default_locale` and `supported_locales` (currently
   `pt-BR`, `en`) select the unprefixed default language and available locales;
   `admin_locale` selects the admin panel language (`pt-BR` or `en`, catalog
-  `i18n/<locale>.tsv`, all `admin_*.html` templates).
+  `i18n/<locale>.tsv`, all `admin_*.html` templates and admin validation/error
+  messages via `admin_err_*` keys).
   Public routes are also available under `/pt-br/...` and `/en/...`; the content
   edit form exposes PT-BR/EN links to edit translations (stored in translation
   tables) and preview them. UI catalogs live in `i18n/<locale>.tsv` and are

@@ -153,7 +153,8 @@ tokens secret/short-lived. Login has persistent per-IP throttling.
 9. Admin UI i18n (v10): `admin_locale` setting (pt-BR/en); all `admin_*.html`
    templates use `t_admin_ui_*` keys from `i18n/*.tsv`, statuses/ranges keys
    and editor alerts via `data-msg-*`; `cms_base_admin_context` overlays the
-   admin catalog on site context. Handler validation errors still PT.
+   admin catalog on site context. Admin validation/error messages use
+   `admin_err_*` keys via `cms_admin_t`.
 10. Local themes (v7): `themes/<slug>/theme.toml` + `templates/` overrides;
    active `theme_slug` loaded at startup into env; `/admin/themes`
    (`cms.settings`) activates local themes (audited, cache bump); assets use
@@ -257,10 +258,9 @@ delta/earlier runs documented in `docs/LOAD_TEST.md`).
 ## Known limitations / pending roadmap
 
 External comment integrations/notifications, additional locales beyond
-pt-BR/en and handler-side validation error translation, RSS/privacy helpers,
-runtime plugin/hook API and theme marketplace, media post-processing/malware
-scan, GA4 external snippet, contact e-mail notifications, external security
-audit and production validation. Markdown subset has no raw HTML, tables, footnotes or image
+pt-BR/en, RSS/privacy helpers, runtime plugin/hook API and theme marketplace,
+media post-processing/malware scan, GA4 external snippet, contact e-mail
+notifications, external security audit and production validation. Markdown subset has no raw HTML, tables, footnotes or image
 resizing. SMTP reset delivery is wired via env (`SEEDPRESS_SMTP_*`, implicit
 TLS only, CA file) and verified end-to-end by `tools/smtp-test.sh`;
 `/admin/import` supports JSON/WXR/Markdown front matter; reset links remain
