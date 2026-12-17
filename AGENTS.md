@@ -55,6 +55,9 @@ Read this file before working on SeedPress.
 - Templates/i18n use the shared-memory slot cache; keep slot names bounded,
   bump via `cms_cache_bump()` on invalidating mutations, and fall back to disk
   on overflow. Never cache request-specific/user content in shared slots.
+- Admin UI strings live in `i18n/*.tsv` as `admin_ui_*` keys used via
+  `t_admin_ui_*` in `admin_*.html`; `admin_locale` is restricted to pt-BR/en
+  and loaded only through `cms_base_admin_context`. Keep error text escaped.
 - External analytics: stays off by default; only allowlisted provider IDs and
   fixed origins in CSP; keep consent/LGPD docs current; never inject arbitrary
   script URLs. UTM/referrer storage keeps only sanitized components/host.

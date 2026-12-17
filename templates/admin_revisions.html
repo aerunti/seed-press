@@ -1,11 +1,11 @@
 <section class="admin">
-  <p><a class="text-link" href="{{back_url}}">← Voltar para a edição</a></p>
+  <p><a class="text-link" href="{{back_url}}">{{t_admin_ui_139}}</a></p>
   <div class="surface panel">
-    <p class="eyebrow">Histórico</p>
-    <h1>Revisões</h1>
-    <p class="muted">Cada salvamento guarda uma cópia anterior. Restaurar cria uma nova revisão com o estado atual antes de aplicar a escolhida.</p>
+    <p class="eyebrow">{{t_admin_ui_140}}</p>
+    <h1>{{t_admin_ui_094}}</h1>
+    <p class="muted">{{t_admin_ui_141}}</p>
     <ul class="admin-list">
-      {{#each revision}}<li><div><span class="item-title">{{revision.title}}</span><code>{{revision.created_at}} · {{revision.author}}</code><pre class="revision-body">{{revision.body}}</pre></div><form method="post" action="/admin/revisions/restore"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="id" value="{{revision.id}}"><input type="hidden" name="type" value="{{content_type}}"><input type="hidden" name="content_id" value="{{content_id}}"><button class="btn ghost" type="submit">Restaurar</button></form></li>{{/each}}
+      {{#each revision}}<li><div><span class="item-title">{{revision.title}}</span><code>{{revision.created_at}} · {{revision.author}}</code><pre class="revision-body">{{revision.body}}</pre></div><form method="post" action="/admin/revisions/restore"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="id" value="{{revision.id}}"><input type="hidden" name="type" value="{{content_type}}"><input type="hidden" name="content_id" value="{{content_id}}"><button class="btn ghost" type="submit">{{t_admin_ui_048}}</button></form></li>{{/each}}
     </ul>
   </div>
 </section>

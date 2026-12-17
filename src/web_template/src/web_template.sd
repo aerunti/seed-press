@@ -67,7 +67,7 @@ fn web_template_context_index(keys: List[string], key: string) -> int {
 
 fn web_template_context_valid(keys: List[string],
     values: List[string]) -> bool {
-  if len(keys) != len(values) || len(keys) > 256 { return false; }
+  if len(keys) != len(values) || len(keys) > 1024 { return false; }
   let k = 0;
   while k < len(keys) {
     let key = get(ref keys, k);

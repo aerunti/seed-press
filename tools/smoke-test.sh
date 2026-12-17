@@ -568,11 +568,42 @@ grep -q 'Sitemap cached2' "$WORK/body" || fail "template/i18n cache not invalida
 expect_code 200 "http://127.0.0.1:$PORT/"
 [ -n "$(find "$WORK/cache" -name '*.html' -print -quit)" ] || fail "public cache did not refill after bump"
 
+# ---- admin UI TSV translation (admin_locale=en) ---------------------------
+expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/settings" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'site_name=SeedPress Teste' \
+  --data-urlencode 'tagline=Modelo' --data-urlencode "site_url=http://127.0.0.1:$PORT" \
+  --data-urlencode 'theme_color=#0f766e' --data-urlencode 'font_family=serif' \
+  --data-urlencode 'default_locale=pt-BR' --data-urlencode 'supported_locales=pt-BR,en' \
+  --data-urlencode 'logo_url=' --data-urlencode 'favicon_url=' --data-urlencode 'social_image=' \
+  --data-urlencode 'hero_title=Hero' --data-urlencode 'hero_text=Texto' \
+  --data-urlencode 'footer_text=Rodape' --data-urlencode 'blog_title=Noticias' \
+  --data-urlencode 'analytics_provider=plausible' --data-urlencode 'analytics_provider_id=smoke.example' \
+  --data-urlencode 'admin_locale=en'
+[ "$(sql "select value from seedpress_settings where key='admin_locale'")" = en ] || fail "admin_locale not saved"
+expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin"
+grep -q 'SeedPress Dashboard' "$WORK/body" && grep -q 'Pages' "$WORK/body" && grep -q '+ New page' "$WORK/body" || fail "admin dashboard not translated"
+expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/settings"
+grep -q 'Site settings' "$WORK/body" || fail "admin settings not translated"
+expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/analytics"
+grep -q 'Internal analytics' "$WORK/body" || fail "admin analytics not translated"
+expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/security"
+grep -q 'Two-factor authentication (TOTP)' "$WORK/body" || fail "admin security not translated"
+expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/messages"
+grep -q 'Contact messages' "$WORK/body" || fail "admin messages not translated"
+expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/import"
+grep -q 'Import content' "$WORK/body" || fail "admin import not translated"
+expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/themes"
+grep -q 'Local themes' "$WORK/body" || fail "admin themes not translated"
+expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/audit"
+grep -q 'Audit log' "$WORK/body" || fail "admin audit not translated"
+expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/pages/new"
+grep -q 'Save page' "$WORK/body" || fail "admin page form not translated"
+
 rows=$(sql "select count(*) from seedpress_pages where slug='equipe-renomeada'")
 [ "$rows" = 1 ] || fail "page not persisted in database"
 stored_body=$(sql "select body from seedpress_pages where slug='equipe-renomeada'")
 printf '%s' "$stored_body" | grep -q '\*\*dedicada\*\*' || fail "markdown not stored in database"
 {
   echo "seedpress-smoke-test $(date -Is) ok"
-  echo "public + i18n(content/UI/routing/pt-BR/en) + SEO/sitemap/robots + settings/theme + lifecycle(markdown/preview/revisions/trash/schedule/301) + taxonomies/search/menu + media + RBAC(users/reset) + XSS/CSRF + analytics(filters/export/retention/utm)/audit(retention)/2fa(recovery/reset) + import(json/wxr/markdown) + contact(csrf/antispam/moderation) + themes(activate/override) + cache(html/template/i18n)/prune + export + DB persistence"
+  echo "public + i18n(content/UI/routing/pt-BR/en) + SEO/sitemap/robots + settings/theme + lifecycle(markdown/preview/revisions/trash/schedule/301) + taxonomies/search/menu + media + RBAC(users/reset) + XSS/CSRF + analytics(filters/export/retention/utm)/audit(retention)/2fa(recovery/reset) + import(json/wxr/markdown) + contact(csrf/antispam/moderation) + themes(activate/override) + admin_i18n(en) + cache(html/template/i18n)/prune + export + DB persistence"
 } | tee "$ROOT/build/smoke-latest.txt"

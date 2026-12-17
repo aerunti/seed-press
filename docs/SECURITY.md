@@ -182,6 +182,15 @@ do not open a connection. Cache pruning removes only `.html` files in
 `SEEDPRESS_CACHE_DIR` on admin mutation redirects (`cms_cache_bump`); keep that
 directory writable only by the service account and gitignored.
 
+## Admin UI i18n note (2026-12-17)
+
+Admin catalog keys are trusted app files loaded like public catalogs; dynamic
+values remain escaped by `web_template`. Setting `admin_locale` is restricted
+to `pt-BR`/`en` and only `cms.settings` + CSRF can change it. Editor URL alert
+messages are read from `data-msg-*` attributes populated from the catalog, not
+injected into JS source. Handler-side validation error strings are still
+Portuguese and escaped as before.
+
 ## External analytics + UTM/referrer privacy note (2026-12-17)
 
 External snippets are **disabled by default**. Enabling Plausible or Umami

@@ -1,16 +1,16 @@
 <section class="admin">
-  <p><a class="text-link" href="/admin">← Voltar ao painel</a></p>
+  <p><a class="text-link" href="/admin">{{t_admin_ui_001}}</a></p>
   <div class="admin-head">
     <div>
-      <p class="eyebrow">Segurança</p>
-      <h1>Autenticação em dois fatores (TOTP)</h1>
-      <p class="muted">Proteja sua conta com um aplicativo autenticador (Google Authenticator, Aegis, 1Password, etc.).</p>
+      <p class="eyebrow">{{t_admin_ui_023}}</p>
+      <h1>{{t_admin_ui_142}}</h1>
+      <p class="muted">{{t_admin_ui_143}}</p>
     </div>
   </div>
   {{#if error}}<p class="alert error">{{error}}</p>{{/if}}
   {{#if has_codes}}
   <div class="surface panel" style="margin-bottom:1.2rem">
-    <p class="alert">Guarde estes códigos de recuperação em local seguro. Cada um pode ser usado uma única vez e eles não serão mostrados novamente.</p>
+    <p class="alert">{{t_admin_ui_144}}</p>
     <p>{{#each recovery}}<code>{{recovery.code}}</code> {{/each}}</p>
   </div>
   {{/if}}
@@ -20,42 +20,42 @@
     <form method="post" action="/admin/security" style="margin-bottom:.8rem">
       <input type="hidden" name="csrf" value="{{csrf}}">
       <input type="hidden" name="action" value="regenerate">
-      <label>Código TOTP atual para gerar novos códigos de recuperação <input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></label>
-      <div class="form-actions"><button class="btn ghost" type="submit">Gerar novos códigos</button></div>
+      <label>{{t_admin_ui_145}} <input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></label>
+      <div class="form-actions"><button class="btn ghost" type="submit">{{t_admin_ui_146}}</button></div>
     </form>
     <form method="post" action="/admin/security">
       <input type="hidden" name="csrf" value="{{csrf}}">
       <input type="hidden" name="action" value="disable">
-      <label>Código atual para desativar <input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></label>
-      <div class="form-actions"><button class="btn ghost danger" type="submit">Desativar 2FA</button></div>
+      <label>{{t_admin_ui_147}} <input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></label>
+      <div class="form-actions"><button class="btn ghost danger" type="submit">{{t_admin_ui_148}}</button></div>
     </form>
   </div>
   {{/if}}
   {{#if totp_pending}}
   <div class="surface panel">
-    <p class="alert">Adicione esta chave secreta no seu aplicativo autenticador e confirme com o código gerado.</p>
-    <p>Chave secreta: <code>{{totp_secret}}</code></p>
-    <p class="muted small">URI otpauth: <code>{{totp_uri}}</code></p>
+    <p class="alert">{{t_admin_ui_149}}</p>
+    <p>{{t_admin_ui_150}} <code>{{totp_secret}}</code></p>
+    <p class="muted small">{{t_admin_ui_151}} <code>{{totp_uri}}</code></p>
     <form method="post" action="/admin/security">
       <input type="hidden" name="csrf" value="{{csrf}}">
       <input type="hidden" name="action" value="confirm">
-      <label>Código de 6 dígitos <input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></label>
-      <div class="form-actions"><button class="btn" type="submit">Confirmar e ativar</button></div>
+      <label>{{t_admin_ui_152}} <input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></label>
+      <div class="form-actions"><button class="btn" type="submit">{{t_admin_ui_153}}</button></div>
     </form>
     <form method="post" action="/admin/security" style="margin-top:.8rem">
       <input type="hidden" name="csrf" value="{{csrf}}">
       <input type="hidden" name="action" value="cancel">
-      <div class="form-actions"><button class="btn ghost" type="submit">Cancelar</button></div>
+      <div class="form-actions"><button class="btn ghost" type="submit">{{t_admin_ui_116}}</button></div>
     </form>
   </div>
   {{/if}}
   {{#if totp_start}}
   <div class="surface panel">
-    <p class="alert">2FA não está ativado.</p>
+    <p class="alert">{{t_admin_ui_154}}</p>
     <form method="post" action="/admin/security">
       <input type="hidden" name="csrf" value="{{csrf}}">
       <input type="hidden" name="action" value="begin">
-      <div class="form-actions"><button class="btn" type="submit">Configurar 2FA</button></div>
+      <div class="form-actions"><button class="btn" type="submit">{{t_admin_ui_155}}</button></div>
     </form>
   </div>
   {{/if}}

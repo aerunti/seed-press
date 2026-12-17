@@ -1,10 +1,10 @@
 <section class="admin">
-  <p><a class="text-link" href="/admin">← Voltar ao painel</a></p>
+  <p><a class="text-link" href="/admin">{{t_admin_ui_001}}</a></p>
   <div class="admin-head">
     <div>
-      <p class="eyebrow">Aparência</p>
-      <h1>Temas locais</h1>
-      <p class="muted">Temas ficam em <code>{{themes_dir_label}}/&lt;slug&gt;/</code> com <code>theme.toml</code> e overrides em <code>templates/</code> (layout, home, page, post, blog, style.css etc.). Tema ativo atual: <strong>{{active_theme_slug}}</strong>.</p>
+      <p class="eyebrow">{{t_admin_ui_156}}</p>
+      <h1>{{t_admin_ui_199}}</h1>
+      <p class="muted">{{t_admin_ui_200}} <code>{{themes_dir_label}}/&lt;slug&gt;/</code> {{t_admin_ui_201}} <code>{{t_admin_ui_202}}</code> {{t_admin_ui_203}} <code>{{t_admin_ui_204}}</code> {{t_admin_ui_205}} <strong>{{active_theme_slug}}</strong>.</p>
     </div>
   </div>
   {{#if error}}<p class="alert error">{{error}}</p>{{/if}}
@@ -13,14 +13,14 @@
       {{#each theme}}<li>
         <div>
           <span class="item-title">{{theme.name}}</span> <code>{{theme.slug}}</code> <span class="badge">{{theme.version}}</span>
-          {{#if theme.active}}<span class="badge">ativo</span>{{/if}}
+          {{#if theme.active}}<span class="badge">{{t_admin_ui_206}}</span>{{/if}}
           <span class="muted small">{{theme.description}}</span>
         </div>
         <form method="post" action="/admin/themes">
           <input type="hidden" name="csrf" value="{{csrf}}">
           <input type="hidden" name="action" value="activate">
           <input type="hidden" name="slug" value="{{theme.slug}}">
-          <button class="btn ghost" type="submit">Ativar</button>
+          <button class="btn ghost" type="submit">{{t_admin_ui_207}}</button>
         </form>
       </li>{{/each}}
     </ul>

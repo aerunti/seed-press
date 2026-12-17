@@ -338,6 +338,23 @@ Implemented deviations/details from the target above:
   Public templates use `{{t_*}}` keys from the TSV catalogs; admin UI remains
   pt-BR for now.
 
+### Admin UI catalog translation (v10, implemented 2026-12-17)
+
+- Migration `cms-admin-locale-v10` adds setting `admin_locale` (default
+  `pt-BR`, allowed `pt-BR`/`en`), editable on `/admin/settings`.
+- `cms_base_admin_context` loads the site context and overlays the admin locale
+  catalog (`i18n/<admin_locale>.tsv`) so admin pages/layout use `t_admin_ui_*`
+  keys; public pages keep the site locale.
+- All `templates/admin_*.html` static text/labels/placeholders use
+  `admin_ui_*` keys (222 keys in `i18n/pt-BR.tsv` and `i18n/en.tsv`); dashboard
+  statuses and analytics range labels use `admin_status_*`/`admin_range_*`;
+  editor URL alerts use `data-msg-*` attributes populated from
+  `admin_editor_*` keys. `web_template` context key limit raised 256→1024
+  (seed-libs + vendored copy). Smoke switches `admin_locale=en` and verifies
+  English dashboard/settings/analytics/security/messages/import/themes/audit/
+  page form. Handler-side validation error strings remain Portuguese; no extra
+  locales beyond pt-BR/en.
+
 ### UTM/referrer + external snippet addition (v9, implemented 2026-12-17)
 
 - Migration `cms-external-analytics-v9` adds settings `analytics_provider`

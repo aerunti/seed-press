@@ -337,7 +337,8 @@
         var url = window.prompt('URL do link (https://..., /pagina ou mailto:...)');
         if (url === null) return;
         if (!safeUrl(url)) {
-          window.alert('URL inválida. Use https://, http://, /, # ou mailto:.');
+          var ed = document.getElementById('wysiwyg');
+          window.alert((ed && ed.getAttribute('data-msg-url')) || 'Invalid URL. Use https://, http://, /, # or mailto:.');
           return;
         }
         document.execCommand('createLink', false, url.trim());
@@ -345,7 +346,8 @@
         var imgUrl = window.prompt('URL da imagem (use /media/... ou https://...)');
         if (imgUrl === null) return;
         if (!safeUrl(imgUrl)) {
-          window.alert('URL inválida. Use https://, http://, / ou /media/....');
+          var ed = document.getElementById('wysiwyg');
+          window.alert((ed && ed.getAttribute('data-msg-media')) || 'Invalid URL. Use https://, http://, / or /media/....');
           return;
         }
         var imgAlt = window.prompt('Texto alternativo (alt) da imagem:') || '';

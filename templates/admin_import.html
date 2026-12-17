@@ -1,32 +1,32 @@
 <section class="admin">
-  <p><a class="text-link" href="/admin">← Voltar ao painel</a></p>
+  <p><a class="text-link" href="/admin">{{t_admin_ui_001}}</a></p>
   <div class="admin-head">
     <div>
-      <p class="eyebrow">Conteúdo</p>
-      <h1>Importar conteúdo</h1>
-      <p class="muted">Importe o JSON exportado pelo SeedPress, um arquivo WordPress WXR (posts, páginas, categorias e tags) ou Markdown com front matter opcional (`title`, `slug`, `type`, `status`, `excerpt`, `meta_title`, `meta_description`, `date`, `categories`, `tags`). O conteúdo passa por validação, é convertido para Markdown seguro e não baixa mídia externa.</p>
+      <p class="eyebrow">{{t_admin_ui_050}}</p>
+      <h1>{{t_admin_ui_051}}</h1>
+      <p class="muted">{{t_admin_ui_052}}</p>
     </div>
   </div>
   {{#if error}}<p class="alert error">{{error}}</p>{{/if}}
-  {{#if has_report}}<div class="surface panel" style="margin-bottom:1.2rem"><h2>Relatório</h2><pre style="white-space:pre-wrap">{{report}}</pre></div>{{/if}}
+  {{#if has_report}}<div class="surface panel" style="margin-bottom:1.2rem"><h2>{{t_admin_ui_053}}</h2><pre style="white-space:pre-wrap">{{report}}</pre></div>{{/if}}
   <div class="surface form-card">
-    <p class="alert">Fluxo em duas etapas: envie primeiro sem marcar "Confirmar importação" para ver a simulação (dry-run); depois marque a confirmação e envie novamente para gravar. Itens com o mesmo slug são atualizados.</p>
+    <p class="alert">{{t_admin_ui_054}}</p>
     <form method="post" action="/admin/import">
       <input type="hidden" name="csrf" value="{{csrf}}">
-      <label>Formato
+      <label>{{t_admin_ui_055}}
         <select name="format">
-          <option value="auto" {{#if format_auto_selected}}selected{{/if}}>Detectar automaticamente</option>
-          <option value="json" {{#if format_json_selected}}selected{{/if}}>JSON (exportação SeedPress)</option>
-          <option value="wxr" {{#if format_wxr_selected}}selected{{/if}}>WordPress WXR (.xml)</option>
-          <option value="markdown-post" {{#if format_md_post_selected}}selected{{/if}}>Markdown (artigo)</option>
-          <option value="markdown-page" {{#if format_md_page_selected}}selected{{/if}}>Markdown (página)</option>
+          <option value="auto" {{#if format_auto_selected}}selected{{/if}}>{{t_admin_ui_056}}</option>
+          <option value="json" {{#if format_json_selected}}selected{{/if}}>{{t_admin_ui_057}}</option>
+          <option value="wxr" {{#if format_wxr_selected}}selected{{/if}}>{{t_admin_ui_058}}</option>
+          <option value="markdown-post" {{#if format_md_post_selected}}selected{{/if}}>{{t_admin_ui_059}}</option>
+          <option value="markdown-page" {{#if format_md_page_selected}}selected{{/if}}>{{t_admin_ui_060}}</option>
         </select>
       </label>
-      <label>Conteúdo <small>máximo 500 KB</small>
+      <label>{{t_admin_ui_050}} <small>{{t_admin_ui_061}}</small>
         <textarea name="content" rows="14" maxlength="500000" required placeholder='{"pages":[...],"posts":[...]} ou &lt;rss ...&gt;&lt;channel&gt;&lt;item&gt;...'>{{import_content}}</textarea>
       </label>
-      <label class="check"><input type="checkbox" name="confirm" value="1"> Confirmar importação (gravar no banco)</label>
-      <div class="form-actions"><button class="btn" type="submit">Enviar</button></div>
+      <label class="check"><input type="checkbox" name="confirm" value="1"> {{t_admin_ui_062}}</label>
+      <div class="form-actions"><button class="btn" type="submit">{{t_admin_ui_063}}</button></div>
     </form>
   </div>
 </section>

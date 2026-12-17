@@ -10,12 +10,12 @@ SMTP, SEO, theme, backup/restore/export, JSON/WXR/Markdown import, smoke
 tests), i18n (public UI/content, pt-BR/en, locale routing) and internal
 analytics/audit are implemented and verified by
 `tools/smoke-test.sh`, `tools/smtp-test.sh`, `tools/backup-drill.sh` and
-`tools/load-test.sh`; analytics filters/export/retention/compaction, 2FA TOTP,
-audit retention, local theme package activation and 2FA recovery/admin reset
-verified. Items below left unchecked remain future work (notably comments,
-admin UI catalog translation/additional locales, referrer/UTM/external
-analytics snippet, runtime plugin/hook API and external audit/production
-validation).
+`tools/load-test.sh`; analytics filters/export/retention/compaction/UTM+
+referrer, external snippet, 2FA TOTP/recovery/admin reset, audit retention,
+local theme package activation and admin UI pt-BR/en catalog verified. Items
+below left unchecked remain future work (notably comments, additional locales
+and handler-side error translation, runtime plugin/hook API and external
+audit/production validation).
 
 Product requirements: `docs/PRD.md`. Technical
 contracts: `docs/SPECS.md`. Security state: `docs/SECURITY.md`.
@@ -196,8 +196,15 @@ tooling/documentation validated; external audit complete before stable tag.
 - [x] Content i18n: pt-BR/en public UI catalogs, locale-prefixed routes
   (`/en`, `/pt-br`), page/post translation tables + admin locale editing,
   localized lists/search/sitemap and language switcher.
-- [ ] Full admin UI catalog translation and additional locale catalogs beyond
-  pt-BR/en.
+- [x] Full admin UI template catalog translation via TSV (`admin_locale`
+  setting migration `cms-admin-locale-v10`, pt-BR/en; 222 `t_admin_ui_*` keys
+  across all `admin_*.html` templates, translated status/range labels and
+  editor alert messages via data attributes; settings select; smoke switches
+  to English and verifies dashboard/settings/analytics/security/messages/
+  import/themes/audit/page form). Admin handler validation/error strings remain
+  Portuguese (outside template catalog).
+- [ ] Additional locale catalogs beyond pt-BR/en and translate remaining
+  handler-side validation/error messages into the TSV catalog.
 - [x] Admin audit log storage + `/admin/audit` UI (last 100 actions).
 - [x] Audit retention setting `audit_retention_days` (default 90, 1..3650) and
   manual prune in `/admin/audit` (`cms.users` + CSRF, audited).

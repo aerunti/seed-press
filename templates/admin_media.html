@@ -1,22 +1,22 @@
 <section class="admin">
-  <p><a class="text-link" href="/admin">← Voltar ao painel</a></p>
+  <p><a class="text-link" href="/admin">{{t_admin_ui_001}}</a></p>
   <div class="admin-head">
     <div>
-      <p class="eyebrow">Biblioteca</p>
-      <h1>Mídia</h1>
-      <p class="muted">Envie imagens (PNG, JPEG, GIF, WebP) ou PDFs até 500 KB. Os arquivos são servidos em <code>/media/arquivo</code>.</p>
+      <p class="eyebrow">{{t_admin_ui_064}}</p>
+      <h1>{{t_admin_ui_037}}</h1>
+      <p class="muted">{{t_admin_ui_065}} <code>/media/arquivo</code>.</p>
     </div>
   </div>
   {{#if error}}<p class="alert error">{{error}}</p>{{/if}}
   <div class="surface form-card">
-    <h2>Enviar arquivo</h2>
+    <h2>{{t_admin_ui_066}}</h2>
     <form id="media-upload-form" method="post" action="/admin/media">
       <input type="hidden" name="csrf" value="{{csrf}}">
       <input type="hidden" id="media-filedata" name="filedata" value="">
       <input type="hidden" id="media-filename" name="filename" value="">
-      <label>Arquivo <input id="media-file" type="file" accept="image/png,image/jpeg,image/gif,image/webp,application/pdf" required></label>
-      <label>Texto alternativo (alt) <input name="alt" maxlength="300" placeholder="Descrição da imagem"></label>
-      <div class="form-actions"><button class="btn" type="submit">Enviar</button></div>
+      <label>{{t_admin_ui_067}} <input id="media-file" type="file" accept="image/png,image/jpeg,image/gif,image/webp,application/pdf" required></label>
+      <label>{{t_admin_ui_068}} <input name="alt" maxlength="300" placeholder="{{t_admin_ui_072}}"></label>
+      <div class="form-actions"><button class="btn" type="submit">{{t_admin_ui_063}}</button></div>
       <p id="media-upload-status" class="muted small" role="status"></p>
     </form>
     <script src="/admin-media.js" defer></script>
@@ -30,14 +30,14 @@
       <form method="post" action="/admin/media/alt" class="inline-form">
         <input type="hidden" name="csrf" value="{{csrf}}">
         <input type="hidden" name="id" value="{{media.id}}">
-        <input name="alt" value="{{media.alt}}" maxlength="300" placeholder="Texto alternativo" aria-label="Texto alternativo">
-        <button class="btn ghost" type="submit">Salvar alt</button>
+        <input name="alt" value="{{media.alt}}" maxlength="300" placeholder="{{t_admin_ui_073}}" aria-label="{{t_admin_ui_073}}">
+        <button class="btn ghost" type="submit">{{t_admin_ui_069}}</button>
       </form>
       <form method="post" action="/admin/media/delete" class="inline-form">
         <input type="hidden" name="csrf" value="{{csrf}}">
         <input type="hidden" name="id" value="{{media.id}}">
-        <button class="btn ghost danger" type="submit">Excluir</button>
-        <a class="text-link" href="{{media.url}}" target="_blank" rel="noopener">Abrir</a>
+        <button class="btn ghost danger" type="submit">{{t_admin_ui_070}}</button>
+        <a class="text-link" href="{{media.url}}" target="_blank" rel="noopener">{{t_admin_ui_071}}</a>
       </form>
     </article>{{/each}}
   </div>

@@ -1,16 +1,16 @@
 <section class="admin narrow">
-  <p><a class="text-link" href="{{back_url}}">← Voltar ao painel</a></p>
+  <p><a class="text-link" href="{{back_url}}">{{t_admin_ui_001}}</a></p>
   <div class="surface form-card">
-    <p class="eyebrow">Artigo</p>
+    <p class="eyebrow">{{t_admin_ui_129}}</p>
     <h1>{{form_title}}</h1>
     {{#if error}}<p class="alert error">{{error}}</p>{{/if}}
     {{#if record_id}}
     <div class="admin-actions">
-      <span class="muted small">Idioma:</span>
+      <span class="muted small">{{t_admin_ui_092}}</span>
       <a class="btn {{#if locale_pt_active}}ghost{{/if}}" href="{{locale_pt_url}}">PT-BR</a>
       <a class="btn {{#if locale_en_active}}ghost{{/if}}" href="{{locale_en_url}}">EN</a>
-      <a class="btn ghost" href="/admin/preview?type=post&id={{record_id}}&locale={{edit_locale}}" target="_blank" rel="noopener">Pré-visualizar</a>
-      <a class="btn ghost" href="/admin/revisions?type=post&id={{record_id}}">Revisões</a>
+      <a class="btn ghost" href="/admin/preview?type=post&id={{record_id}}&locale={{edit_locale}}" target="_blank" rel="noopener">{{t_admin_ui_093}}</a>
+      <a class="btn ghost" href="/admin/revisions?type=post&id={{record_id}}">{{t_admin_ui_094}}</a>
     </div>
     {{/if}}
     <form method="post" action="{{form_action}}">
@@ -18,50 +18,50 @@
       <input type="hidden" name="id" value="{{record_id}}">
       <input type="hidden" name="locale" value="{{edit_locale}}">
       {{#if is_default_locale}}
-      <label>Slug <small>apenas minúsculas, números e hífen</small><input name="slug" value="{{slug}}" maxlength="80" pattern="[a-z0-9-]+" required></label>
+      <label>Slug <small>{{t_admin_ui_095}}</small><input name="slug" value="{{slug}}" maxlength="80" pattern="[a-z0-9-]+" required></label>
       {{else}}
       <input type="hidden" name="slug" value="{{slug}}">
-      <p class="alert">Editando tradução para <strong>{{edit_locale}}</strong>. O slug, publicação, imagem e taxonomias são definidos no conteúdo padrão.</p>
+      <p class="alert">{{t_admin_ui_096}} <strong>{{edit_locale}}</strong>{{t_admin_ui_130}}</p>
       {{/if}}
-      <label>Título <input name="title" value="{{title}}" maxlength="200" required></label>
-      <label>Resumo <input name="excerpt" value="{{excerpt}}" maxlength="500"></label>
+      <label>{{t_admin_ui_098}} <input name="title" value="{{title}}" maxlength="200" required></label>
+      <label>{{t_admin_ui_131}} <input name="excerpt" value="{{excerpt}}" maxlength="500"></label>
       {{#if is_default_locale}}
-      <label>Imagem destacada <select name="featured_media_id"><option value="0">Nenhuma</option>{{#each media}}<option value="{{media.id}}" {{#if media.selected}}selected{{/if}}>{{media.label}}</option>{{/each}}</select></label>
-      <label>Categorias <small>separadas por vírgula; criadas automaticamente se novas</small><input name="categories" value="{{categories}}" maxlength="500"></label>
-      <label>Tags <small>separadas por vírgula</small><input name="tags" value="{{tags}}" maxlength="500"></label>
-      <label class="check"><input type="checkbox" name="published" value="1" {{#if published}}checked{{/if}}> Publicado no site</label>
-      <label>Agendar publicação <small>opcional; deixe vazio para publicar imediatamente</small><input type="datetime-local" step="1" name="publish_at" value="{{publish_at}}"></label>
+      <label>{{t_admin_ui_132}} <select name="featured_media_id"><option value="0">{{t_admin_ui_133}}</option>{{#each media}}<option value="{{media.id}}" {{#if media.selected}}selected{{/if}}>{{media.label}}</option>{{/each}}</select></label>
+      <label>{{t_admin_ui_134}} <small>{{t_admin_ui_135}}</small><input name="categories" value="{{categories}}" maxlength="500"></label>
+      <label>Tags <small>{{t_admin_ui_136}}</small><input name="tags" value="{{tags}}" maxlength="500"></label>
+      <label class="check"><input type="checkbox" name="published" value="1" {{#if published}}checked{{/if}}> {{t_admin_ui_137}}</label>
+      <label>{{t_admin_ui_100}} <small>{{t_admin_ui_101}}</small><input type="datetime-local" step="1" name="publish_at" value="{{publish_at}}"></label>
       {{/if}}
-      <div class="field-label">Conteúdo <small>editor visual — o texto é salvo como Markdown no banco</small></div>
+      <div class="field-label">{{t_admin_ui_050}} <small>{{t_admin_ui_102}}</small></div>
       <div class="editor-shell">
-        <div id="editor-toolbar" class="editor-toolbar" role="toolbar" aria-label="Formatação de texto">
-          <button type="button" data-cmd="bold" title="Negrito"><strong>B</strong></button>
-          <button type="button" data-cmd="italic" title="Itálico"><em>I</em></button>
+        <div id="editor-toolbar" class="editor-toolbar" role="toolbar" aria-label="{{t_admin_ui_118}}">
+          <button type="button" data-cmd="bold" title="{{t_admin_ui_119}}"><strong>B</strong></button>
+          <button type="button" data-cmd="italic" title="{{t_admin_ui_120}}"><em>I</em></button>
           <span class="toolbar-sep" aria-hidden="true"></span>
-          <button type="button" data-cmd="formatBlock" data-arg="h2" title="Título 2">H2</button>
-          <button type="button" data-cmd="formatBlock" data-arg="h3" title="Título 3">H3</button>
-          <button type="button" data-cmd="formatBlock" data-arg="p" title="Parágrafo">Parágrafo</button>
+          <button type="button" data-cmd="formatBlock" data-arg="h2" title="{{t_admin_ui_121}}">H2</button>
+          <button type="button" data-cmd="formatBlock" data-arg="h3" title="{{t_admin_ui_122}}">H3</button>
+          <button type="button" data-cmd="formatBlock" data-arg="p" title="{{t_admin_ui_103}}">{{t_admin_ui_103}}</button>
           <span class="toolbar-sep" aria-hidden="true"></span>
-          <button type="button" data-cmd="insertUnorderedList" title="Lista com marcadores">• Lista</button>
-          <button type="button" data-cmd="insertOrderedList" title="Lista numerada">1. Lista</button>
-          <button type="button" data-cmd="formatBlock" data-arg="blockquote" title="Citação">Citação</button>
+          <button type="button" data-cmd="insertUnorderedList" title="{{t_admin_ui_123}}">{{t_admin_ui_104}}</button>
+          <button type="button" data-cmd="insertOrderedList" title="{{t_admin_ui_124}}">{{t_admin_ui_105}}</button>
+          <button type="button" data-cmd="formatBlock" data-arg="blockquote" title="{{t_admin_ui_106}}">{{t_admin_ui_106}}</button>
           <span class="toolbar-sep" aria-hidden="true"></span>
-          <button type="button" data-cmd="link" title="Inserir link">Link</button>
-          <button type="button" data-cmd="image" title="Inserir imagem por URL">Imagem</button>
-          <button type="button" data-cmd="removeFormat" title="Limpar formatação">Limpar</button>
+          <button type="button" data-cmd="link" title="{{t_admin_ui_125}}">{{t_admin_ui_107}}</button>
+          <button type="button" data-cmd="image" title="{{t_admin_ui_126}}">{{t_admin_ui_108}}</button>
+          <button type="button" data-cmd="removeFormat" title="{{t_admin_ui_127}}">{{t_admin_ui_109}}</button>
         </div>
-        <div id="wysiwyg" class="editor-area" contenteditable="true" role="textbox" aria-multiline="true" data-placeholder="Escreva o conteúdo aqui..."></div>
+        <div id="wysiwyg" class="editor-area" contenteditable="true" role="textbox" aria-multiline="true" data-placeholder="{{t_admin_ui_128}}" data-msg-url="{{t_admin_editor_url}}" data-msg-media="{{t_admin_editor_media}}"></div>
         <textarea id="body-input" name="body" hidden>{{body}}</textarea>
       </div>
       <script src="/admin-editor.js" defer></script>
-      <div class="field-label">SEO e compartilhamento <small>opcional; o título/descrição padrão usa o conteúdo e as configurações</small></div>
-      <label>Título SEO <input name="meta_title" value="{{meta_title}}" maxlength="200"></label>
-      <label>Descrição SEO <input name="meta_description" value="{{meta_description}}" maxlength="500"></label>
-      {{#if is_default_locale}}<label>Imagem Open Graph (URL) <input name="og_image" value="{{og_image}}" maxlength="1000" placeholder="/media/... ou https://..."></label>{{/if}}
-      <div class="form-actions"><button class="btn" type="submit">Salvar artigo</button><a class="btn ghost" href="{{back_url}}">Cancelar</a></div>
+      <div class="field-label">{{t_admin_ui_110}} <small>{{t_admin_ui_111}}</small></div>
+      <label>{{t_admin_ui_112}} <input name="meta_title" value="{{meta_title}}" maxlength="200"></label>
+      <label>{{t_admin_ui_113}} <input name="meta_description" value="{{meta_description}}" maxlength="500"></label>
+      {{#if is_default_locale}}<label>{{t_admin_ui_114}} <input name="og_image" value="{{og_image}}" maxlength="1000" placeholder="/media/... ou https://..."></label>{{/if}}
+      <div class="form-actions"><button class="btn" type="submit">{{t_admin_ui_138}}</button><a class="btn ghost" href="{{back_url}}">{{t_admin_ui_116}}</a></div>
     </form>
     {{#if record_id}}{{#if is_default_locale}}
-    <form method="post" action="/admin/posts/delete"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="id" value="{{record_id}}"><button class="btn ghost danger" type="submit">Mover para lixeira</button></form>
+    <form method="post" action="/admin/posts/delete"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="id" value="{{record_id}}"><button class="btn ghost danger" type="submit">{{t_admin_ui_117}}</button></form>
     {{/if}}{{/if}}
   </div>
 </section>

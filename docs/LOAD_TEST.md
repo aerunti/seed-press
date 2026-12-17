@@ -231,3 +231,12 @@ the allowlisted external script and CSP adds only that provider origin when
 enabled (init/settings save sync process env so cached hits use the same CSP).
 Smoke covers default-off, Plausible script/CSP, UTM/referrer aggregation and
 JSON export. Public cached/dynamic load numbers are unaffected.
+
+## Note — admin UI translation (2026-12-17)
+
+Admin pages now load `i18n/<admin_locale>.tsv` (`admin_locale` setting, default
+`pt-BR`, switchable to `en` in `/admin/settings`); all `admin_*.html` templates
+use `t_admin_ui_*` keys and editor alerts use `t_admin_editor_*` data
+attributes. Smoke verifies English pages after switching `admin_locale=en`.
+This affects admin/dynamic rendering only; public cached/dynamic load figures
+are unchanged.

@@ -90,3 +90,233 @@ login_2fa_code	Código
 login_2fa_submit	Verificar
 login_2fa_invalid	Código inválido ou sessão expirada.
 login_2fa_back	← Voltar ao login
+admin_ui_001	← Voltar ao painel
+admin_ui_002	Estatísticas
+admin_ui_003	Analytics interno
+admin_ui_004	Coleta server-side sem cookies de terceiros. Visitantes são um hash diário anônimo (sem IP bruto); admin, login, health, assets e bots conhecidos são ignorados.
+admin_ui_005	Período:
+admin_ui_006	7 dias
+admin_ui_007	30 dias
+admin_ui_008	Tudo
+admin_ui_009	Exportar JSON
+admin_ui_010	Exportar CSV
+admin_ui_011	Views totais (histórico)
+admin_ui_012	Views hoje
+admin_ui_013	Visitantes hoje
+admin_ui_014	Erros históricos
+admin_ui_015	Páginas mais vistas (histórico)
+admin_ui_016	Retenção do log bruto
+admin_ui_017	Os resumos diários são mantidos no histórico; a compactação remove do log bruto apenas os eventos mais antigos que a retenção. Configure também um cron/systemd timer com
+admin_ui_018	Dias de retenção (1..365)
+admin_ui_019	Salvar retenção
+admin_ui_020	Compactar log bruto agora
+admin_ui_021	Arquivo local:
+admin_ui_022	); integração externa opcional ainda não configurada.
+admin_ui_023	Segurança
+admin_ui_024	Log de auditoria
+admin_ui_025	Últimas 100 ações administrativas registradas (sem senhas ou segredos).
+admin_ui_026	Retenção da auditoria
+admin_ui_027	Ações mais antigas que o número de dias configurado podem ser removidas manualmente (o log não guarda senhas ou segredos).
+admin_ui_028	Dias de retenção (1..3650)
+admin_ui_029	Podar ações antigas agora
+admin_ui_030	Administração
+admin_ui_031	Painel SeedPress
+admin_ui_032	Ver site
+admin_ui_033	Importar
+admin_ui_034	Sair
+admin_ui_035	+ Nova página
+admin_ui_036	+ Novo artigo
+admin_ui_037	Mídia
+admin_ui_038	Categorias e tags
+admin_ui_039	Usuários
+admin_ui_040	Mensagens
+admin_ui_041	Auditoria
+admin_ui_042	Temas
+admin_ui_043	Configurações
+admin_ui_044	Páginas
+admin_ui_045	Artigos
+admin_ui_046	Lixeira
+admin_ui_047	página
+admin_ui_048	Restaurar
+admin_ui_049	artigo
+admin_ui_050	Conteúdo
+admin_ui_051	Importar conteúdo
+admin_ui_052	Importe o JSON exportado pelo SeedPress, um arquivo WordPress WXR (posts, páginas, categorias e tags) ou Markdown com front matter opcional (`title`, `slug`, `type`, `status`, `excerpt`, `meta_title`, `meta_description`, `date`, `categories`, `tags`). O conteúdo passa por validação, é convertido para Markdown seguro e não baixa mídia externa.
+admin_ui_053	Relatório
+admin_ui_054	Fluxo em duas etapas: envie primeiro sem marcar "Confirmar importação" para ver a simulação (dry-run); depois marque a confirmação e envie novamente para gravar. Itens com o mesmo slug são atualizados.
+admin_ui_055	Formato
+admin_ui_056	Detectar automaticamente
+admin_ui_057	JSON (exportação SeedPress)
+admin_ui_058	WordPress WXR (.xml)
+admin_ui_059	Markdown (artigo)
+admin_ui_060	Markdown (página)
+admin_ui_061	máximo 500 KB
+admin_ui_062	Confirmar importação (gravar no banco)
+admin_ui_063	Enviar
+admin_ui_064	Biblioteca
+admin_ui_065	Envie imagens (PNG, JPEG, GIF, WebP) ou PDFs até 500 KB. Os arquivos são servidos em
+admin_ui_066	Enviar arquivo
+admin_ui_067	Arquivo
+admin_ui_068	Texto alternativo (alt)
+admin_ui_069	Salvar alt
+admin_ui_070	Excluir
+admin_ui_071	Abrir
+admin_ui_072	Descrição da imagem
+admin_ui_073	Texto alternativo
+admin_ui_074	Navegação
+admin_ui_075	Menu principal
+admin_ui_076	Itens exibidos no cabeçalho do site. Se a lista estiver vazia, o menu usa as páginas publicadas.
+admin_ui_077	Adicionar item
+admin_ui_078	Rótulo
+admin_ui_079	Caminho
+admin_ui_080	ex.: /pages/sobre ou /blog
+admin_ui_081	Posição
+admin_ui_082	Adicionar
+admin_ui_083	Itens atuais
+admin_ui_084	Salvar
+admin_ui_085	Comunicação
+admin_ui_086	Mensagens de contato
+admin_ui_087	Mensagens recebidas pelo formulário público em
+admin_ui_088	. Marque como lida ou remova após tratar.
+admin_ui_089	Marcar lida
+admin_ui_090	Não lida
+admin_ui_091	Página
+admin_ui_092	Idioma:
+admin_ui_093	Pré-visualizar
+admin_ui_094	Revisões
+admin_ui_095	apenas minúsculas, números e hífen
+admin_ui_096	Editando tradução para
+admin_ui_097	. O slug e a publicação são definidos no conteúdo padrão.
+admin_ui_098	Título
+admin_ui_099	Publicada no site
+admin_ui_100	Agendar publicação
+admin_ui_101	opcional; deixe vazio para publicar imediatamente
+admin_ui_102	editor visual — o texto é salvo como Markdown no banco
+admin_ui_103	Parágrafo
+admin_ui_104	• Lista
+admin_ui_105	1. Lista
+admin_ui_106	Citação
+admin_ui_107	Link
+admin_ui_108	Imagem
+admin_ui_109	Limpar
+admin_ui_110	SEO e compartilhamento
+admin_ui_111	opcional; o título/descrição padrão usa o conteúdo e as configurações
+admin_ui_112	Título SEO
+admin_ui_113	Descrição SEO
+admin_ui_114	Imagem Open Graph (URL)
+admin_ui_115	Salvar página
+admin_ui_116	Cancelar
+admin_ui_117	Mover para lixeira
+admin_ui_118	Formatação de texto
+admin_ui_119	Negrito
+admin_ui_120	Itálico
+admin_ui_121	Título 2
+admin_ui_122	Título 3
+admin_ui_123	Lista com marcadores
+admin_ui_124	Lista numerada
+admin_ui_125	Inserir link
+admin_ui_126	Inserir imagem por URL
+admin_ui_127	Limpar formatação
+admin_ui_128	Escreva o conteúdo aqui...
+admin_ui_129	Artigo
+admin_ui_130	. O slug, publicação, imagem e taxonomias são definidos no conteúdo padrão.
+admin_ui_131	Resumo
+admin_ui_132	Imagem destacada
+admin_ui_133	Nenhuma
+admin_ui_134	Categorias
+admin_ui_135	separadas por vírgula; criadas automaticamente se novas
+admin_ui_136	separadas por vírgula
+admin_ui_137	Publicado no site
+admin_ui_138	Salvar artigo
+admin_ui_139	← Voltar para a edição
+admin_ui_140	Histórico
+admin_ui_141	Cada salvamento guarda uma cópia anterior. Restaurar cria uma nova revisão com o estado atual antes de aplicar a escolhida.
+admin_ui_142	Autenticação em dois fatores (TOTP)
+admin_ui_143	Proteja sua conta com um aplicativo autenticador (Google Authenticator, Aegis, 1Password, etc.).
+admin_ui_144	Guarde estes códigos de recuperação em local seguro. Cada um pode ser usado uma única vez e eles não serão mostrados novamente.
+admin_ui_145	Código TOTP atual para gerar novos códigos de recuperação
+admin_ui_146	Gerar novos códigos
+admin_ui_147	Código atual para desativar
+admin_ui_148	Desativar 2FA
+admin_ui_149	Adicione esta chave secreta no seu aplicativo autenticador e confirme com o código gerado.
+admin_ui_150	Chave secreta:
+admin_ui_151	URI otpauth:
+admin_ui_152	Código de 6 dígitos
+admin_ui_153	Confirmar e ativar
+admin_ui_154	2FA não está ativado.
+admin_ui_155	Configurar 2FA
+admin_ui_156	Aparência
+admin_ui_157	Configurações do site
+admin_ui_158	Altere a identidade visual e os textos principais. As mudanças aparecem em todas as páginas públicas.
+admin_ui_159	Nome do site
+admin_ui_160	Assinatura
+admin_ui_161	URL do site
+admin_ui_162	ex.: https://www.exemplo.com (sem barra final)
+admin_ui_163	Cor do tema (#RRGGBB)
+admin_ui_164	Fonte
+admin_ui_165	Sistema
+admin_ui_166	Serifada
+admin_ui_167	Monoespaçada
+admin_ui_168	Idioma padrão
+admin_ui_169	Português (pt-BR)
+admin_ui_170	English (en)
+admin_ui_171	Idiomas suportados
+admin_ui_172	separados por vírgula; disponíveis: pt-BR,en
+admin_ui_173	Idioma do painel administrativo
+admin_ui_174	URL do logo
+admin_ui_175	opcional; use /media/... após enviar em Mídia
+admin_ui_176	URL do favicon
+admin_ui_177	opcional; padrão /favicon.svg
+admin_ui_178	Imagem social padrão (URL)
+admin_ui_179	Título do destaque
+admin_ui_180	Texto do destaque
+admin_ui_181	Rodapé
+admin_ui_182	Título do blog
+admin_ui_183	Analytics externo (opcional; requer consentimento/LGPD)
+admin_ui_184	Desativado
+admin_ui_185	ID/domínio do provedor externo
+admin_ui_186	Plausible: domínio (ex.: exemplo.com); Umami: website ID
+admin_ui_187	Salvar configurações
+admin_ui_188	Organização
+admin_ui_189	Categorias e tags organizam os artigos do blog e geram arquivos públicos em
+admin_ui_190	e
+admin_ui_191	Nova categoria
+admin_ui_192	Nome
+admin_ui_193	opcional; derivado do nome
+admin_ui_194	Descrição
+admin_ui_195	Criar categoria
+admin_ui_196	Nova tag
+admin_ui_197	Criar tag
+admin_ui_198	não usado em tags
+admin_ui_199	Temas locais
+admin_ui_200	Temas ficam em
+admin_ui_201	com
+admin_ui_202	theme.toml
+admin_ui_203	e overrides em
+admin_ui_204	templates/
+admin_ui_205	(layout, home, page, post, blog, style.css etc.). Tema ativo atual:
+admin_ui_206	ativo
+admin_ui_207	Ativar
+admin_ui_208	Acesso
+admin_ui_209	Usuários e papéis
+admin_ui_210	Administradores gerenciam conteúdo, configurações e usuários. Editores gerenciam apenas conteúdo.
+admin_ui_211	Link de redefinição:
+admin_ui_212	Criar usuário
+admin_ui_213	E-mail
+admin_ui_214	Papel
+admin_ui_215	Administrador
+admin_ui_216	Senha inicial
+admin_ui_217	12..1024 bytes
+admin_ui_218	inativo
+admin_ui_219	Salvar papel
+admin_ui_220	Revogar sessões
+admin_ui_221	Gerar link de redefinição
+admin_ui_222	Resetar 2FA
+admin_status_published	publicado
+admin_status_scheduled	agendado
+admin_status_draft	rascunho
+admin_range_7	7 dias
+admin_range_30	30 dias
+admin_range_all	todo o histórico
+admin_editor_url	URL inválida. Use https://, http://, /, # ou mailto:.
+admin_editor_media	URL inválida. Use https://, http://, / ou /media/....

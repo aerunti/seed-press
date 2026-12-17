@@ -367,9 +367,17 @@ pub fn cms_migrations_register(ref module_names: List[string],
   let v9 = List[string]();
   push(ref v9,
       "INSERT INTO seedpress_settings (key, value) VALUES ('analytics_provider', 'off'), ('analytics_provider_id', '') ON CONFLICT (key) DO NOTHING");
+  if !web_modules_postgres_libpq_migration_register(ref module_names,
+      ref versions, ref migration_keys, ref statement_starts,
+      ref statement_counts, ref statements, "cms", 9, "cms-external-analytics-v9", v9) {
+    return false;
+  }
+  let v10 = List[string]();
+  push(ref v10,
+      "INSERT INTO seedpress_settings (key, value) VALUES ('admin_locale', 'pt-BR') ON CONFLICT (key) DO NOTHING");
   return web_modules_postgres_libpq_migration_register(ref module_names,
       ref versions, ref migration_keys, ref statement_starts,
-      ref statement_counts, ref statements, "cms", 9, "cms-external-analytics-v9", v9);
+      ref statement_counts, ref statements, "cms", 10, "cms-admin-locale-v10", v10);
 }
 
 // ---- validation and persistence -------------------------------------------
@@ -522,6 +530,20 @@ fn cms_default_locale(conn: int) -> string {
   let loc = cms_setting_get(conn, "default_locale", "pt-BR");
   if !cms_locale_valid(loc) { loc = "pt-BR"; }
   return loc;
+}
+
+fn cms_admin_locale(conn: int) -> string {
+  let loc = cms_setting_get(conn, "admin_locale", "pt-BR");
+  if !cms_locale_valid(loc) { loc = "pt-BR"; }
+  return loc;
+}
+
+fn cms_base_admin_context(conn: int, ref keys: List[string],
+    ref values: List[string]) -> bool {
+  if !cms_base_context(conn, ref keys, ref values) { return false; }
+  let loc = cms_admin_locale(conn);
+  let _ui = cms_ui_load(loc, ref keys, ref values);
+  return true;
 }
 
 fn cms_supported_locales(conn: int, ref out: List[string]) -> bool {
@@ -925,6 +947,7 @@ fn cms_base_context_locale(conn: int, locale: string, path: string,
   cms_ensure(ref keys, ref values, "audit_retention_days", "90");
   cms_ensure(ref keys, ref values, "analytics_provider", "off");
   cms_ensure(ref keys, ref values, "analytics_provider_id", "");
+  cms_ensure(ref keys, ref values, "admin_locale", "pt-BR");
   let default_locale = cms_default_locale(conn);
   if !cms_locale_valid(locale) { locale = default_locale; }
   let supported = List[string]();
@@ -2152,7 +2175,7 @@ fn cms_add_media_options(conn: int, selected_id: int, ref keys: List[string],
 fn cms_admin_dashboard(conn: int, csrf: string) -> CmsReply {
   let keys = List[string]();
   let values = List[string]();
-  if !cms_base_context(conn, ref keys, ref values) {
+  if !cms_base_admin_context(conn, ref keys, ref values) {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
         "Conteúdo indisponível");
   }
@@ -2179,7 +2202,11 @@ fn cms_admin_dashboard(conn: int, csrf: string) -> CmsReply {
     push(ref keys, prefix + ".published");
     push(ref values, str(db_as_int(db_result_value(ref pages, i, 3))));
     push(ref keys, prefix + ".status");
-    push(ref values, db_as_text(db_result_value(ref pages, i, 4)));
+    let st = db_as_text(db_result_value(ref pages, i, 4));
+    if st == "publicado" { st = cms_get_value(keys, values, "t_admin_status_published"); }
+    else if st == "agendado" { st = cms_get_value(keys, values, "t_admin_status_scheduled"); }
+    else if st == "rascunho" { st = cms_get_value(keys, values, "t_admin_status_draft"); }
+    push(ref values, st);
     i = i + 1;
   }
   i = 0;
@@ -2194,7 +2221,11 @@ fn cms_admin_dashboard(conn: int, csrf: string) -> CmsReply {
     push(ref keys, prefix + ".published");
     push(ref values, str(db_as_int(db_result_value(ref posts, i, 3))));
     push(ref keys, prefix + ".status");
-    push(ref values, db_as_text(db_result_value(ref posts, i, 4)));
+    let stp = db_as_text(db_result_value(ref posts, i, 4));
+    if stp == "publicado" { stp = cms_get_value(keys, values, "t_admin_status_published"); }
+    else if stp == "agendado" { stp = cms_get_value(keys, values, "t_admin_status_scheduled"); }
+    else if stp == "rascunho" { stp = cms_get_value(keys, values, "t_admin_status_draft"); }
+    push(ref values, stp);
     i = i + 1;
   }
   let dpages = pgf_run(conn,
@@ -2259,7 +2290,7 @@ fn cms_admin_form(conn: int, kind: string, id: int, locale: string, csrf: string
     error_text: string) -> CmsReply {
   let keys = List[string]();
   let values = List[string]();
-  if !cms_base_context(conn, ref keys, ref values) {
+  if !cms_base_admin_context(conn, ref keys, ref values) {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
         "Conteúdo indisponível");
   }
@@ -2442,7 +2473,7 @@ fn cms_toml_field(text: string, key: string, ref value: string) -> bool {
 
 fn cms_admin_themes(conn: int, csrf: string, error_text: string) -> CmsReply {
   let keys = List[string](); let values = List[string]();
-  if !cms_base_context(conn, ref keys, ref values) {
+  if !cms_base_admin_context(conn, ref keys, ref values) {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
   }
   let active = cms_setting_get(conn, "theme_slug", "default");
@@ -2544,7 +2575,7 @@ fn cms_admin_themes_save(context: WebRequestContext, conn: int,
 fn cms_admin_settings(conn: int, csrf: string, error_text: string) -> CmsReply {
   let keys = List[string]();
   let values = List[string]();
-  if !cms_base_context(conn, ref keys, ref values) {
+  if !cms_base_admin_context(conn, ref keys, ref values) {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
         "Conteúdo indisponível");
   }
@@ -2564,6 +2595,11 @@ fn cms_admin_settings(conn: int, csrf: string, error_text: string) -> CmsReply {
   if ext_provider == "plausible" { cms_set_ctx(ref keys, ref values, "provider_plausible_selected", "1"); }
   else if ext_provider == "umami" { cms_set_ctx(ref keys, ref values, "provider_umami_selected", "1"); }
   else { cms_set_ctx(ref keys, ref values, "provider_off_selected", "1"); }
+  let aloc = cms_get_value(keys, values, "admin_locale");
+  cms_set_ctx(ref keys, ref values, "admin_locale_pt_selected", "0");
+  cms_set_ctx(ref keys, ref values, "admin_locale_en_selected", "0");
+  if aloc == "en" { cms_set_ctx(ref keys, ref values, "admin_locale_en_selected", "1"); }
+  else { cms_set_ctx(ref keys, ref values, "admin_locale_pt_selected", "1"); }
   let dloc = cms_get_value(keys, values, "default_locale");
   cms_set_ctx(ref keys, ref values, "locale_pt_selected", "0");
   cms_set_ctx(ref keys, ref values, "locale_en_selected", "0");
@@ -2953,7 +2989,7 @@ fn cms_admin_settings_save(context: WebRequestContext, conn: int,
   let site_url = ""; let logo_url = ""; let favicon_url = "";
   let social_image = ""; let font_family = "";
   let default_locale = ""; let supported_locales = "";
-  let provider_raw = ""; let provider_id_raw = "";
+  let provider_raw = ""; let provider_id_raw = ""; let admin_locale_raw = "";
   if !cms_required_field(form, "csrf", ref submitted) ||
      !cms_required_field(form, "site_name", ref site_name) ||
      !cms_required_field(form, "tagline", ref tagline) ||
@@ -2970,7 +3006,8 @@ fn cms_admin_settings_save(context: WebRequestContext, conn: int,
      !cms_required_field(form, "default_locale", ref default_locale) ||
      !cms_required_field(form, "supported_locales", ref supported_locales) ||
      !cms_optional_field(form, "analytics_provider", ref provider_raw) ||
-     !cms_optional_field(form, "analytics_provider_id", ref provider_id_raw) {
+     !cms_optional_field(form, "analytics_provider_id", ref provider_id_raw) ||
+     !cms_optional_field(form, "admin_locale", ref admin_locale_raw) {
     return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Campos obrigatórios ausentes");
   }
   if !cms_csrf_ok(context, have_csrf, csrf, csrf_hash, submitted) {
@@ -3020,6 +3057,13 @@ fn cms_admin_settings_save(context: WebRequestContext, conn: int,
     return cms_admin_settings(conn, csrf, "ID/domínio do analytics externo inválido");
   }
   if analytics_provider == "off" { analytics_provider_id = ""; }
+  let admin_locale = cms_admin_locale(conn);
+  if len(admin_locale_raw) > 0 {
+    if !cms_locale_valid(admin_locale_raw) {
+      return cms_admin_settings(conn, csrf, "Idioma do admin inválido (pt-BR ou en)");
+    }
+    admin_locale = admin_locale_raw;
+  }
   if !cms_setting_set(conn, "site_name", site_name) ||
      !cms_setting_set(conn, "tagline", tagline) ||
      !cms_setting_set(conn, "theme_color", theme_color) ||
@@ -3035,7 +3079,8 @@ fn cms_admin_settings_save(context: WebRequestContext, conn: int,
      !cms_setting_set(conn, "default_locale", default_locale) ||
      !cms_setting_set(conn, "supported_locales", supported_joined) ||
      !cms_setting_set(conn, "analytics_provider", analytics_provider) ||
-     !cms_setting_set(conn, "analytics_provider_id", analytics_provider_id) {
+     !cms_setting_set(conn, "analytics_provider_id", analytics_provider_id) ||
+     !cms_setting_set(conn, "admin_locale", admin_locale) {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
         "Não foi possível salvar as configurações");
   }
@@ -3306,7 +3351,7 @@ fn cms_admin_revisions(conn: int, context: WebRequestContext, csrf: string) -> C
     return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Parâmetros inválidos");
   }
   let keys = List[string](); let values = List[string]();
-  if !cms_base_context(conn, ref keys, ref values) {
+  if !cms_base_admin_context(conn, ref keys, ref values) {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
   }
   let params = List[DbValue]();
@@ -3517,7 +3562,7 @@ fn cms_sniff_media_hex(hex: string, ref mime: string, ref ext: string) -> bool {
 
 fn cms_admin_media(conn: int, csrf: string, error_text: string) -> CmsReply {
   let keys = List[string](); let values = List[string]();
-  if !cms_base_context(conn, ref keys, ref values) {
+  if !cms_base_admin_context(conn, ref keys, ref values) {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
   }
   let params = List[DbValue]();
@@ -3715,7 +3760,7 @@ fn cms_admin_media_delete(context: WebRequestContext, conn: int,
 
 fn cms_admin_taxonomies(conn: int, csrf: string, error_text: string) -> CmsReply {
   let keys = List[string](); let values = List[string]();
-  if !cms_base_context(conn, ref keys, ref values) {
+  if !cms_base_admin_context(conn, ref keys, ref values) {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
   }
   let params = List[DbValue]();
@@ -3845,7 +3890,7 @@ fn cms_admin_taxonomies_save(context: WebRequestContext, conn: int,
 
 fn cms_admin_menus(conn: int, csrf: string, error_text: string) -> CmsReply {
   let keys = List[string](); let values = List[string]();
-  if !cms_base_context(conn, ref keys, ref values) {
+  if !cms_base_admin_context(conn, ref keys, ref values) {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
   }
   let params = List[DbValue]();
@@ -3977,7 +4022,7 @@ fn cms_count_active_admins(conn: int, ref count: int) -> bool {
 fn cms_admin_users_page(conn: int, csrf: string, error_text: string,
     message: string, reset_link: string) -> CmsReply {
   let keys = List[string](); let values = List[string]();
-  if !cms_base_context(conn, ref keys, ref values) {
+  if !cms_base_admin_context(conn, ref keys, ref values) {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
   }
   let params = List[DbValue]();
@@ -4883,7 +4928,7 @@ fn cms_import_wxr(conn: int, apply: bool, user_id: int, text: string,
 fn cms_admin_import_page(conn: int, csrf: string, error_text: string,
     report: string, content: string, format: string, has_report: bool) -> CmsReply {
   let keys = List[string](); let values = List[string]();
-  if !cms_base_context(conn, ref keys, ref values) {
+  if !cms_base_admin_context(conn, ref keys, ref values) {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
   }
   cms_set_ctx(ref keys, ref values, "meta_title", "Importar conteúdo — " + cms_get_value(keys, values, "site_name"));
@@ -5683,7 +5728,7 @@ fn cms_analytics_window(ref stats: Analytics, cutoff: int, today: int,
 fn cms_admin_analytics(conn: int, context: WebRequestContext, csrf: string,
     error_text: string) -> CmsReply {
   let keys = List[string](); let values = List[string]();
-  if !cms_base_context(conn, ref keys, ref values) {
+  if !cms_base_admin_context(conn, ref keys, ref values) {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
   }
   let range = cms_analytics_range(context);
@@ -5709,9 +5754,9 @@ fn cms_admin_analytics(conn: int, context: WebRequestContext, csrf: string,
   cms_set_ctx(ref keys, ref values, "metric_range_errors", str(range_errors));
   cms_set_ctx(ref keys, ref values, "metric_range_visitors", str(range_visitors));
   cms_set_ctx(ref keys, ref values, "range_value", range);
-  let range_label = "30 dias";
-  if range == "7" { range_label = "7 dias"; }
-  else if range == "all" { range_label = "todo o histórico"; }
+  let range_label = cms_get_value(keys, values, "t_admin_range_30");
+  if range == "7" { range_label = cms_get_value(keys, values, "t_admin_range_7"); }
+  else if range == "all" { range_label = cms_get_value(keys, values, "t_admin_range_all"); }
   cms_set_ctx(ref keys, ref values, "range_label", range_label);
   cms_set_ctx(ref keys, ref values, "range_7_active", "0");
   cms_set_ctx(ref keys, ref values, "range_30_active", "0");
@@ -5939,7 +5984,7 @@ fn cms_audit_retention(conn: int) -> int {
 
 fn cms_admin_audit(conn: int, csrf: string, error_text: string) -> CmsReply {
   let keys = List[string](); let values = List[string]();
-  if !cms_base_context(conn, ref keys, ref values) {
+  if !cms_base_admin_context(conn, ref keys, ref values) {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
   }
   let params = List[DbValue]();
@@ -6333,7 +6378,7 @@ fn cms_user_email(conn: int, user_id: int) -> string {
 fn cms_admin_security_codes(context: WebRequestContext, conn: int,
     csrf: string, error_text: string, codes: List[string]) -> CmsReply {
   let keys = List[string](); let values = List[string]();
-  if !cms_base_context(conn, ref keys, ref values) {
+  if !cms_base_admin_context(conn, ref keys, ref values) {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
   }
   let p = List[DbValue](); push(ref p, db_int(context.user_id));
@@ -6573,7 +6618,7 @@ pub fn cms_contact_store(conn: int, name_raw: string, email_raw: string,
 
 fn cms_admin_messages(conn: int, csrf: string, error_text: string) -> CmsReply {
   let keys = List[string](); let values = List[string]();
-  if !cms_base_context(conn, ref keys, ref values) {
+  if !cms_base_admin_context(conn, ref keys, ref values) {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
   }
   let params = List[DbValue]();
