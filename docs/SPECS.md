@@ -338,6 +338,15 @@ Implemented deviations/details from the target above:
   Public templates use `{{t_*}}` keys from the TSV catalogs; admin UI remains
   pt-BR for now.
 
+### Contact SMTP notification (v14, implemented 2026-12-17)
+
+- Migration `cms-contact-notify-v14` inserts setting `contact_notify_email=''`.
+- `/admin/settings` edits it (validated e-mail ≤320); `cms_contact_store` sends
+  a plain/HTML notification via `cms_send_mail` (name/email/subject/body
+  escaped, `/admin/messages` link) after storing a contact message; SMTP
+  failures are logged and never fail storage. `tools/smtp-test.sh` verifies
+  reset + comment + contact notifications end-to-end. No retry queue.
+
 ### Outbound runtime event webhooks (v13, implemented 2026-12-17)
 
 - Migration `cms-hooks-v13` inserts settings `hook_url=''`, `hook_secret=''`,
