@@ -79,3 +79,24 @@ analytics on public requests).
   p95 50 → 63 ms (+13 ms). Heap growth is mostly per-request i18n catalog load
   and translation joins; pooling/template/i18n caching is the next performance
   workstream (target remains ≥2× baseline).
+
+## Update — public HTML cache (2026-12-17)
+
+Implementation: file-backed public HTML cache in `src/modules/cms.sd`
+(`cms_public_cache_*`) keyed by request target + cache generation. Anonymous
+GET requests for public content routes (no cookies, no query) skip the
+PostgreSQL connection and serve cached HTML directly from `data/cache/`;
+authenticated/admin/search/media requests keep the normal DB path. Every admin
+mutation redirect calls `cms_cache_bump()`, rewriting `data/cache/version`, so
+old cache entries stop matching immediately.
+
+Command: `bash tools/load-test.sh 32 250 /` (same host).
+
+- 8000/8000 ok, 0 bad/err; p50/p95/p99 **7/11/13 ms**
+- elapsed 1929 ms, throughput **4147.2 req/s**; `wrk -t2 -c20 -d5s` **4260.45 req/s**
+- peak RSS **18 MiB**
+- vs pre-P0 baseline 801.7 req/s / p95 50 ms: **5.2× throughput**, p95 11 ms.
+  Target ≥2× baseline (≥1.6k req/s) is exceeded on the lab host.
+- Note: this caches the public anonymous HTML path; DB connection pooling for
+  authenticated/admin/dynamic traffic is still pending, and cache files under
+  `data/cache/` accumulate stale generations until manual cleanup.

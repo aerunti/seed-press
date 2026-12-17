@@ -26,6 +26,7 @@ fn cms_reply(status: int, reason: string, content_type: string,
 }
 
 fn cms_redirect(location: string) -> CmsReply {
+  cms_cache_bump();
   return CmsReply { status: 303, reason: "See Other",
       content_type: "text/html; charset=utf-8", body: "", redirect: location };
 }
@@ -715,6 +716,86 @@ fn cms_media_url_for_id(conn: int, id: int, ref url: string) -> bool {
     return false;
   }
   url = "/media/" + db_as_text(db_result_value(ref result, 0, 0));
+  return true;
+}
+
+// ---- public HTML cache (file-backed, generation-invalidated) -------------
+
+fn cms_cache_eligible(path: string) -> bool {
+  if path == "/" || path == "/blog" || path == "/en" || path == "/pt-br" { return true; }
+  if cms_starts_with(path, "/en/") || cms_starts_with(path, "/pt-br/") { return true; }
+  return cms_starts_with(path, "/blog/") || cms_starts_with(path, "/pages/") ||
+      cms_starts_with(path, "/category/") || cms_starts_with(path, "/tag/");
+}
+
+fn cms_cache_dir() -> string { return "data/cache"; }
+
+fn cms_cache_version() -> string {
+  match try_read_file("data/cache/version") {
+    Result.Ok(value) => { return cms_trim_ws(value); }
+    Result.Err(error) => { return "0"; }
+  }
+}
+
+fn cms_cache_bump() {
+  let token = "";
+  match web_auth_token_new() {
+    Result.Ok(value) => { token = value[0..16]; }
+    Result.Err(error) => { token = str(time_now_ms()); }
+  }
+  let _mk = fs_mkdir(cms_cache_dir());
+  let _w = fs_write_text(cms_cache_dir() + "/version", token);
+}
+
+fn cms_cache_hit(request: HttpRequest, ref body: string) -> bool {
+  if request.method != "GET" { return false; }
+  if len(http_header_value(request.headers, "cookie")) > 0 { return false; }
+  if cms_find_sub(request.target, "?", 0) >= 0 { return false; }
+  let path = web_framework_request_path(request.target);
+  if !cms_cache_eligible(path) { return false; }
+  let key = cms_sha256_hex(request.target + "|" + cms_cache_version());
+  match try_read_file(cms_cache_dir() + "/" + key + ".html") {
+    Result.Ok(value) => { body = value; return true; }
+    Result.Err(error) => { return false; }
+  }
+}
+
+pub fn cms_public_cache_store(request: HttpRequest, status: int,
+    content_type: string, body: string) {
+  if status != 200 || !cms_starts_with(content_type, "text/html") { return; }
+  if request.method != "GET" || len(http_header_value(request.headers, "cookie")) > 0 { return; }
+  if cms_find_sub(request.target, "?", 0) >= 0 { return; }
+  let path = web_framework_request_path(request.target);
+  if !cms_cache_eligible(path) { return; }
+  let key = cms_sha256_hex(request.target + "|" + cms_cache_version());
+  let _mk = fs_mkdir(cms_cache_dir());
+  let _w = fs_write_text(cms_cache_dir() + "/" + key + ".html", body);
+}
+
+pub fn cms_public_cache_serve(ref socket: file, request: HttpRequest,
+    write_timeout_ms: int) -> bool {
+  let body = "";
+  if !cms_cache_hit(request, ref body) { return false; }
+  let request_id = "";
+  match web_auth_token_new() {
+    Result.Ok(value) => { request_id = value; }
+    Result.Err(error) => { request_id = str(time_now_ms()) + str(clock_monotonic_ms()); }
+  }
+  let headers = List[string]();
+  http_header_add(ref headers, "X-Request-ID", request_id);
+  http_header_add(ref headers, "Cache-Control", "no-store");
+  http_header_add(ref headers, "X-Content-Type-Options", "nosniff");
+  http_header_add(ref headers, "X-Frame-Options", "DENY");
+  http_header_add(ref headers, "Referrer-Policy", "strict-origin-when-cross-origin");
+  http_header_add(ref headers, "Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+  let response = http_response_headers(200, "OK", "text/html; charset=utf-8",
+      headers, body, false);
+  match http_write_all_with_timeout(ref socket, response, write_timeout_ms) {
+    Result.Ok(sent) => { }
+    Result.Err(error) => { }
+  }
+  cms_analytics_record(request, 200);
+  print(web_framework_request_log_json(request_id, request.method, "cached", 200));
   return true;
 }
 

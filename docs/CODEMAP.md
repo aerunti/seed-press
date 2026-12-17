@@ -1,10 +1,12 @@
 # SeedPress code map
 
 - `src/main.sd` — server entry point: applies identity + CMS migrations,
+  serves anonymous public HTML cache hits before opening PostgreSQL,
   validates the module registry (identity, operations, cms), loads sessions and
   permissions per request, dispatches handler keys with a 32-worker pool,
   writes security headers and records public pageviews for internal analytics.
-- `src/modules/cms.sd` — CMS module:
+- `src/modules/cms.sd` — CMS module (including file-backed public HTML cache
+  helpers and generation bump on admin mutations):
   - `cms_module_register`: module `cms` (depends on `identity`); permissions
     `cms.read`, `cms.write`, `cms.settings`, `cms.users`; public/admin routes.
   - `cms_migrations_register`: `cms-initial` (v1: pages/posts/settings/seeds)
@@ -38,6 +40,8 @@
   (`admin`: read/write/settings/users; `editor`: read/write; password 12..1024
   bytes from stdin).
 - `examples/auth_server/link_identity.sd` — explicit OIDC identity linking.
+- `data/cache/` — generated public HTML cache (ignored/gitignored); version
+  token + hashed HTML entries.
 - `tools/` — `build.sh`, `migrate.sh`, `auth-bootstrap.sh`,
   `auth-server.sh`, `smoke-test.sh`, `load-test.sh`, `load_client.sd`,
   `backup.sh`, `restore.sh`, `backup-drill.sh`, `identity-config.sh`,

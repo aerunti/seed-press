@@ -1,6 +1,7 @@
 # SeedPress — Roadmap
 
-Status snapshot: 2026-12-17. Implementation progress: the 0.2 P0 feature set
+Status snapshot: 2026-12-17. Implementation progress: public HTML cache
+achieved 4147 req/s (≥2× baseline); the 0.2 P0 feature set
 (content lifecycle, media, taxonomies/search/menu, users/RBAC/reset-link,
 SEO, theme, backup/restore/export, smoke tests), i18n (public UI/content,
 pt-BR/en, locale routing) and internal analytics/audit are
@@ -103,9 +104,12 @@ security review updated; docs/PRD/SPECS in sync.
 - [ ] Content import (JSON/WXR) with validation.
 - [x] Theme/brand settings extended: logo, favicon, social image, typography
   (system/serif/mono) and template override guide in README/CODEMAP.
-- [ ] Connection pooling/persistent worker DB connection and template caching
-  (see performance below); raise HTTP body limit coherently for uploads/form
-  bodies and document it.
+- [x] Public anonymous HTML cache (file-backed, generation-invalidated on
+  admin mutations; bypassed for cookies/query/admin/search/media) and raised
+  HTTP body limit (1 MiB) documented.
+- [ ] Connection pooling/persistent worker DB connection and template/i18n
+  catalog caching for authenticated/admin/dynamic traffic (see performance
+  below).
 - [ ] External security audit commission/fix high/critical findings; release
   policy approval; production-like validation (proxy/TLS/backup/restore).
 - [x] Extended `tools/smoke-test.sh` for every new P0 flow
@@ -162,8 +166,8 @@ tooling/documentation validated; external audit complete before stable tag.
   restore drill, upgrade procedure, metrics/logs; production-scale validation.
 
 ### Performance targets (reference host, documented in `docs/LOAD_TEST.md`)
-- [ ] Achieve ≥2× baseline (≥1.6k req/s DB-backed home) with pooling/caching
-  and p95 ≤ 50 ms under standard 32-client load.
+- [x] Achieve ≥2× baseline (≥1.6k req/s DB-backed home) with public HTML
+  cache: **4147.2 req/s**, p95 11 ms, peak RSS 18 MiB (`docs/LOAD_TEST.md`).
 - [ ] Publish cache/edge/proxy architecture path for 5–10k req/s single-server
   deployments with measured evidence; update PRD/SPECS if targets change.
 

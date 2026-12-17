@@ -145,6 +145,17 @@ Implemented and reviewed together with the 0.2 P0 features:
    password in the libpq conninfo only for disposable containers; in
    production use `.pgpass` (the wrappers already do).
 
+## Public HTML cache security note (2026-12-17)
+
+Only anonymous GET requests (no Cookie header, no query string) for allowlisted
+public content paths use `data/cache/`; admin/search/media/login/assets and any
+cookie-bearing request bypass the cache and follow the full session/DB path.
+Cache keys include a generation token rewritten on every admin mutation
+redirect, so stale HTML is not served after content/settings changes. Cache
+files contain public HTML only (no session/CSRF data) and are gitignored under
+`data/`; ensure filesystem permissions on `data/` are appropriate and prune
+old generation files operationally.
+
 ## i18n security note (2026-12-17)
 
 Locale is chosen only from the allowlisted path prefixes (`/en`, `/pt-br`) or

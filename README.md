@@ -64,6 +64,10 @@ x86-64, PostgreSQL, loopback HTTP behind a TLS reverse proxy.
   `data/analytics.log` (override `SEEDPRESS_ANALYTICS_LOG`) using the
   `seed-libs/analytics` raw log format; excludes admin/login/health/assets and
   known bots; visitor hash is derived from day + user-agent, never raw IP.
+- **Public HTML cache**: anonymous GET requests for public content routes are
+  served from `data/cache/<hash>.html` without opening a PostgreSQL connection;
+  the cache key includes a generation token bumped on every admin mutation, and
+  requests with cookies/query/search/admin paths keep the full DB path.
 - **Backup/restore/export**: `tools/backup.sh` (pg_dump custom dump + media
   archive + checksums), `tools/restore.sh`, `tools/backup-drill.sh`, and
   `/admin/export` JSON content export.
@@ -159,12 +163,13 @@ media upload/serving/featured image, users/RBAC/reset/guards, XSS/CSRF,
 analytics dashboard, JSON export and DB persistence.
 
 Latest load on this host (Void Linux, 24 vCPU, 31 GiB, local Podman
-PostgreSQL 16): **8000/8000 ok**, 0 bad/err, p50/p95/p99 **50/63/72 ms**,
-**620.4 req/s**, `wrk -t2 -c20 -d5s` **583.19 req/s**, peak RSS 96 MiB
-(32 workers, DB-backed home with analytics/SEO/i18n). Earlier pre-P0 baseline
-was 801.7 req/s p95 50 ms; details and deltas in
-[`docs/LOAD_TEST.md`](docs/LOAD_TEST.md). Lab loopback measurements are not
-production capacity claims; pooling/i18n-template caching remain pending.
+PostgreSQL 16) with the public HTML cache: **8000/8000 ok**, 0 bad/err,
+p50/p95/p99 **7/11/13 ms**, **4147.2 req/s**, `wrk -t2 -c20 -d5s`
+**4260.45 req/s**, peak RSS 18 MiB (32 workers). Earlier baseline without
+cache was 801.7 req/s p95 50 ms (pre-P0) and 620.4 req/s p95 63 ms (with
+i18n/analytics); details and deltas in [`docs/LOAD_TEST.md`](docs/LOAD_TEST.md).
+Lab loopback measurements are not production capacity claims; DB connection
+pooling for authenticated/admin/dynamic traffic remains pending.
 
 ## Limitations (current)
 
@@ -177,8 +182,10 @@ production capacity claims; pooling/i18n-template caching remain pending.
   restore is via `tools/restore.sh`/`pg_dump`.
 - No comments, contact form, content i18n, audit-log UI, 2FA, RSS or extension/
   theme API yet.
-- Pooling/template caching, production-scale validation, external security audit
-  and release policy gates remain roadmap items.
+- Public HTML cache is file-backed (`data/cache/`); DB pooling for
+  authenticated/admin/dynamic paths, cache cleanup/pruning, production-scale
+  validation, external security audit and release policy gates remain roadmap
+  items.
 - Public UI/content is available in pt-BR and en; admin UI strings are still
   Brazilian Portuguese (not yet in the TSV catalog). Locale route prefixes are
   registered for `/pt-br` and `/en`; adding a new locale requires catalog +

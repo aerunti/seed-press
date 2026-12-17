@@ -308,3 +308,16 @@ Implemented deviations/details from the target above:
   owned by default content). Admin settings validate default/supported locales.
   Public templates use `{{t_*}}` keys from the TSV catalogs; admin UI remains
   pt-BR for now.
+
+### Public HTML cache addition (implemented 2026-12-17)
+
+`auth_server_client_worker` calls `cms_public_cache_serve` before opening
+PostgreSQL for GET requests. Cache eligible = anonymous (no Cookie header),
+no query string, public content paths (home/blog/post/page/category/tag and
+locale-prefixed variants); admin/login/search/media/assets bypass. Cache key =
+SHA-256(`request.target | data/cache/version`); body stored at
+`data/cache/<key>.html`; generation token rewritten by `cms_cache_bump()` on
+every `cms_redirect` (admin mutations). Cache misses render normally and store
+on status 200 text/html. Cached hits still emit security headers, analytics
+record and request log; old cache files are not pruned automatically. DB
+connection pooling for authenticated/admin/dynamic paths remains pending.

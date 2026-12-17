@@ -699,6 +699,7 @@ fn handle(db: int, secure: bool, trusted_proxy: string,
     Result.Ok(sent) => { }
     Result.Err(error) => { }
   }
+  cms_public_cache_store(request, status, content_type, body);
   cms_analytics_record(request, status);
   print(web_framework_request_log_json(request_id, request.method,
       log_route, status));
@@ -771,6 +772,11 @@ fn auth_server_client_worker(socket: file, conninfo: string,
      (request.method == "GET" && request_path == "/health/live") {
     handle(0, secure, trusted_proxy, socket, request, registry, oidc,
         write_timeout_ms);
+    return 0;
+  }
+  if (request.method == "GET" && cms_public_cache_serve(ref socket, request,
+      write_timeout_ms)) {
+    close(socket);
     return 0;
   }
   let db_error = "";
