@@ -185,7 +185,7 @@ Concurrency/performance: must be safe with 32 spawned workers. Preferred
 approach: append compact line to a log file with `O_APPEND`/single write per
 request, periodically aggregate/compact into PostgreSQL (or batch inserts);
 no shared in-memory mutable counters across workers. Load test gate: after
-implementation, compare `tools/load-test.sh 32 250 /` against the baseline
+implementation, compare `tools/load-test.sd 32 250 /` against the baseline
 (~800 req/s, p95 ~50 ms) and document the delta; failure to stay within agreed
 budget (e.g., ≤ 10% p95 regression and no error-rate increase) blocks merge.
 
@@ -231,7 +231,7 @@ Required invariants:
 ## 9. Acceptance and testing contract
 
 - `seed tools/build.sd` (seed_project verify/check/build + helpers) and
-  `bash tools/smoke-test.sh` must pass.
+  `seed tools/smoke-test.sd` must pass.
 - Every new route/permission has positive and negative tests (guest 303 to
   login, wrong role 403, invalid CSRF 403, invalid input 400/422, valid flow
   success and DB persistence).
@@ -402,7 +402,7 @@ Implemented deviations/details from the target above:
   directly approved, `spam` inserts status `spam` (hidden publicly, visible in
   `/admin/comments`), `pending`/non-2xx/timeout/malformed fail open to
   `pending`. Notification e-mail/webhook fire only for pending; auto-approved
-  emits `comment.approved`. Smoke uses `tools/hook_test_server.py /moderation`
+  emits `comment.approved`. Smoke uses `tools/hook_test_server.sd /moderation`
   returning spam for SPAM bodies and verifies storage/visibility/delete.
 
 ### Contact SMTP notification (v14, implemented 2026-12-17)
@@ -411,7 +411,7 @@ Implemented deviations/details from the target above:
 - `/admin/settings` edits it (validated e-mail ≤320); `cms_contact_store` sends
   a plain/HTML notification via `cms_send_mail` (name/email/subject/body
   escaped, `/admin/messages` link) after storing a contact message; SMTP
-  failures are logged and never fail storage. `tools/smtp-test.sh` verifies
+  failures are logged and never fail storage. `tools/smtp-test.sd` verifies
   reset + comment + contact notifications end-to-end. No retry queue.
 
 ### Outbound runtime event webhooks (v13, implemented 2026-12-17)
@@ -427,7 +427,7 @@ Implemented deviations/details from the target above:
   (comment store), `comment.approved` (admin approve). Event allowlist is
   matched; failures are logged only and never block the originating request.
 - `/admin/settings` edits URL/secret/events with URL validation (`http(s)`
-  parse, ≤500), secret/events bounds; smoke runs `tools/hook_test_server.py`
+  parse, ≤500), secret/events bounds; smoke runs `tools/hook_test_server.sd`
   and verifies contact/comment delivery and signature.
 
 ### In-process local plugin API (v17, implemented 2026-12-17)
@@ -490,8 +490,8 @@ Implemented deviations/details from the target above:
   `themes: [{slug,name,version,description,zip}]`),
   `themes/<slug>.zip.hex` (lowercase hex of a stored/uncompressed ZIP; the
   `.zip.hex` text transport avoids binary HTTP in SeedPress), contributor
-  tools `tools/package_theme.py` (builds a compliant stored ZIP from a source
-  directory) and `tools/validate.py` (manifest/allowlist/size/URL/duplicate
+  tools `tools/package_theme.sd` (builds a compliant stored ZIP from a source
+  directory) and `tools/validate.sd` (manifest/allowlist/size/URL/duplicate
   validation), plus PR template. `registry.json` starts empty; first theme is
   added by PR.
 - Migration `cms-theme-registry-v19` inserts setting `theme_registry_url`
@@ -529,7 +529,7 @@ Implemented deviations/details from the target above:
   `cms_comment_store` sends a plain/HTML notification (post title/slug,
   author/email/body escaped, `/admin/comments` link) after inserting the
   pending comment; SMTP errors are logged and never fail comment storage.
-  `tools/smtp-test.sh` verifies reset + comment notification emails end-to-end.
+  `tools/smtp-test.sd` verifies reset + comment notification emails end-to-end.
   No retry queue; external comment integrations still pending.
 
 ### Optional moderated comments (v11, implemented 2026-12-17)

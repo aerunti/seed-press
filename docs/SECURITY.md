@@ -114,14 +114,14 @@ Implemented and reviewed together with the 0.2 P0 features:
 
 ## Verification performed
 
-- `bash tools/smoke-test.sh` passed with the extended 0.2/P0 flow: public
+- `seed tools/smoke-test.sd` passed with the extended 0.2/P0 flow: public
   pages/SEO/sitemap/robots, settings/theme, Markdown, slug 301, preview,
   revisions restore, trash/restore, scheduled post non-disclosure, taxonomies/
   search/menu, media upload/magic-byte rejection/serving/featured image,
   users/RBAC/reset/last-admin guard, XSS/CSRF, analytics dashboard, JSON
   export and DB persistence.
 - `seed tools/backup-drill.sd` passed (backup, schema wipe, restore, page/media
-  verification); `bash tools/load-test.sh 32 250 /` passed after analytics/SEO
+  verification); `seed tools/load-test.sd 32 250 /` passed after analytics/SEO
   changes (725.8 req/s, p95 56 ms, 0 errors; delta documented).
 - Manual/browser verification of the WYSIWYG editor: Markdown ↔ HTML
   round-trip and toolbar.
@@ -316,7 +316,7 @@ filesystem write access to the themes directory to administrators.
 ## Theme marketplace security note (2026-12-17)
 
 The registry is the `aerunti/seedpress-themes` repository; themes are reviewed
-and merged by pull request (validator `tools/validate.py` checks package
+and merged by pull request (validator `tools/validate.sd` checks package
 format/allowlist/limits and registry URL/manifest consistency). Network fetch
 only happens for signed-in `cms.settings` requests (`GET
 /admin/themes?marketplace=1` and `POST action=install_remote`), not on public
@@ -402,7 +402,7 @@ until the seed-libs retention workstream lands.
 ## How to repeat the verification
 
 ```sh
-bash tools/smoke-test.sh
+seed tools/smoke-test.sd
 # review headers:
 curl -sS -D - -o /dev/null http://127.0.0.1:8081/admin
 # review redirect:

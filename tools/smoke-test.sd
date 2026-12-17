@@ -1,0 +1,2317 @@
+#!/usr/bin/env seed
+// SeedPress integration/security smoke test: disposable PostgreSQL, migrations,
+// bootstrap RBAC, public content, settings, Markdown/WYSIWYG contract, media,
+// SEO, taxonomies/menus/search, preview/revisions/trash, users/reset, export.
+import "std.os";
+import "../src/crypto/src/crypto.sd";
+import "../src/fs/src/fs.sd";
+import "../src/process/src/process.sd";
+import "../src/testkit/src/testkit.sd";
+import "../src/text/src/text.sd";
+import "support/identity_config.sd";
+
+let G_ROOT = "";
+let G_WORK = "";
+let G_PG = "";
+let G_CONN = "";
+let G_SERVER_PID = 0;
+let G_HOOK_PID = 0;
+let G_REG_PID = 0;
+let G_PORT = 0;
+let G_HOOK_PORT = 0;
+let G_REG_PORT = 0;
+let G_SEED_LANG = "";
+let G_SEEDC = "";
+let G_BASE = "";
+
+fn body_path() -> string { return G_WORK + "/body"; }
+
+fn smk_cleanup() {
+  if G_SERVER_PID > 0 {
+    let _k = proc_kill(G_SERVER_PID, 9);
+    let _w = proc_wait_timeout(G_SERVER_PID, 500);
+    G_SERVER_PID = 0;
+  }
+  if G_HOOK_PID > 0 {
+    let _k = proc_kill(G_HOOK_PID, 9);
+    let _w = proc_wait_timeout(G_HOOK_PID, 500);
+    G_HOOK_PID = 0;
+  }
+  if G_REG_PID > 0 {
+    let _k = proc_kill(G_REG_PID, 9);
+    let _w = proc_wait_timeout(G_REG_PID, 500);
+    G_REG_PID = 0;
+  }
+  if len(G_PG) > 0 {
+    let a = List[string]();
+    push(ref a, "podman"); push(ref a, "rm"); push(ref a, "-f"); push(ref a, G_PG);
+    let o = proc_options_new();
+    let r = proc_capture(a, ref o);
+  }
+  if len(G_WORK) > 0 {
+    tk_rm_rf(G_WORK);
+    G_WORK = "";
+  }
+  if len(G_ROOT) > 0 {
+    match fs_glob(G_ROOT + "/data/media", "smoke-*.txt") {
+      Result.Ok(paths) => {
+        let i = 0;
+        while i < len(paths) {
+          let _rm = fs_remove(paths[i]);
+          i = i + 1;
+        }
+      }
+      Result.Err(_) => { }
+    }
+  }
+}
+
+fn fail(message: string) {
+  print("smoke-test: FAIL - " + message);
+  smk_cleanup();
+  exit(1);
+}
+
+fn capture(args: List[string], ref out: string, ref err: string,
+    ref status: int) {
+  let o = proc_options_new();
+  o.cap = 4194304;
+  let r = proc_capture(args, ref o);
+  out = r.stdout;
+  err = r.stderr;
+  status = r.status;
+}
+
+fn run_status(args: List[string]) -> int {
+  let out = ""; let err = ""; let status = 0;
+  capture(args, ref out, ref err, ref status);
+  return status;
+}
+
+fn run_one(args: List[string], label: string) {
+  let out = ""; let err = ""; let status = 0;
+  capture(args, ref out, ref err, ref status);
+  if status != 0 {
+    fail(label + " failed (status " + str(status) + "): " + out + err);
+  }
+}
+
+fn run_status_simple(program: string, a: string, b: string, c: string) -> int {
+  let list = List[string]();
+  push(ref list, program); push(ref list, a); push(ref list, b); push(ref list, c);
+  return run_status(list);
+}
+
+fn run_one_simple(program: string, a: string, b: string) {
+  let list = List[string]();
+  push(ref list, program); push(ref list, a); push(ref list, b);
+  run_one(list, program);
+}
+
+fn file_text(path: string) -> string {
+  match fs_try_read_text(path) {
+    Result.Ok(text) => { return text; }
+    Result.Err(_) => { return ""; }
+  }
+  return "";
+}
+
+fn write_text(path: string, text: string) {
+  match fs_write_text(path, text) {
+    Result.Ok(written) => { }
+    Result.Err(error) => { fail("write " + path + ": " + error); }
+  }
+}
+
+fn append_text(path: string, text: string) {
+  match fs_append_text(path, text) {
+    Result.Ok(written) => { }
+    Result.Err(error) => { fail("append " + path + ": " + error); }
+  }
+}
+
+fn mkdir_p(path: string) {
+  let a = List[string]();
+  push(ref a, "mkdir"); push(ref a, "-p"); push(ref a, path);
+  if run_status(a) != 0 { fail("mkdir -p " + path); }
+}
+
+fn copy_tree(src: string, dst: string) {
+  let a = List[string]();
+  push(ref a, "cp"); push(ref a, "-a"); push(ref a, src + "/."); push(ref a, dst + "/");
+  if run_status(a) != 0 { fail("cp -a " + src + " " + dst); }
+}
+
+fn compile_bin(source: string, output: string) {
+  let a = List[string]();
+  push(ref a, G_SEEDC); push(ref a, source); push(ref a, output);
+  let out = ""; let err = ""; let status = 0;
+  capture(a, ref out, ref err, ref status);
+  if status != 0 { fail("compile " + source + ": " + out + err); }
+  let ch = List[string]();
+  push(ref ch, "chmod"); push(ref ch, "+x"); push(ref ch, output);
+  if run_status(ch) != 0 { fail("chmod " + output); }
+}
+
+fn find_from(s: string, needle: string, from: int) -> int {
+  let n = len(needle);
+  if n == 0 { return from; }
+  let i = from;
+  while i + n <= len(s) {
+    let j = 0;
+    while j < n && byte_at(s, i + j) == byte_at(needle, j) { j = j + 1; }
+    if j == n { return i; }
+    i = i + 1;
+  }
+  return -1;
+}
+
+fn find_sub(s: string, needle: string) -> int {
+  return find_from(s, needle, 0);
+}
+
+fn lower_ascii(s: string) -> string {
+  let out = Buf();
+  let i = 0;
+  while i < len(s) {
+    let c = byte_at(s, i);
+    if c >= 65 && c <= 90 { append_u8(ref out, c + 32); }
+    else { append_u8(ref out, c); }
+    i = i + 1;
+  }
+  return str(bytes(out));
+}
+
+fn split_ws(line: string) -> List[string] {
+  let out = List[string]();
+  let i = 0;
+  while i < len(line) {
+    while i < len(line) && (byte_at(line, i) == 32 || byte_at(line, i) == 9 ||
+                            byte_at(line, i) == 10 || byte_at(line, i) == 13) {
+      i = i + 1;
+    }
+    let start = i;
+    while i < len(line) && byte_at(line, i) != 32 && byte_at(line, i) != 9 &&
+          byte_at(line, i) != 10 && byte_at(line, i) != 13 {
+      i = i + 1;
+    }
+    if i > start { push(ref out, line[start..i]); }
+  }
+  return out;
+}
+
+fn parse_int(raw: string) -> int {
+  match text_to_int(text_trim(raw)) {
+    Option.Some(n) => { return n; }
+    Option.None => { return 0; }
+  }
+  return 0;
+}
+
+fn pf(ref fields: List[string], key: string, value: string) {
+  push(ref fields, key + "=" + value);
+}
+
+fn cache_has_html() -> bool {
+  match fs_glob_rec(G_WORK + "/cache", "**/*.html") {
+    Result.Ok(paths) => { return len(paths) > 0; }
+    Result.Err(_) => { return false; }
+  }
+  return false;
+}
+
+fn form_get(url: string, jar: string, html_path: string, names: List[string],
+    ref values: List[string]) {
+  let empty = List[string]();
+  let got = request("GET", url, empty, jar, jar, html_path, "", empty);
+  if got != "200" { fail("GET " + url + " -> " + got); }
+  let html = file_text(html_path);
+  let i = 0;
+  while i < len(names) {
+    push(ref values, field_value(html, names[i]));
+    i = i + 1;
+  }
+}
+
+fn is_hex_lower(c: int) -> bool {
+  return (c >= 48 && c <= 57) || (c >= 97 && c <= 102);
+}
+
+fn is_upper_hex(c: int) -> bool {
+  return (c >= 48 && c <= 57) || (c >= 65 && c <= 70);
+}
+
+fn extract_reset_token(body: string, base: string) -> string {
+  let marker = base + "/reset-password?token=";
+  let at = find_from(body, marker, 0);
+  if at < 0 { return ""; }
+  let start = at + len(marker);
+  let end = start;
+  while end < len(body) && is_hex_lower(byte_at(body, end)) { end = end + 1; }
+  if end == start { return ""; }
+  return body[start..end];
+}
+
+fn extract_recovery_code(body: string) -> string {
+  let i = 0;
+  while i + 11 <= len(body) {
+    let ok = true;
+    let k = 0;
+    while k < 5 {
+      if !is_upper_hex(byte_at(body, i + k)) { ok = false; }
+      k = k + 1;
+    }
+    if byte_at(body, i + 5) != 45 { ok = false; }
+    k = 6;
+    while k < 11 {
+      if !is_upper_hex(byte_at(body, i + k)) { ok = false; }
+      k = k + 1;
+    }
+    if ok { return body[i..i + 11]; }
+    i = i + 1;
+  }
+  return "";
+}
+
+fn replace_line(path: string, prefix: string, replacement: string) {
+  let text = file_text(path);
+  let at = find_from(text, prefix, 0);
+  if at < 0 { fail("replace line prefix missing in " + path); }
+  let end = find_from(text, "\n", at);
+  if end < 0 { end = len(text); } else { end = end + 1; }
+  write_text(path, text[0..at] + replacement + text[end..len(text)]);
+}
+
+fn settings_post(admin_jar: string, csrf: string, provider: string,
+    provider_id: string, admin_locale: string, plugins: string,
+    extra: List[string]) -> string {
+  let f = List[string]();
+  pf(ref f, "csrf", csrf);
+  pf(ref f, "site_name", "SeedPress Teste");
+  pf(ref f, "tagline", "Modelo");
+  pf(ref f, "site_url", G_BASE);
+  pf(ref f, "theme_color", "#0f766e");
+  pf(ref f, "font_family", "serif");
+  pf(ref f, "default_locale", "en");
+  pf(ref f, "supported_locales", "en,pt-BR,es");
+  pf(ref f, "admin_locale", admin_locale);
+  pf(ref f, "logo_url", "");
+  pf(ref f, "favicon_url", "");
+  pf(ref f, "social_image", "");
+  pf(ref f, "hero_title", "Hero");
+  pf(ref f, "hero_text", "Texto");
+  pf(ref f, "footer_text", "Rodape");
+  pf(ref f, "blog_title", "Noticias");
+  pf(ref f, "analytics_provider", provider);
+  pf(ref f, "analytics_provider_id", provider_id);
+  pf(ref f, "comments_enabled", "1");
+  pf(ref f, "comment_notify_email", "");
+  pf(ref f, "plugins_enabled", plugins);
+  let i = 0;
+  while i < len(extra) { push(ref f, extra[i]); i = i + 1; }
+  return post_code(G_BASE + "/admin/settings", f, admin_jar, "");
+}
+
+fn expect_eq(got: string, want: string, label: string) {
+  if got != want {
+    fail(label + ": got [" + got + "], want [" + want + "]");
+  }
+}
+
+fn expect_status(got: string, want: string, label: string) {
+  if got != want {
+    let body = file_text(body_path());
+    let head = body;
+    if len(head) > 200 { head = head[0..200]; }
+    fail(label + " -> " + got + " (want " + want + "): " + head);
+  }
+}
+
+fn expect_file(path: string, needle: string, label: string) {
+  if !text_contains(file_text(path), needle) {
+    fail(label + ": missing [" + needle + "] in " + path);
+  }
+}
+
+fn reject_file(path: string, needle: string, label: string) {
+  if text_contains(file_text(path), needle) {
+    fail(label + ": unexpected [" + needle + "] in " + path);
+  }
+}
+
+fn expect_body(needle: string, label: string) {
+  expect_file(body_path(), needle, label);
+}
+
+fn reject_body(needle: string, label: string) {
+  reject_file(body_path(), needle, label);
+}
+
+fn field_value(html: string, name: string) -> string {
+  let marker = "name=\"" + name + "\" value=\"";
+  let at = find_from(html, marker, 0);
+  if at < 0 { return ""; }
+  let start = at + len(marker);
+  let end = find_from(html, "\"", start);
+  if end < 0 { return ""; }
+  return html[start..end];
+}
+
+fn field_in_file(path: string, name: string) -> string {
+  return field_value(file_text(path), name);
+}
+
+fn smk_curl(args: List[string], ref err_out: string) -> string {
+  let a = List[string]();
+  push(ref a, "curl"); push(ref a, "-s");
+  let i = 0;
+  while i < len(args) { push(ref a, args[i]); i = i + 1; }
+  let out = ""; let err = ""; let status = 0;
+  capture(a, ref out, ref err, ref status);
+  err_out = err;
+  if status != 0 { fail("curl failed (" + str(status) + "): " + err); }
+  return text_trim(out);
+}
+
+fn request(method: string, url: string, fields: List[string], jar: string,
+    save_jar: string, out_path: string, headers_path: string,
+    extra: List[string]) -> string {
+  let a = List[string]();
+  push(ref a, "-o"); push(ref a, out_path);
+  push(ref a, "-w"); push(ref a, "%{http_code}");
+  if len(headers_path) > 0 {
+    push(ref a, "-D"); push(ref a, headers_path);
+  }
+  if len(jar) > 0 {
+    push(ref a, "-b"); push(ref a, jar);
+  }
+  if len(save_jar) > 0 {
+    push(ref a, "-c"); push(ref a, save_jar);
+  }
+  if method != "GET" {
+    push(ref a, "-X"); push(ref a, method);
+  }
+  let i = 0;
+  while i < len(extra) { push(ref a, extra[i]); i = i + 1; }
+  push(ref a, url);
+  i = 0;
+  while i < len(fields) {
+    push(ref a, "--data-urlencode"); push(ref a, fields[i]);
+    i = i + 1;
+  }
+  let err = "";
+  return smk_curl(a, ref err);
+}
+
+fn get_code(url: string, jar: string) -> string {
+  let empty = List[string]();
+  return request("GET", url, empty, jar, "", body_path(), "", empty);
+}
+
+fn get_to(url: string, jar: string, out_path: string) -> string {
+  let empty = List[string]();
+  return request("GET", url, empty, jar, "", out_path, "", empty);
+}
+
+fn post_code(url: string, fields: List[string], jar: string,
+    save_jar: string) -> string {
+  let empty = List[string]();
+  return request("POST", url, fields, jar, save_jar, body_path(), "", empty);
+}
+
+fn post_to(url: string, fields: List[string], jar: string, save_jar: string,
+    out_path: string, headers_path: string) -> string {
+  let empty = List[string]();
+  return request("POST", url, fields, jar, save_jar, out_path, headers_path,
+      empty);
+}
+
+fn expect_get(want: string, url: string, jar: string, label: string) {
+  expect_status(get_code(url, jar), want, label);
+}
+
+fn expect_post(want: string, url: string, fields: List[string], jar: string,
+    save_jar: string, label: string) {
+  expect_status(post_code(url, fields, jar, save_jar), want, label);
+}
+
+fn csrf_of(jar: string) -> string {
+  let text = file_text(jar);
+  let lines = text_lines(text);
+  let found = "";
+  let i = 0;
+  while i < len(lines) {
+    let line = lines[i];
+    if len(line) > 0 && (byte_at(line, 0) != 35 ||
+        text_starts_with(line, "#HttpOnly_")) {
+      let parts = split_ws(line);
+      if len(parts) >= 7 && parts[5] == "seedweb_csrf" {
+        found = parts[6];
+      }
+    }
+    i = i + 1;
+  }
+  return found;
+}
+
+fn sql(query: string) -> string {
+  let a = List[string]();
+  push(ref a, "podman"); push(ref a, "exec"); push(ref a, G_PG);
+  push(ref a, "psql"); push(ref a, "-U"); push(ref a, "seedpress");
+  push(ref a, "-d"); push(ref a, "seedpress"); push(ref a, "-tAc"); push(ref a, query);
+  let out = ""; let err = ""; let status = 0;
+  capture(a, ref out, ref err, ref status);
+  if status != 0 { fail("sql failed: " + err + " query: " + query); }
+  return text_trim(out);
+}
+
+fn sql_quiet(query: string) {
+  let _result = sql(query);
+}
+
+fn login(jar: string, email: string, password: string) {
+  let _rm = fs_remove(jar);
+  let out = G_WORK + "/login.html";
+  let empty = List[string]();
+  let got = request("GET", G_BASE + "/login", empty, "", jar, out, "", empty);
+  expect_status(got, "200", "GET /login for " + email);
+  let token = field_in_file(out, "csrf");
+  let fields = List[string]();
+  push(ref fields, "csrf=" + token);
+  push(ref fields, "email=" + email);
+  push(ref fields, "password=" + password);
+  let code = request("POST", G_BASE + "/login", fields, jar, jar, body_path(), "", empty);
+  if code != "303" { fail("login " + email + " -> " + code); }
+}
+
+fn base32_value(ch: int) -> int {
+  if ch >= 65 && ch <= 90 { ch = ch + 32; }
+  if ch >= 97 && ch <= 122 { return ch - 97; }
+  if ch >= 50 && ch <= 55 { return ch - 50 + 26; }
+  return -1;
+}
+
+fn base32_decode(text: string, ref out: bytes, ref count: int) -> bool {
+  count = 0;
+  let acc = 0; let bits = 0; let i = 0;
+  while i < len(text) {
+    let ch = byte_at(text, i);
+    if ch == 32 || ch == 45 { i = i + 1; continue; }
+    if ch == 61 { break; }
+    let val = base32_value(ch);
+    if val < 0 { return false; }
+    acc = (acc << 5) | val;
+    bits = bits + 5;
+    if bits >= 8 {
+      bits = bits - 8;
+      if count >= len(out) { return false; }
+      out[count] = u8((acc >> bits) & 255);
+      count = count + 1;
+      if bits == 0 { acc = 0; } else { acc = acc & ((1 << bits) - 1); }
+    }
+    i = i + 1;
+  }
+  return count > 0;
+}
+
+fn hmac_sha1(key: bytes, msg: bytes) -> bytes {
+  let k = key;
+  if len(k) > 64 { k = sha1(k); }
+  let inner = buffer(64 + len(msg));
+  let outer = buffer(64 + 20);
+  let i = 0;
+  while i < 64 {
+    let kb = 0;
+    if i < len(k) { kb = int(k[i]); }
+    inner[i] = u8(kb ^ 54);
+    outer[i] = u8(kb ^ 92);
+    i = i + 1;
+  }
+  i = 0;
+  while i < len(msg) { inner[64 + i] = msg[i]; i = i + 1; }
+  let inner_hash = sha1(inner);
+  i = 0;
+  while i < 20 { outer[64 + i] = inner_hash[i]; i = i + 1; }
+  return sha1(outer);
+}
+
+fn totp_code(secret: string) -> string {
+  let key = buffer(20);
+  let key_len = 0;
+  if !base32_decode(secret, ref key, ref key_len) { return ""; }
+  let msg = buffer(8);
+  let step = clock_epoch_ms() / 1000 / 30;
+  let value = step;
+  let i = 7;
+  while i >= 0 {
+    msg[i] = u8(value & 255);
+    value = value / 256;
+    i = i - 1;
+  }
+  let digest = hmac_sha1(key, msg);
+  let offset = int(digest[19]) & 15;
+  let binary = ((int(digest[offset]) & 127) * 16777216) +
+      (int(digest[offset + 1]) * 65536) +
+      (int(digest[offset + 2]) * 256) + int(digest[offset + 3]);
+  let code = binary % 1000000;
+  let text = str(code);
+  while len(text) < 6 { text = "0" + text; }
+  return text;
+}
+
+fn zip_u16(ref data: bytes, pos: int, value: int) {
+  data[pos] = u8(value & 255);
+  data[pos + 1] = u8((value >> 8) & 255);
+}
+
+fn zip_u32(ref data: bytes, pos: int, value: int) {
+  data[pos] = u8(value & 255);
+  data[pos + 1] = u8((value >> 8) & 255);
+  data[pos + 2] = u8((value >> 16) & 255);
+  data[pos + 3] = u8((value >> 24) & 255);
+}
+
+fn zip_local(ref data: bytes, pos: int, name: string, content: string,
+    method: int) -> int {
+  let p = pos;
+  let i = 0;
+  while i < 4 { data[p + i] = u8(0); i = i + 1; }
+  data[p] = u8(80); data[p + 1] = u8(75); data[p + 2] = u8(3); data[p + 3] = u8(4);
+  zip_u16(ref data, p + 4, 20);
+  zip_u16(ref data, p + 6, 0);
+  zip_u16(ref data, p + 8, method);
+  zip_u16(ref data, p + 10, 0);
+  zip_u16(ref data, p + 12, 0);
+  zip_u32(ref data, p + 14, 0);
+  zip_u32(ref data, p + 18, len(content));
+  zip_u32(ref data, p + 22, len(content));
+  zip_u16(ref data, p + 26, len(name));
+  zip_u16(ref data, p + 28, 0);
+  let out = p + 30;
+  i = 0;
+  while i < len(name) { data[out + i] = u8(byte_at(name, i)); i = i + 1; }
+  out = out + len(name);
+  i = 0;
+  while i < len(content) { data[out + i] = u8(byte_at(content, i)); i = i + 1; }
+  return out + len(content);
+}
+
+fn zip_two_hex(name1: string, content1: string, name2: string,
+    content2: string, method: int) -> string {
+  let total = 30 + len(name1) + len(content1) + 30 + len(name2) + len(content2);
+  let data = buffer(total);
+  let pos = zip_local(ref data, 0, name1, content1, method);
+  pos = zip_local(ref data, pos, name2, content2, method);
+  return text_hex_encode_string(data[0..pos]);
+}
+
+fn zip_write_two(path: string, name1: string, content1: string,
+    name2: string, content2: string, method: int) {
+  let total = 30 + len(name1) + len(content1) + 30 + len(name2) + len(content2);
+  let data = buffer(total);
+  let pos = zip_local(ref data, 0, name1, content1, method);
+  pos = zip_local(ref data, pos, name2, content2, method);
+  write_file(path, data[0..pos]);
+}
+
+fn spawn_server(args: List[string], out_path: string, ref pid_out: int) {
+  let o = proc_spawn_options_new();
+  o.cwd = G_ROOT;
+  o.stdout = out_path;
+  match proc_spawn(args, ref o) {
+    Result.Ok(pid) => { pid_out = pid; }
+    Result.Err(error) => { fail("spawn failed: " + error); }
+  }
+}
+
+fn run_with_stdin(args: List[string], stdin_text: string, stdin_path: string,
+    log_path: string, label: string) {
+  write_text(stdin_path, stdin_text);
+  let o = proc_spawn_options_new();
+  o.cwd = G_ROOT;
+  o.stdin = stdin_path;
+  o.stdout = log_path;
+  match proc_spawn(args, ref o) {
+    Result.Ok(pid) => {
+      let rc = proc_wait_timeout(pid, 60000);
+      if rc != 0 { fail(label + " failed (status " + str(rc) + "): " + file_text(log_path)); }
+    }
+    Result.Err(error) => { fail(label + " spawn: " + error); }
+  }
+}
+
+fn wait_http(url: string, limit: int) -> bool {
+  let i = 0;
+  while i < limit {
+    let a = List[string]();
+    push(ref a, "-o"); push(ref a, "/dev/null");
+    push(ref a, "-w"); push(ref a, "%{http_code}");
+    push(ref a, "--max-time"); push(ref a, "2");
+    push(ref a, url);
+    let err = "";
+    let a2 = List[string]();
+    push(ref a2, "curl"); push(ref a2, "-s");
+    let k = 0;
+    while k < len(a) { push(ref a2, a[k]); k = k + 1; }
+    let o = proc_options_new();
+    let r = proc_capture(a2, ref o);
+    if r.status == 0 && text_trim(r.stdout) == "200" { return true; }
+    sleep_ms(250);
+    i = i + 1;
+  }
+  return false;
+}
+
+fn main() {
+  G_ROOT = identity_find_root();
+  if len(G_ROOT) == 0 { fail("seed.toml not found"); }
+  let _cd = chdir(G_ROOT);
+  G_SEED_LANG = env("SEED_LANG");
+  if len(G_SEED_LANG) == 0 {
+    if fs_is_dir(G_ROOT + "/../../seed-lang") {
+      G_SEED_LANG = G_ROOT + "/../../seed-lang";
+    } else {
+      G_SEED_LANG = "/opt/sandbox/seed-lang";
+    }
+  }
+  G_SEEDC = env("SEEDC");
+  if len(G_SEEDC) == 0 { G_SEEDC = G_SEED_LANG + "/.build/seedc"; }
+  let my_pid = pid();
+  let pg_port = 40000 + (my_pid % 15000);
+  G_PORT = 20000 + (my_pid % 15000);
+  G_HOOK_PORT = 27000 + (my_pid % 5000);
+  G_REG_PORT = 55000 + (my_pid % 5000);
+  G_PG = "seedpress-smoke-pg-" + str(my_pid);
+  G_WORK = tk_temp_dir("seedpress-smoke-");
+  G_BASE = "http://127.0.0.1:" + str(G_PORT);
+  G_CONN = "host=127.0.0.1 port=" + str(pg_port) +
+      " dbname=seedpress user=seedpress password=seed sslmode=disable connect_timeout=3";
+  let _mk = fs_mkdir(G_ROOT + "/build");
+  mkdir_p(G_ROOT + "/data/media");
+
+  if !fs_is_file(G_ROOT + "/build/seedpress") {
+    let b = List[string]();
+    push(ref b, G_SEED_LANG + "/.build/seed_run");
+    push(ref b, "tools/build.sd");
+    let bo = proc_spawn_options_new();
+    bo.cwd = G_ROOT;
+    bo.stdout = G_WORK + "/build.log";
+    push(ref bo.env, "SEEDC=" + G_SEEDC);
+    match proc_spawn(b, ref bo) {
+      Result.Ok(bpid) => {
+        if proc_wait_timeout(bpid, 180000) != 0 {
+          fail("build failed: " + file_text(G_WORK + "/build.log"));
+        }
+      }
+      Result.Err(error) => { fail("build spawn failed: " + error); }
+    }
+  }
+  if !fs_is_file(G_ROOT + "/build/load_client") {
+    compile_bin(G_ROOT + "/tools/load_client.sd", G_ROOT + "/build/load_client");
+  }
+
+  let run_pg = List[string]();
+  push(ref run_pg, "podman"); push(ref run_pg, "run"); push(ref run_pg, "-d");
+  push(ref run_pg, "--name"); push(ref run_pg, G_PG);
+  push(ref run_pg, "-e"); push(ref run_pg, "POSTGRES_USER=seedpress");
+  push(ref run_pg, "-e"); push(ref run_pg, "POSTGRES_PASSWORD=seed");
+  push(ref run_pg, "-e"); push(ref run_pg, "POSTGRES_DB=seedpress");
+  push(ref run_pg, "-p"); push(ref run_pg, "127.0.0.1:" + str(pg_port) + ":5432");
+  push(ref run_pg, "docker.io/library/postgres:16-alpine");
+  if run_status(run_pg) != 0 { fail("podman run failed"); }
+  let pg_ready = false;
+  let tries = 0;
+  while tries < 90 && !pg_ready {
+    let chk = List[string]();
+    push(ref chk, "podman"); push(ref chk, "exec"); push(ref chk, G_PG);
+    push(ref chk, "pg_isready"); push(ref chk, "-U"); push(ref chk, "seedpress");
+    push(ref chk, "-d"); push(ref chk, "seedpress");
+    if run_status(chk) == 0 { pg_ready = true; }
+    else { sleep_ms(500); tries = tries + 1; }
+  }
+  if !pg_ready { fail("pg not ready"); }
+
+  let hook_bin = G_WORK + "/hook_test_server";
+  compile_bin(G_ROOT + "/tools/hook_test_server.sd", hook_bin);
+  let hook_args = List[string]();
+  push(ref hook_args, hook_bin);
+  push(ref hook_args, str(G_HOOK_PORT));
+  push(ref hook_args, G_WORK + "/hook.log");
+  spawn_server(hook_args, G_WORK + "/hook-server.log", ref G_HOOK_PID);
+
+  mkdir_p(G_WORK + "/templates");
+  mkdir_p(G_WORK + "/i18n");
+  mkdir_p(G_WORK + "/themes/dark/templates");
+  copy_tree(G_ROOT + "/templates", G_WORK + "/templates");
+  copy_tree(G_ROOT + "/i18n", G_WORK + "/i18n");
+  run_one_simple("cp",
+      G_WORK + "/templates/home.html",
+      G_WORK + "/themes/dark/templates/home.html");
+  append_text(G_WORK + "/themes/dark/templates/home.html",
+      "\n<p id=\"theme-marker\">Dark theme active</p>\n");
+  write_text(G_WORK + "/themes/dark/theme.toml",
+      "name = \"Tema Escuro Teste\"\nversion = \"1.2.3\"\ndescription = \"Tema local de teste\"\n");
+
+  let home = file_text(G_WORK + "/templates/home.html");
+  let upload_home = home + "\n<p id=\"uploaded-theme\">Uploaded theme active</p>\n";
+  let remote_home = home + "\n<p id=\"remote-theme\">Remote theme active</p>\n";
+  let manifest_upload = "name = \"Uploaded Theme\"\nversion = \"1.0.0\"\ndescription = \"Upload test\"\n";
+  let manifest_remote = "name = \"Remote Theme\"\nversion = \"2.0.0\"\ndescription = \"Remote marketplace test\"\n";
+  let manifest_evil = "name = \"Evil\"\nversion = \"1.0.0\"\n";
+  let manifest_comp = "name = \"Compressed\"\nversion = \"1.0.0\"\n";
+  zip_write_two(G_WORK + "/upload.zip", "theme.toml", manifest_upload,
+      "templates/home.html", upload_home, 0);
+  zip_write_two(G_WORK + "/evil.zip", "theme.toml", manifest_evil,
+      "../evil.txt", "nope", 0);
+  zip_write_two(G_WORK + "/compressed.zip", "theme.toml", manifest_comp,
+      "templates/home.html", upload_home, 8);
+  mkdir_p(G_WORK + "/registry");
+  let remote_hex = zip_two_hex("theme.toml", manifest_remote,
+      "templates/home.html", remote_home, 0);
+  write_text(G_WORK + "/registry/remote.zip.hex", remote_hex);
+  let registry_json = "{\n  \"version\": 1,\n  \"themes\": [{\n    \"slug\": \"remote-theme\",\n    \"name\": \"Remote Theme\",\n    \"version\": \"2.0.0\",\n    \"description\": \"Remote marketplace test\",\n    \"zip\": \"http://127.0.0.1:" + str(G_REG_PORT) + "/remote.zip.hex\"\n  }]\n}\n";
+  write_text(G_WORK + "/registry/registry.json", registry_json);
+  let static_bin = G_WORK + "/static_test_server";
+  compile_bin(G_ROOT + "/tools/static_test_server.sd", static_bin);
+  let reg_args = List[string]();
+  push(ref reg_args, static_bin);
+  push(ref reg_args, str(G_REG_PORT));
+  push(ref reg_args, G_WORK + "/registry");
+  spawn_server(reg_args, G_WORK + "/registry-server.log", ref G_REG_PID);
+
+  let mig = List[string]();
+  push(ref mig, G_ROOT + "/build/seedpress");
+  push(ref mig, "migrate"); push(ref mig, G_CONN);
+  run_one(mig, "migrate");
+  let boot = G_ROOT + "/build/auth-bootstrap";
+  let boot_args1 = List[string]();
+  push(ref boot_args1, boot); push(ref boot_args1, G_CONN);
+  push(ref boot_args1, "admin@example.test"); push(ref boot_args1, "Admin");
+  push(ref boot_args1, "admin");
+  run_with_stdin(boot_args1, "seedpress-smoke-pass\n",
+      G_WORK + "/admin-pass.txt", G_WORK + "/bootstrap-admin.log",
+      "bootstrap admin");
+  let boot_args2 = List[string]();
+  push(ref boot_args2, boot); push(ref boot_args2, G_CONN);
+  push(ref boot_args2, "editor@example.test"); push(ref boot_args2, "Editor");
+  push(ref boot_args2, "editor");
+  run_with_stdin(boot_args2, "seedpress-smoke-pass\n",
+      G_WORK + "/editor-pass.txt", G_WORK + "/bootstrap-editor.log",
+      "bootstrap editor");
+
+  let srv_args = List[string]();
+  push(ref srv_args, G_ROOT + "/build/seedpress");
+  push(ref srv_args, str(G_PORT));
+  push(ref srv_args, G_CONN);
+  push(ref srv_args, "false");
+  push(ref srv_args, "");
+  push(ref srv_args, "");
+  push(ref srv_args, "16384");
+  push(ref srv_args, "1048576");
+  push(ref srv_args, "5000");
+  push(ref srv_args, "30000");
+  push(ref srv_args, "false");
+  let srv_opt = proc_spawn_options_new();
+  srv_opt.cwd = G_ROOT;
+  srv_opt.stdout = G_WORK + "/server.log";
+  push(ref srv_opt.env, "SEEDPRESS_CACHE_DIR=" + G_WORK + "/cache");
+  push(ref srv_opt.env, "SEEDPRESS_TEMPLATE_DIR=" + G_WORK + "/templates");
+  push(ref srv_opt.env, "SEEDPRESS_I18N_DIR=" + G_WORK + "/i18n");
+  push(ref srv_opt.env, "SEEDPRESS_THEMES_DIR=" + G_WORK + "/themes");
+  push(ref srv_opt.env, "SEEDPRESS_ANALYTICS_LOG=" + G_WORK + "/analytics.log");
+  match proc_spawn(srv_args, ref srv_opt) {
+    Result.Ok(spid) => { G_SERVER_PID = spid; }
+    Result.Err(error) => { fail("server spawn: " + error); }
+  }
+  if !wait_http(G_BASE + "/health/live", 40) {
+    fail("server did not become live: " + file_text(G_WORK + "/server.log"));
+  }
+  let ready_args = List[string]();
+  push(ref ready_args, "-o"); push(ref ready_args, "/dev/null");
+  push(ref ready_args, "-w"); push(ref ready_args, "%{http_code}");
+  push(ref ready_args, G_BASE + "/health/ready");
+  let rerr = "";
+  let ready_code = smk_curl(ready_args, ref rerr);
+  if ready_code != "200" {
+    fail("server not ready: " + file_text(G_WORK + "/server.log"));
+  }
+
+  let admin_jar = G_WORK + "/admin.jar";
+  let editor_jar = G_WORK + "/editor.jar";
+  let csrf = "";
+
+  // ---- public baseline -----------------------------------------------------
+  expect_get("200", G_BASE + "/", "", "GET /");
+  expect_body("SeedPress", "home missing seed content");
+  expect_get("200", G_BASE + "/pages/about", "", "GET /pages/about");
+  expect_get("200", G_BASE + "/blog", "", "GET /blog");
+  expect_get("200", G_BASE + "/pt-br/blog/welcome-to-seedpress", "", "GET pt-br post");
+  expect_get("200", G_BASE + "/style.css", "", "GET /style.css");
+  expect_get("200", G_BASE + "/favicon.svg", "", "GET /favicon.svg");
+  expect_get("200", G_BASE + "/sitemap.xml", "", "GET /sitemap.xml");
+  expect_body("<urlset", "sitemap missing urlset");
+  expect_body("/pages/about", "sitemap missing pages");
+  expect_get("200", G_BASE + "/robots.txt", "", "GET /robots.txt");
+  expect_body("Disallow: /admin", "robots missing admin disallow");
+  expect_get("404", G_BASE + "/pages/nao-existe", "", "GET missing page");
+  expect_get("303", G_BASE + "/admin", "", "GET /admin guest");
+  expect_get("200", G_BASE + "/login", "", "GET /login");
+  expect_get("200", G_BASE + "/search?q=SeedPress", "", "GET search");
+  expect_get("200", G_BASE + "/forgot-password", "", "GET forgot-password");
+  let body = file_text(body_path());
+  if !text_contains(body, "forgot") && !text_contains(body, "Esqueceu") &&
+     !text_contains(body, "Forgot") {
+    fail("forgot password page missing");
+  }
+  let f_forgot = List[string]();
+  pf(ref f_forgot, "email", "admin@example.test");
+  expect_post("200", G_BASE + "/forgot-password", f_forgot, "", "",
+      "POST forgot-password");
+  body = file_text(body_path());
+  if !text_contains(body, "Se o e-mail existir") &&
+     !text_contains(body, "Si el correo") &&
+     !text_contains(body, "If the email exists") {
+    fail("forgot password generic response missing");
+  }
+  let reset_tokens = sql("select count(*) from seedpress_password_resets");
+  if parse_int(reset_tokens) < 1 { fail("forgot password did not create reset token"); }
+  let f_forgot2 = List[string]();
+  pf(ref f_forgot2, "email", "naoexiste@example.test");
+  expect_post("200", G_BASE + "/forgot-password", f_forgot2, "", "",
+      "POST forgot-password unknown");
+
+  // ---- admin login + settings/theme ---------------------------------------
+  login(admin_jar, "admin@example.test", "seedpress-smoke-pass");
+  expect_get("200", G_BASE + "/admin", admin_jar, "GET /admin");
+  expect_get("200", G_BASE + "/admin/analytics", admin_jar, "GET /admin/analytics");
+  expect_body("Internal analytics", "analytics dashboard missing");
+  if len(file_text(G_WORK + "/analytics.log")) == 0 {
+    fail("analytics events not recorded");
+  }
+  expect_get("200", G_BASE + "/admin/analytics?range=7", admin_jar, "analytics 7d");
+  expect_body("7 days", "analytics 7d filter missing");
+  expect_get("200", G_BASE + "/admin/analytics?range=30", admin_jar, "analytics 30d");
+  expect_body("30 days", "analytics 30d filter missing");
+  let utm_extra = List[string]();
+  push(ref utm_extra, "-e"); push(ref utm_extra, "https://news.example/article");
+  let utm_empty = List[string]();
+  let _utm_code = request("GET",
+      G_BASE + "/?utm_source=newsletter&utm_medium=email&utm_campaign=launch",
+      utm_empty, "", "", "/dev/null", "", utm_extra);
+  expect_get("200", G_BASE + "/admin/analytics?range=7", admin_jar, "analytics UTM");
+  expect_body("newsletter", "analytics UTM source missing");
+  expect_body("news.example", "analytics referrer missing");
+  expect_body("launch", "analytics campaign missing");
+  expect_get("200", G_BASE + "/admin/analytics/export?format=json&range=7",
+      admin_jar, "analytics JSON export");
+  expect_body("\"sources\"", "analytics export sources missing");
+  expect_body("newsletter", "analytics export source value missing");
+  expect_body("\"referrers\"", "analytics export referrers missing");
+  expect_get("200", G_BASE + "/admin/analytics/export?format=json&range=7",
+      admin_jar, "analytics JSON export range");
+  expect_body("\"range\":\"7\"", "analytics export range missing");
+  expect_body("\"paths\"", "analytics export paths missing");
+  expect_get("200", G_BASE + "/admin/analytics/export?format=csv&range=30",
+      admin_jar, "analytics CSV export");
+  expect_body("day,views,errors,visitors", "analytics CSV export missing");
+  let f_ret = List[string]();
+  pf(ref f_ret, "csrf", csrf_of(admin_jar));
+  pf(ref f_ret, "action", "save_retention");
+  pf(ref f_ret, "retention_days", "7");
+  expect_post("303", G_BASE + "/admin/analytics", f_ret, admin_jar, "",
+      "save analytics retention");
+  expect_eq(sql("select value from seedpress_settings where key='analytics_retention_days'"),
+      "7", "analytics retention not saved");
+  let f_ret_bad = List[string]();
+  pf(ref f_ret_bad, "csrf", csrf_of(admin_jar));
+  pf(ref f_ret_bad, "action", "save_retention");
+  pf(ref f_ret_bad, "retention_days", "999");
+  expect_post("422", G_BASE + "/admin/analytics", f_ret_bad, admin_jar, "",
+      "invalid analytics retention");
+  let epoch_day = clock_epoch_ms() / 1000 / 86400;
+  let old_day = epoch_day - 100;
+  append_text(G_WORK + "/analytics.log",
+      str(old_day) + "\t200\toldvisitor\t/pages/old\n");
+  let f_compact = List[string]();
+  pf(ref f_compact, "csrf", csrf_of(admin_jar));
+  pf(ref f_compact, "action", "compact");
+  expect_post("303", G_BASE + "/admin/analytics", f_compact, admin_jar, "",
+      "analytics compact");
+  if text_contains(file_text(G_WORK + "/analytics.log"), str(old_day)) {
+    fail("analytics compact kept old raw line");
+  }
+  if !text_contains(file_text(G_WORK + "/analytics.log.days"), str(old_day)) {
+    fail("analytics compact lost day summary");
+  }
+  let cli_old = epoch_day - 50;
+  let cli_today = epoch_day;
+  write_text(G_WORK + "/cli-analytics.log",
+      str(cli_old) + "\t200\tv1\t/\n" + str(cli_today) + "\t200\tv2\t/blog\n");
+  let cli_args = List[string]();
+  push(ref cli_args, G_ROOT + "/build/seedpress");
+  push(ref cli_args, "analytics-compact"); push(ref cli_args, "7");
+  let cli_opt = proc_spawn_options_new();
+  cli_opt.cwd = G_ROOT;
+  cli_opt.stdout = G_WORK + "/cli-compact.out";
+  push(ref cli_opt.env, "SEEDPRESS_ANALYTICS_LOG=" + G_WORK + "/cli-analytics.log");
+  match proc_spawn(cli_args, ref cli_opt) {
+    Result.Ok(cpid) => {
+      if proc_wait_timeout(cpid, 30000) != 0 { fail("analytics-compact CLI failed"); }
+    }
+    Result.Err(error) => { fail("analytics-compact spawn: " + error); }
+  }
+  expect_file(G_WORK + "/cli-compact.out", "analytics-compact ok",
+      "analytics-compact CLI output missing");
+  if text_contains(file_text(G_WORK + "/cli-analytics.log"), str(cli_old)) {
+    fail("analytics-compact CLI kept old raw line");
+  }
+  if !text_contains(file_text(G_WORK + "/cli-analytics.log.days"), str(cli_old)) {
+    fail("analytics-compact CLI lost summary");
+  }
+  expect_get("200", G_BASE + "/pt-br/blog/welcome-to-seedpress", "",
+      "pt-br welcome post");
+  reject_body("name=\"post_id\"", "comments enabled by default");
+  expect_get("200", G_BASE + "/", "", "GET / default external analytics");
+  reject_body("plausible.io/js/script.js", "external analytics enabled by default");
+  csrf = csrf_of(admin_jar);
+  let extra_first = List[string]();
+  pf(ref extra_first, "hook_url", "http://127.0.0.1:" + str(G_HOOK_PORT) + "/hook");
+  pf(ref extra_first, "hook_secret", "smoke-secret");
+  pf(ref extra_first, "hook_events", "contact.received,comment.pending");
+  pf(ref extra_first, "comment_moderation_url",
+      "http://127.0.0.1:" + str(G_HOOK_PORT) + "/moderation");
+  pf(ref extra_first, "comment_moderation_secret", "mod-secret");
+  let saved = settings_post(admin_jar, csrf, "plausible", "smoke.example",
+      "pt-BR", "", extra_first);
+  expect_status(saved, "303", "save initial settings");
+  expect_get("200", G_BASE + "/", "", "GET / after settings");
+  body = file_text(body_path());
+  if !text_contains(body, "SeedPress Teste") ||
+     !text_contains(body, "--brand: #0f766e") ||
+     !text_contains(body, "class=\"font-serif\"") {
+    fail("settings not applied");
+  }
+  if !text_contains(body, "data-domain=\"smoke.example\"") ||
+     !text_contains(body, "https://plausible.io/js/script.js") {
+    fail("external analytics snippet missing");
+  }
+  let hdr_empty = List[string]();
+  let _hcode = request("GET", G_BASE + "/", hdr_empty, "", "",
+      body_path(), G_WORK + "/headers.txt", hdr_empty);
+  if !text_contains(lower_ascii(file_text(G_WORK + "/headers.txt")),
+      "content-security-policy:") ||
+     !text_contains(lower_ascii(file_text(G_WORK + "/headers.txt")),
+      "https://plausible.io") {
+    fail("CSP missing external analytics origin");
+  }
+  // ---- content lifecycle: markdown, SEO, slug redirect, preview, revisions, trash
+  let f_page = List[string]();
+  pf(ref f_page, "csrf", csrf);
+  pf(ref f_page, "id", "0");
+  pf(ref f_page, "slug", "equipe");
+  pf(ref f_page, "title", "Equipe");
+  pf(ref f_page, "published", "1");
+  pf(ref f_page, "publish_at", "");
+  pf(ref f_page, "meta_title", "Equipe SEO");
+  pf(ref f_page, "meta_description", "Desc equipe");
+  pf(ref f_page, "og_image", "");
+  pf(ref f_page, "body", "## Nossa equipe\n\nEquipe **dedicada** a projetos.\n\n- Estratégia\n- Design");
+  expect_post("303", G_BASE + "/admin/pages", f_page, admin_jar, "",
+      "create page equipe");
+  expect_get("200", G_BASE + "/pages/equipe", "", "GET /pages/equipe");
+  body = file_text(body_path());
+  if !text_contains(body, "<h2>Nossa equipe</h2>") ||
+     !text_contains(body, "<strong>dedicada</strong>") ||
+     !text_contains(body, "<li>Estratégia</li>") {
+    fail("markdown not rendered public");
+  }
+  if !text_contains(body, "<title>Equipe SEO</title>") ||
+     !text_contains(body, "rel=\"canonical\" href=\"" + G_BASE + "/pages/equipe\"") ||
+     !text_contains(body, "application/ld+json") {
+    fail("SEO meta missing");
+  }
+  let edit_path = G_WORK + "/edit.html";
+  let edit_code = get_to(G_BASE + "/admin/pages/edit?id=1", admin_jar, edit_path);
+  expect_status(edit_code, "200", "GET page edit");
+  expect_file(edit_path, "<script src=\"/admin-editor.js\" defer></script>",
+      "wysiwyg editor missing");
+  expect_file(edit_path, "<textarea id=\"body-input\" name=\"body\" hidden>",
+      "markdown source field missing");
+  expect_get("200", G_BASE + "/admin-editor.js", "", "GET admin-editor.js");
+  expect_get("200", G_BASE + "/admin-media.js", "", "GET admin-media.js");
+  let eq_id = sql("select id from seedpress_pages where slug='equipe'");
+  let f_rename = List[string]();
+  pf(ref f_rename, "csrf", csrf);
+  pf(ref f_rename, "id", eq_id);
+  pf(ref f_rename, "slug", "equipe-renomeada");
+  pf(ref f_rename, "title", "Equipe");
+  pf(ref f_rename, "published", "1");
+  pf(ref f_rename, "publish_at", "");
+  pf(ref f_rename, "meta_title", "Equipe SEO");
+  pf(ref f_rename, "meta_description", "Desc equipe");
+  pf(ref f_rename, "og_image", "");
+  pf(ref f_rename, "body", "## Nossa equipe\n\nEquipe **dedicada** a projetos.");
+  expect_post("303", G_BASE + "/admin/pages", f_rename, admin_jar, "",
+      "rename page equipe");
+  let er = List[string]();
+  let _redir_code = request("GET", G_BASE + "/pages/equipe", er, "", "",
+      "/dev/null", G_WORK + "/redir.hdr", er);
+  expect_file(G_WORK + "/redir.hdr", "HTTP/1.1 301", "slug 301 redirect missing");
+  expect_file(G_WORK + "/redir.hdr", "HTTP/1.1 301", "slug 301 redirect missing");
+  if !text_contains(lower_ascii(file_text(G_WORK + "/redir.hdr")),
+      "location: /pages/equipe-renomeada") {
+    fail("slug 301 location missing");
+  }
+  expect_get("200", G_BASE + "/admin/preview?type=page&id=" + eq_id, admin_jar,
+      "GET preview");
+  expect_body("Pré-visualização administrativa", "preview banner missing");
+  expect_body("name=\"robots\" content=\"noindex", "preview noindex missing");
+  expect_get("200", G_BASE + "/admin/revisions?type=page&id=" + eq_id, admin_jar,
+      "GET revisions");
+  expect_body("Restaurar", "revisions missing");
+  let rev_id = sql("select id from seedpress_revisions where content_type='page' and content_id=" +
+      eq_id + " order by id desc limit 1");
+  if len(rev_id) == 0 { fail("revision not stored"); }
+  let f_rev = List[string]();
+  pf(ref f_rev, "csrf", csrf);
+  pf(ref f_rev, "id", rev_id);
+  pf(ref f_rev, "type", "page");
+  pf(ref f_rev, "content_id", eq_id);
+  expect_post("303", G_BASE + "/admin/revisions/restore", f_rev, admin_jar, "",
+      "restore revision");
+  let f_del = List[string]();
+  pf(ref f_del, "csrf", csrf);
+  pf(ref f_del, "id", eq_id);
+  expect_post("303", G_BASE + "/admin/pages/delete", f_del, admin_jar, "",
+      "delete page");
+  expect_get("404", G_BASE + "/pages/equipe-renomeada", "", "deleted page hidden");
+  expect_post("303", G_BASE + "/admin/pages/restore", f_del, admin_jar, "",
+      "restore page");
+  expect_get("200", G_BASE + "/pages/equipe-renomeada", "", "restored page public");
+
+  // i18n: default content is English; save pt-BR translation and verify locale routing/UI
+  let f_pt = List[string]();
+  pf(ref f_pt, "csrf", csrf);
+  pf(ref f_pt, "id", eq_id);
+  pf(ref f_pt, "locale", "pt-BR");
+  pf(ref f_pt, "slug", "equipe-renomeada");
+  pf(ref f_pt, "title", "Nossa Equipe");
+  pf(ref f_pt, "published", "1");
+  pf(ref f_pt, "publish_at", "");
+  pf(ref f_pt, "meta_title", "Equipe SEO");
+  pf(ref f_pt, "meta_description", "Desc equipe");
+  pf(ref f_pt, "og_image", "");
+  pf(ref f_pt, "body", "## Nossa Equipe\n\nEquipe **dedicada** a projetos.");
+  expect_post("303", G_BASE + "/admin/pages", f_pt, admin_jar, "",
+      "save pt-BR translation");
+  expect_get("200", G_BASE + "/pages/equipe-renomeada", "", "default English page");
+  body = file_text(body_path());
+  if !text_contains(body, "<html lang=\"en\">") ||
+     !text_contains(body, "Back to the home page") {
+    fail("default English UI missing");
+  }
+  expect_get("200", G_BASE + "/pt-br/pages/equipe-renomeada", "", "pt-BR page");
+  body = file_text(body_path());
+  if !text_contains(body, "<html lang=\"pt-BR\">") ||
+     !text_contains(body, "<h1>Nossa Equipe</h1>") ||
+     !text_contains(body, "<strong>dedicada</strong>") ||
+     !text_contains(body, "Voltar para a página inicial") {
+    fail("pt-BR translation/UI missing");
+  }
+  expect_get("200", G_BASE + "/en", "", "GET /en");
+  body = file_text(body_path());
+  if !text_contains(body, "<html lang=\"en\">") ||
+     !text_contains(body, "Institutional site") ||
+     !text_contains(body, "Latest posts") {
+    fail("english home UI missing");
+  }
+  let al_extra = List[string]();
+  push(ref al_extra, "-H");
+  push(ref al_extra, "Accept-Language: pt-BR,pt;q=0.9,en;q=0.5");
+  let al_empty = List[string]();
+  let _al_code = request("GET", G_BASE + "/", al_empty, "", "", body_path(),
+      "", al_extra);
+  body = file_text(body_path());
+  if !text_contains(body, "<html lang=\"pt-BR\">") ||
+     !text_contains(body, "Site institucional") {
+    fail("Accept-Language detection failed");
+  }
+  expect_get("200", G_BASE + "/admin/pages/edit?id=" + eq_id + "&locale=pt-BR",
+      admin_jar, "GET pt-BR translation edit");
+  expect_body("value=\"Nossa Equipe\"", "translation admin form missing");
+  let sw_path = G_WORK + "/switcher.html";
+  let _sw_code = get_to(G_BASE + "/en/pages/equipe-renomeada", "", sw_path);
+  expect_file(sw_path, "hreflang=\"pt-BR\"", "language switcher missing");
+  expect_get("200", G_BASE + "/sitemap.xml", "", "GET sitemap translated");
+  expect_body("/pt-br/pages/equipe-renomeada", "sitemap missing translated page");
+
+  // scheduled post is not public before publish_at
+  let f_sched = List[string]();
+  pf(ref f_sched, "csrf", csrf);
+  pf(ref f_sched, "id", "0");
+  pf(ref f_sched, "slug", "agendado");
+  pf(ref f_sched, "title", "Agendado");
+  pf(ref f_sched, "excerpt", "Futuro");
+  pf(ref f_sched, "body", "Futuro");
+  pf(ref f_sched, "published", "1");
+  pf(ref f_sched, "publish_at", "2030-01-01T00:00:00");
+  pf(ref f_sched, "meta_title", "");
+  pf(ref f_sched, "meta_description", "");
+  pf(ref f_sched, "og_image", "");
+  pf(ref f_sched, "featured_media_id", "0");
+  pf(ref f_sched, "categories", "");
+  pf(ref f_sched, "tags", "");
+  expect_post("303", G_BASE + "/admin/posts", f_sched, admin_jar, "",
+      "create scheduled post");
+  expect_get("404", G_BASE + "/blog/agendado", "", "scheduled post hidden");
+  expect_get("200", G_BASE + "/admin", admin_jar, "GET admin scheduled status");
+  expect_body("agendado", "scheduled status not shown");
+
+  // ---- taxonomies, post assignment, search, menu ---------------------------
+  let f_cat = List[string]();
+  pf(ref f_cat, "csrf", csrf);
+  pf(ref f_cat, "action", "create");
+  pf(ref f_cat, "kind", "category");
+  pf(ref f_cat, "name", "Notícias");
+  pf(ref f_cat, "slug", "noticias");
+  pf(ref f_cat, "description", "Novidades");
+  expect_post("303", G_BASE + "/admin/taxonomies", f_cat, admin_jar, "",
+      "create category");
+  let f_tag = List[string]();
+  pf(ref f_tag, "csrf", csrf);
+  pf(ref f_tag, "action", "create");
+  pf(ref f_tag, "kind", "tag");
+  pf(ref f_tag, "name", "Seed");
+  pf(ref f_tag, "slug", "seed");
+  pf(ref f_tag, "description", "");
+  expect_post("303", G_BASE + "/admin/taxonomies", f_tag, admin_jar, "",
+      "create tag");
+  let f_post = List[string]();
+  pf(ref f_post, "csrf", csrf);
+  pf(ref f_post, "id", "0");
+  pf(ref f_post, "slug", "post-tax");
+  pf(ref f_post, "title", "Post Tax");
+  pf(ref f_post, "excerpt", "Resumo tax");
+  pf(ref f_post, "body", "## Título\n\nCorpo **forte**\n\n- Um\n- Dois");
+  pf(ref f_post, "published", "1");
+  pf(ref f_post, "publish_at", "");
+  pf(ref f_post, "meta_title", "");
+  pf(ref f_post, "meta_description", "");
+  pf(ref f_post, "og_image", "");
+  pf(ref f_post, "featured_media_id", "0");
+  pf(ref f_post, "categories", "Notícias");
+  pf(ref f_post, "tags", "Seed, Blog");
+  expect_post("303", G_BASE + "/admin/posts", f_post, admin_jar, "",
+      "create post-tax");
+  expect_get("200", G_BASE + "/blog/post-tax", "", "GET post-tax");
+  body = file_text(body_path());
+  if !text_contains(body, "<strong>forte</strong>") ||
+     !text_contains(body, "<li>Um</li>") {
+    fail("post markdown missing");
+  }
+  expect_get("200", G_BASE + "/category/noticias", "", "GET category archive");
+  expect_body("Post Tax", "category archive missing post");
+  expect_get("200", G_BASE + "/tag/seed", "", "GET tag archive");
+  expect_body("Post Tax", "tag archive missing post");
+  expect_get("200", G_BASE + "/search?q=forte", "", "GET search post");
+  expect_body("Post Tax", "search missing post");
+  let f_menu = List[string]();
+  pf(ref f_menu, "csrf", csrf);
+  pf(ref f_menu, "action", "save");
+  pf(ref f_menu, "id", "0");
+  pf(ref f_menu, "label", "Contato Menu");
+  pf(ref f_menu, "path", "/pages/contact");
+  pf(ref f_menu, "position", "5");
+  expect_post("303", G_BASE + "/admin/menus", f_menu, admin_jar, "",
+      "save menu item");
+  expect_get("200", G_BASE + "/", "", "GET / menu");
+  expect_body("Contato Menu", "menu item not rendered");
+
+  // ---- media library --------------------------------------------------------
+  let pixel_b64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2nLkAAAAASUVORK5CYII=";
+  let px = buffer(len(pixel_b64));
+  let pxn = 0;
+  if !text_b64_decode(pixel_b64, ref px, ref pxn) { fail("pixel base64 decode"); }
+  let pixel_path = G_WORK + "/pixel.png";
+  write_file(pixel_path, px[0..pxn]);
+  let pixel_hex = text_hex_encode_string(px[0..pxn]);
+  let f_media = List[string]();
+  pf(ref f_media, "csrf", csrf);
+  pf(ref f_media, "filename", "pixel.png");
+  pf(ref f_media, "alt", "Pixel");
+  pf(ref f_media, "filedata", pixel_hex);
+  expect_post("303", G_BASE + "/admin/media", f_media, admin_jar, "",
+      "upload pixel media");
+  let stored = sql("select stored_name from seedpress_media order by id desc limit 1");
+  if len(stored) == 0 { fail("media not stored"); }
+  expect_get("200", G_BASE + "/media/" + stored, "", "GET stored media");
+  if run_status_simple("cmp", "-s", body_path(), pixel_path) != 0 {
+    fail("served media differs");
+  }
+  let bad_hex = text_hex_encode_string(bytes("MZ test"));
+  let f_bad = List[string]();
+  pf(ref f_bad, "csrf", csrf);
+  pf(ref f_bad, "filename", "bad.bin");
+  pf(ref f_bad, "alt", "bad");
+  pf(ref f_bad, "filedata", bad_hex);
+  expect_post("422", G_BASE + "/admin/media", f_bad, admin_jar, "",
+      "reject bad media magic");
+  let mid = sql("select id from seedpress_media order by id desc limit 1");
+  let f_alt = List[string]();
+  pf(ref f_alt, "csrf", csrf);
+  pf(ref f_alt, "id", mid);
+  pf(ref f_alt, "alt", "Pixel alt");
+  expect_post("303", G_BASE + "/admin/media/alt", f_alt, admin_jar, "",
+      "update media alt");
+  let post_id = sql("select id from seedpress_posts where slug='post-tax'");
+  let f_post2 = List[string]();
+  pf(ref f_post2, "csrf", csrf);
+  pf(ref f_post2, "id", post_id);
+  pf(ref f_post2, "slug", "post-tax");
+  pf(ref f_post2, "title", "Post Tax");
+  pf(ref f_post2, "excerpt", "Resumo tax");
+  pf(ref f_post2, "body", "## Título\n\nCorpo **forte**");
+  pf(ref f_post2, "published", "1");
+  pf(ref f_post2, "publish_at", "");
+  pf(ref f_post2, "meta_title", "");
+  pf(ref f_post2, "meta_description", "");
+  pf(ref f_post2, "og_image", "");
+  pf(ref f_post2, "featured_media_id", mid);
+  pf(ref f_post2, "categories", "Notícias");
+  pf(ref f_post2, "tags", "Seed");
+  expect_post("303", G_BASE + "/admin/posts", f_post2, admin_jar, "",
+      "set featured media");
+  expect_get("200", G_BASE + "/blog/post-tax", "", "GET post featured media");
+  expect_body("/media/" + stored, "featured image missing");
+  // ---- editor RBAC + users/reset/password ----------------------------------
+  login(editor_jar, "editor@example.test", "seedpress-smoke-pass");
+  expect_get("200", G_BASE + "/admin", editor_jar, "editor GET admin");
+  expect_get("403", G_BASE + "/admin/settings", editor_jar, "editor settings forbidden");
+  expect_get("403", G_BASE + "/admin/users", editor_jar, "editor users forbidden");
+  let ecsrf = csrf_of(editor_jar);
+  let f_eset = List[string]();
+  pf(ref f_eset, "csrf", ecsrf);
+  pf(ref f_eset, "site_name", "X");
+  expect_post("403", G_BASE + "/admin/settings", f_eset, editor_jar, "",
+      "editor POST settings forbidden");
+  let f_epost = List[string]();
+  pf(ref f_epost, "csrf", ecsrf);
+  pf(ref f_epost, "id", "0");
+  pf(ref f_epost, "slug", "artigo-editor");
+  pf(ref f_epost, "title", "<script>x</script>");
+  pf(ref f_epost, "excerpt", "Resumo");
+  pf(ref f_epost, "body", "Texto seguro");
+  pf(ref f_epost, "published", "1");
+  pf(ref f_epost, "publish_at", "");
+  pf(ref f_epost, "meta_title", "");
+  pf(ref f_epost, "meta_description", "");
+  pf(ref f_epost, "og_image", "");
+  pf(ref f_epost, "featured_media_id", "0");
+  pf(ref f_epost, "categories", "");
+  pf(ref f_epost, "tags", "");
+  expect_post("303", G_BASE + "/admin/posts", f_epost, editor_jar, "",
+      "editor create post");
+  expect_get("200", G_BASE + "/blog/artigo-editor", "", "GET editor post");
+  expect_body("&lt;script&gt;x&lt;/script&gt;", "XSS escaping failed");
+  reject_body("<script>x</script>", "XSS escaping failed");
+  let f_badcsrf = List[string]();
+  pf(ref f_badcsrf, "csrf", "bad");
+  pf(ref f_badcsrf, "id", "0");
+  pf(ref f_badcsrf, "slug", "x");
+  pf(ref f_badcsrf, "title", "X");
+  pf(ref f_badcsrf, "body", "x");
+  expect_post("403", G_BASE + "/admin/pages", f_badcsrf, admin_jar, "",
+      "bad csrf rejected");
+
+  expect_get("200", G_BASE + "/admin/users", admin_jar, "GET admin users");
+  expect_get("200", G_BASE + "/admin/audit", admin_jar, "GET admin audit");
+  expect_body("Log de auditoria", "audit page missing");
+  let f_audret = List[string]();
+  pf(ref f_audret, "csrf", csrf);
+  pf(ref f_audret, "action", "save_retention");
+  pf(ref f_audret, "retention_days", "30");
+  expect_post("303", G_BASE + "/admin/audit", f_audret, admin_jar, "",
+      "save audit retention");
+  expect_eq(sql("select value from seedpress_settings where key='audit_retention_days'"),
+      "30", "audit retention not saved");
+  let old_audit = clock_epoch_ms() / 1000 - 40 * 86400;
+  sql_quiet("insert into seedpress_audit_log (user_id, action, target_type, target_id, detail, created_at) values (0, 'audit.old.test', 'test', 0, '', " +
+      str(old_audit) + ")");
+  let f_audprune = List[string]();
+  pf(ref f_audprune, "csrf", csrf);
+  pf(ref f_audprune, "action", "prune");
+  expect_post("303", G_BASE + "/admin/audit", f_audprune, admin_jar, "",
+      "prune audit");
+  expect_eq(sql("select count(*) from seedpress_audit_log where action='audit.old.test'"),
+      "0", "audit prune kept old row");
+  let f_newuser = List[string]();
+  pf(ref f_newuser, "csrf", csrf);
+  pf(ref f_newuser, "action", "create");
+  pf(ref f_newuser, "email", "reset-target@example.test");
+  pf(ref f_newuser, "display_name", "Reset Target");
+  pf(ref f_newuser, "role", "editor");
+  pf(ref f_newuser, "password", "seedpress-old-pass");
+  expect_post("303", G_BASE + "/admin/users", f_newuser, admin_jar, "",
+      "create reset target");
+  let new_uid = sql("select id from seedweb_users where email='reset-target@example.test'");
+  let f_resetlink = List[string]();
+  pf(ref f_resetlink, "csrf", csrf);
+  pf(ref f_resetlink, "action", "reset_link");
+  pf(ref f_resetlink, "id", new_uid);
+  expect_post("200", G_BASE + "/admin/users", f_resetlink, admin_jar, "",
+      "generate reset link");
+  expect_body("reset-password?token=", "reset link missing");
+  let reset_token = extract_reset_token(file_text(body_path()), G_BASE);
+  if len(reset_token) == 0 { fail("reset URL missing"); }
+  let rpath = "/reset-password?token=" + reset_token;
+  expect_get("200", G_BASE + rpath, "", "GET reset page");
+  let f_reset = List[string]();
+  pf(ref f_reset, "token", reset_token);
+  pf(ref f_reset, "password", "seedpress-new-pass");
+  pf(ref f_reset, "password2", "seedpress-new-pass");
+  expect_post("303", G_BASE + "/reset-password", f_reset, "", "",
+      "submit reset password");
+  expect_post("400", G_BASE + "/reset-password", f_reset, "", "",
+      "reuse reset token rejected");
+  let new_jar = G_WORK + "/new.jar";
+  let jar2fa = G_WORK + "/2fa.jar";
+  let jar2farec = G_WORK + "/2farec.jar";
+  login(new_jar, "reset-target@example.test", "seedpress-new-pass");
+  expect_get("403", G_BASE + "/admin/users", new_jar, "new user users forbidden");
+
+  // ---- 2FA TOTP enrollment, login challenge, wrong code, disable ------------
+  expect_get("200", G_BASE + "/admin/security", new_jar, "GET security");
+  expect_body("Configurar 2FA", "security page missing 2FA setup");
+  let rcsrf = csrf_of(new_jar);
+  let f_begin = List[string]();
+  pf(ref f_begin, "csrf", rcsrf);
+  pf(ref f_begin, "action", "begin");
+  expect_post("303", G_BASE + "/admin/security", f_begin, new_jar, "",
+      "begin 2FA");
+  let secret = sql("select secret from seedpress_user_totp where user_id=" + new_uid);
+  if len(secret) == 0 { fail("2FA secret not stored"); }
+  let code = totp_code(secret);
+  let wrong = "000000";
+  if code == wrong { wrong = "111111"; }
+  let f_badcode = List[string]();
+  pf(ref f_badcode, "csrf", rcsrf);
+  pf(ref f_badcode, "action", "confirm");
+  pf(ref f_badcode, "code", wrong);
+  expect_post("422", G_BASE + "/admin/security", f_badcode, new_jar, "",
+      "reject wrong 2FA confirm");
+  let f_confirm = List[string]();
+  pf(ref f_confirm, "csrf", rcsrf);
+  pf(ref f_confirm, "action", "confirm");
+  pf(ref f_confirm, "code", code);
+  expect_post("200", G_BASE + "/admin/security", f_confirm, new_jar, "",
+      "confirm 2FA");
+  expect_eq(sql("select confirmed from seedpress_user_totp where user_id=" + new_uid),
+      "1", "2FA not confirmed");
+  expect_eq(sql("select count(*) from seedpress_user_recovery_codes where user_id=" + new_uid),
+      "8", "recovery codes not generated");
+  let rcode = extract_recovery_code(file_text(body_path()));
+  if len(rcode) == 0 { fail("recovery codes not shown once after confirm"); }
+  login(jar2fa, "reset-target@example.test", "seedpress-new-pass");
+  expect_get("200", G_BASE + "/login/2fa", jar2fa, "GET login 2fa");
+  expect_body("name=\"code\"", "2FA login form missing");
+  let t2csrf = field_in_file(body_path(), "csrf");
+  if len(t2csrf) == 0 { fail("2FA challenge csrf missing"); }
+  let wrong2 = "000000";
+  if totp_code(secret) == wrong2 { wrong2 = "111111"; }
+  let f_2fa_bad = List[string]();
+  pf(ref f_2fa_bad, "csrf", t2csrf);
+  pf(ref f_2fa_bad, "code", wrong2);
+  expect_post("401", G_BASE + "/login/2fa", f_2fa_bad, jar2fa, "",
+      "reject wrong 2FA login");
+  let code2 = totp_code(secret);
+  let f_2fa_ok = List[string]();
+  pf(ref f_2fa_ok, "csrf", t2csrf);
+  pf(ref f_2fa_ok, "code", code2);
+  expect_post("303", G_BASE + "/login/2fa", f_2fa_ok, jar2fa, jar2fa,
+      "2FA login");
+  expect_file(jar2fa, "seedweb_session", "2FA did not create session");
+  expect_get("200", G_BASE + "/admin", jar2fa, "2FA session admin");
+
+  login(jar2farec, "reset-target@example.test", "seedpress-new-pass");
+  expect_get("200", G_BASE + "/login/2fa", jar2farec, "GET recovery login 2fa");
+  let rcsrf2 = field_in_file(body_path(), "csrf");
+  let f_rec = List[string]();
+  pf(ref f_rec, "csrf", rcsrf2);
+  pf(ref f_rec, "code", rcode);
+  expect_post("303", G_BASE + "/login/2fa", f_rec, jar2farec, jar2farec,
+      "recovery code login");
+  expect_file(jar2farec, "seedweb_session", "recovery code did not create session");
+  expect_eq(sql("select count(*) from seedpress_user_recovery_codes where user_id=" +
+      new_uid + " and used_at is not null"), "1", "recovery code not marked used");
+
+  rcsrf = csrf_of(jar2fa);
+  let code3 = totp_code(secret);
+  let f_disable = List[string]();
+  pf(ref f_disable, "csrf", rcsrf);
+  pf(ref f_disable, "action", "disable");
+  pf(ref f_disable, "code", code3);
+  expect_post("303", G_BASE + "/admin/security", f_disable, jar2fa, "",
+      "disable 2FA");
+  expect_eq(sql("select count(*) from seedpress_user_totp where user_id=" + new_uid),
+      "0", "2FA not disabled");
+  expect_eq(sql("select count(*) from seedpress_user_recovery_codes where user_id=" +
+      new_uid), "0", "recovery codes not removed on disable");
+
+  rcsrf = csrf_of(new_jar);
+  let f_begin2 = List[string]();
+  pf(ref f_begin2, "csrf", rcsrf);
+  pf(ref f_begin2, "action", "begin");
+  expect_post("303", G_BASE + "/admin/security", f_begin2, new_jar, "",
+      "begin 2FA second time");
+  expect_eq(sql("select count(*) from seedpress_user_totp where user_id=" + new_uid),
+      "1", "2FA begin failed");
+  let f_reset2fa = List[string]();
+  pf(ref f_reset2fa, "csrf", csrf);
+  pf(ref f_reset2fa, "action", "reset_2fa");
+  pf(ref f_reset2fa, "id", new_uid);
+  expect_post("303", G_BASE + "/admin/users", f_reset2fa, admin_jar, "",
+      "admin reset 2FA");
+  expect_eq(sql("select count(*) from seedpress_user_totp where user_id=" + new_uid),
+      "0", "admin 2FA reset failed");
+  expect_eq(sql("select count(*) from seedpress_user_recovery_codes where user_id=" +
+      new_uid), "0", "admin 2FA reset left recovery codes");
+  let admin_id = sql("select id from seedweb_users where email='admin@example.test'");
+  let f_status = List[string]();
+  pf(ref f_status, "csrf", csrf);
+  pf(ref f_status, "action", "status");
+  pf(ref f_status, "id", admin_id);
+  pf(ref f_status, "active", "0");
+  expect_post("422", G_BASE + "/admin/users", f_status, admin_jar, "",
+      "admin self deactivate rejected");
+  expect_get("200", G_BASE + "/admin/export", admin_jar, "GET admin export");
+  expect_body("\"pages\"", "export missing pages");
+  expect_body("post-tax", "export missing content");
+
+  // ---- content import (JSON + WXR): dry-run, confirmation, validation -------
+  expect_get("200", G_BASE + "/admin/import", admin_jar, "GET admin import");
+  expect_body("Importar conteúdo", "import page missing");
+  let import_json = "{\"pages\":[{\"slug\":\"imported-page\",\"title\":\"Imported Page\",\"body\":\"## Imported\\n\\nBody text\",\"published\":1,\"meta_title\":\"\",\"meta_description\":\"\",\"og_image\":\"\"}],\"posts\":[{\"slug\":\"imported-post\",\"title\":\"Imported Post\",\"excerpt\":\"Imported excerpt\",\"body\":\"Post **body**\",\"published\":1,\"meta_title\":\"\",\"meta_description\":\"\",\"og_image\":\"\",\"categories\":[\"Imported Cat\"],\"tags\":[\"imported-tag\"]}]}";
+  let f_import = List[string]();
+  pf(ref f_import, "csrf", csrf);
+  pf(ref f_import, "format", "json");
+  pf(ref f_import, "content", import_json);
+  expect_post("200", G_BASE + "/admin/import", f_import, admin_jar, "",
+      "import JSON dry run");
+  expect_body("Simulação (dry-run", "import dry-run report missing");
+  expect_eq(sql("select count(*) from seedpress_pages where slug='imported-page'"),
+      "0", "dry-run wrote to database");
+  let f_import_apply = List[string]();
+  pf(ref f_import_apply, "csrf", csrf);
+  pf(ref f_import_apply, "format", "json");
+  pf(ref f_import_apply, "confirm", "1");
+  pf(ref f_import_apply, "content", import_json);
+  expect_post("200", G_BASE + "/admin/import", f_import_apply, admin_jar, "",
+      "import JSON apply");
+  expect_body("Importação aplicada", "import apply report missing");
+  expect_get("200", G_BASE + "/pages/imported-page", "", "GET imported page");
+  expect_body("<h2>Imported</h2>", "imported page not published");
+  expect_get("200", G_BASE + "/blog/imported-post", "", "GET imported post");
+  expect_body("<strong>body</strong>", "imported post markdown not rendered");
+  expect_eq(sql("select count(*) from seedpress_post_categories pc join seedpress_categories c on c.id=pc.category_id join seedpress_posts p on p.id=pc.post_id where p.slug='imported-post' and c.name='Imported Cat'"),
+      "1", "import category not linked");
+  let f_import_bad = List[string]();
+  pf(ref f_import_bad, "csrf", csrf);
+  pf(ref f_import_bad, "format", "json");
+  pf(ref f_import_bad, "content", "{broken");
+  expect_post("422", G_BASE + "/admin/import", f_import_bad, admin_jar, "",
+      "invalid import JSON rejected");
+  expect_body("JSON inválido", "invalid JSON not rejected");
+  let wxr = "<?xml version=\"1.0\"?><rss><channel><item><title>WXR Page</title><content:encoded><![CDATA[<h2>WXR</h2><p>Hello <strong>strong</strong></p><script>alert(1)</script>]]></content:encoded><wp:post_name>wxr-page</wp:post_name><wp:status>publish</wp:status><wp:post_type>page</wp:post_type><wp:post_date>2024-05-06 07:08:09</wp:post_date></item><item><title>WXR Post</title><content:encoded><![CDATA[<p>Post from <a href=\"https://example.test/x\">link</a></p>]]></content:encoded><excerpt:encoded><![CDATA[WXR summary]]></excerpt:encoded><wp:post_name>wxr-post</wp:post_name><wp:status>publish</wp:status><wp:post_type>post</wp:post_type><category domain=\"category\" nicename=\"wxr-cat\"><![CDATA[WXR Cat]]></category><category domain=\"post_tag\" nicename=\"wxr-tag\"><![CDATA[WXR Tag]]></category></item></channel></rss>";
+  let f_wxr = List[string]();
+  pf(ref f_wxr, "csrf", csrf);
+  pf(ref f_wxr, "format", "auto");
+  pf(ref f_wxr, "confirm", "1");
+  pf(ref f_wxr, "content", wxr);
+  expect_post("200", G_BASE + "/admin/import", f_wxr, admin_jar, "",
+      "import WXR");
+  expect_body("Importação aplicada (wxr)", "WXR import report missing");
+  expect_get("200", G_BASE + "/pages/wxr-page", "", "GET WXR page");
+  expect_body("<h2>WXR</h2>", "WXR page heading missing");
+  expect_body("<strong>strong</strong>", "WXR page markdown missing");
+  reject_body("alert(1)", "WXR script not stripped");
+  expect_get("200", G_BASE + "/blog/wxr-post", "", "GET WXR post");
+  expect_body("WXR summary", "WXR post summary missing");
+  expect_body("href=\"https://example.test/x\"", "WXR post link missing");
+  expect_eq(sql("select count(*) from seedpress_post_tags pt join seedpress_tags t on t.id=pt.tag_id join seedpress_posts p on p.id=pt.post_id where p.slug='wxr-post' and t.name='WXR Tag'"),
+      "1", "WXR tag not linked");
+  let md_note = "---\ntitle: Markdown Imported\nslug: md-imported\ntype: post\nstatus: publish\nexcerpt: MD excerpt\ncategories: MD Cat\ntags: md-tag\nmeta_title: MD SEO\n---\n## MD Heading\n\nBody with **bold**.";
+  let f_md = List[string]();
+  pf(ref f_md, "csrf", csrf);
+  pf(ref f_md, "format", "markdown-post");
+  pf(ref f_md, "confirm", "1");
+  pf(ref f_md, "content", md_note);
+  expect_post("200", G_BASE + "/admin/import", f_md, admin_jar, "",
+      "import markdown post");
+  expect_body("Importação aplicada (markdown)", "Markdown import report missing");
+  expect_get("200", G_BASE + "/blog/md-imported", "", "GET md-imported post");
+  body = file_text(body_path());
+  if !text_contains(body, "<h2>MD Heading</h2>") ||
+     !text_contains(body, "<strong>bold</strong>") ||
+     !text_contains(body, "MD excerpt") {
+    fail("Markdown front-matter post missing");
+  }
+  expect_body("MD SEO", "Markdown front matter meta_title missing");
+  expect_eq(sql("select count(*) from seedpress_post_tags pt join seedpress_tags t on t.id=pt.tag_id join seedpress_posts p on p.id=pt.post_id where p.slug='md-imported' and t.name='md-tag'"),
+      "1", "Markdown import tag not linked");
+  let md_plain = "# Plain Markdown Page\n\nSimple body.";
+  let f_mdplain = List[string]();
+  pf(ref f_mdplain, "csrf", csrf);
+  pf(ref f_mdplain, "format", "markdown-page");
+  pf(ref f_mdplain, "confirm", "1");
+  pf(ref f_mdplain, "content", md_plain);
+  expect_post("200", G_BASE + "/admin/import", f_mdplain, admin_jar, "",
+      "import markdown page");
+  expect_get("200", G_BASE + "/pages/plain-markdown-page", "",
+      "GET plain markdown page");
+  expect_body("<h1>Plain Markdown Page</h1>", "plain Markdown page import title missing");
+  let f_import_csrf = List[string]();
+  pf(ref f_import_csrf, "csrf", "bad");
+  pf(ref f_import_csrf, "content", "x");
+  expect_post("403", G_BASE + "/admin/import", f_import_csrf, admin_jar, "",
+      "import bad csrf rejected");
+  // ---- contact form: CSRF, antispam, persistence and admin moderation -------
+  expect_get("200", G_BASE + "/pt-br/contact", "", "GET pt-br contact");
+  expect_body("Enviar mensagem", "contact form missing");
+  expect_body("name=\"website\"", "contact honeypot field missing");
+  expect_get("200", G_BASE + "/en/contact", "", "GET en contact");
+  expect_body("Talk to the team", "contact form en i18n missing");
+  let contact_jar = G_WORK + "/contact.jar";
+  let cnames = List[string]();
+  push(ref cnames, "csrf"); push(ref cnames, "started"); push(ref cnames, "proof");
+  let ct = List[string]();
+  form_get(G_BASE + "/pt-br/contact", contact_jar, G_WORK + "/contact.html",
+      cnames, ref ct);
+  if len(ct[0]) == 0 || len(ct[1]) == 0 || len(ct[2]) == 0 {
+    fail("contact hidden fields missing");
+  }
+  sleep_ms(2200);
+  let f_contact = List[string]();
+  pf(ref f_contact, "csrf", ct[0]);
+  pf(ref f_contact, "name", "Visitante Teste");
+  pf(ref f_contact, "email", "visitante@example.test");
+  pf(ref f_contact, "subject", "Assunto teste");
+  pf(ref f_contact, "body", "Mensagem de **contato**\nsegunda linha");
+  pf(ref f_contact, "website", "");
+  pf(ref f_contact, "started", ct[1]);
+  pf(ref f_contact, "proof", ct[2]);
+  expect_post("303", G_BASE + "/pt-br/contact", f_contact, contact_jar,
+      contact_jar, "contact submit");
+  expect_eq(sql("select count(*) from seedpress_contact_messages"), "1",
+      "contact message not stored");
+  expect_eq(sql("select status from seedpress_contact_messages order by id desc limit 1"),
+      "new", "contact status not new");
+  expect_get("200", G_BASE + "/pt-br/contact?sent=1", "", "GET contact sent");
+  expect_body("Mensagem recebida", "contact success message missing");
+  // honeypot
+  ct = List[string]();
+  form_get(G_BASE + "/pt-br/contact", contact_jar, G_WORK + "/contact.html",
+      cnames, ref ct);
+  let f_contact_hp = List[string]();
+  pf(ref f_contact_hp, "csrf", ct[0]);
+  pf(ref f_contact_hp, "name", "Bot");
+  pf(ref f_contact_hp, "email", "bot@example.test");
+  pf(ref f_contact_hp, "subject", "Spam");
+  pf(ref f_contact_hp, "body", "Compra agora");
+  pf(ref f_contact_hp, "website", "http://spam.test");
+  pf(ref f_contact_hp, "started", ct[1]);
+  pf(ref f_contact_hp, "proof", ct[2]);
+  expect_post("303", G_BASE + "/pt-br/contact", f_contact_hp, contact_jar, "",
+      "contact honeypot");
+  expect_eq(sql("select count(*) from seedpress_contact_messages"), "1",
+      "honeypot message stored");
+  // time trap
+  ct = List[string]();
+  form_get(G_BASE + "/pt-br/contact", contact_jar, G_WORK + "/contact.html",
+      cnames, ref ct);
+  let f_contact_fast = List[string]();
+  pf(ref f_contact_fast, "csrf", ct[0]);
+  pf(ref f_contact_fast, "name", "Fast Bot");
+  pf(ref f_contact_fast, "email", "fast@example.test");
+  pf(ref f_contact_fast, "subject", "Fast");
+  pf(ref f_contact_fast, "body", "too fast");
+  pf(ref f_contact_fast, "website", "");
+  pf(ref f_contact_fast, "started", ct[1]);
+  pf(ref f_contact_fast, "proof", ct[2]);
+  expect_post("422", G_BASE + "/pt-br/contact", f_contact_fast, contact_jar, "",
+      "contact time trap");
+  expect_eq(sql("select count(*) from seedpress_contact_messages"), "1",
+      "fast contact message stored");
+  // validation bad email
+  ct = List[string]();
+  form_get(G_BASE + "/en/contact", contact_jar, G_WORK + "/contact.html",
+      cnames, ref ct);
+  sleep_ms(2200);
+  let f_contact_bad = List[string]();
+  pf(ref f_contact_bad, "csrf", ct[0]);
+  pf(ref f_contact_bad, "name", "Bad Email");
+  pf(ref f_contact_bad, "email", "not-an-email");
+  pf(ref f_contact_bad, "subject", "Bad");
+  pf(ref f_contact_bad, "body", "invalid email");
+  pf(ref f_contact_bad, "website", "");
+  pf(ref f_contact_bad, "started", ct[1]);
+  pf(ref f_contact_bad, "proof", ct[2]);
+  expect_post("422", G_BASE + "/en/contact", f_contact_bad, contact_jar, "",
+      "contact invalid email");
+  expect_eq(sql("select count(*) from seedpress_contact_messages"), "1",
+      "invalid contact message stored");
+  let iphash = text_hex_encode_string(sha256(bytes("127.0.0.1")));
+  sql_quiet("insert into seedpress_contact_messages (name,email,subject,body,ip_hash,created_at) select 'Rate','r@example.test','r','r','" +
+      iphash + "', cast(extract(epoch from clock_timestamp()) as bigint) from generate_series(1,5)");
+  ct = List[string]();
+  form_get(G_BASE + "/pt-br/contact", contact_jar, G_WORK + "/contact.html",
+      cnames, ref ct);
+  sleep_ms(2200);
+  let f_contact_rate = List[string]();
+  pf(ref f_contact_rate, "csrf", ct[0]);
+  pf(ref f_contact_rate, "name", "Rate Test");
+  pf(ref f_contact_rate, "email", "rate@example.test");
+  pf(ref f_contact_rate, "subject", "Rate");
+  pf(ref f_contact_rate, "body", "rate limited");
+  pf(ref f_contact_rate, "website", "");
+  pf(ref f_contact_rate, "started", ct[1]);
+  pf(ref f_contact_rate, "proof", ct[2]);
+  expect_post("422", G_BASE + "/pt-br/contact", f_contact_rate, contact_jar, "",
+      "contact rate limit");
+  expect_body("Muitas mensagens", "contact rate limit message missing");
+  expect_eq(sql("select count(*) from seedpress_contact_messages"), "6",
+      "rate-limited message stored");
+  sql_quiet("delete from seedpress_contact_messages where name='Rate'");
+  // CSRF failure
+  let f_contact_csrf = List[string]();
+  pf(ref f_contact_csrf, "csrf", "bad");
+  pf(ref f_contact_csrf, "name", "X");
+  pf(ref f_contact_csrf, "email", "x@example.test");
+  pf(ref f_contact_csrf, "subject", "X");
+  pf(ref f_contact_csrf, "body", "X");
+  pf(ref f_contact_csrf, "website", "");
+  pf(ref f_contact_csrf, "started", "1");
+  pf(ref f_contact_csrf, "proof", "bad");
+  expect_post("403", G_BASE + "/pt-br/contact", f_contact_csrf, contact_jar, "",
+      "contact bad csrf");
+  // admin moderation
+  expect_get("200", G_BASE + "/admin/messages", admin_jar, "GET admin messages");
+  expect_body("Assunto teste", "admin messages list missing contact");
+  expect_body("Visitante Teste", "admin messages list missing contact sender");
+  let mid = sql("select id from seedpress_contact_messages order by id desc limit 1");
+  let f_msg_read = List[string]();
+  pf(ref f_msg_read, "csrf", csrf);
+  pf(ref f_msg_read, "action", "read");
+  pf(ref f_msg_read, "id", mid);
+  expect_post("303", G_BASE + "/admin/messages", f_msg_read, admin_jar, "",
+      "mark message read");
+  expect_eq(sql("select status from seedpress_contact_messages where id=" + mid),
+      "read", "contact mark read failed");
+  let f_msg_bad = List[string]();
+  pf(ref f_msg_bad, "csrf", "bad");
+  pf(ref f_msg_bad, "action", "delete");
+  pf(ref f_msg_bad, "id", mid);
+  expect_post("403", G_BASE + "/admin/messages", f_msg_bad, admin_jar, "",
+      "message delete bad csrf");
+  let f_msg_del = List[string]();
+  pf(ref f_msg_del, "csrf", csrf);
+  pf(ref f_msg_del, "action", "delete");
+  pf(ref f_msg_del, "id", mid);
+  expect_post("303", G_BASE + "/admin/messages", f_msg_del, admin_jar, "",
+      "delete message");
+  expect_eq(sql("select count(*) from seedpress_contact_messages"), "0",
+      "contact delete failed");
+
+  // ---- local theme package activation + template override -------------------
+  expect_get("200", G_BASE + "/admin/themes", admin_jar, "GET admin themes");
+  body = file_text(body_path());
+  if !text_contains(body, "Temas locais") ||
+     !text_contains(body, "Tema Escuro Teste") ||
+     !text_contains(body, "dark") {
+    fail("theme list missing local theme");
+  }
+  let f_act = List[string]();
+  pf(ref f_act, "csrf", csrf);
+  pf(ref f_act, "action", "activate");
+  pf(ref f_act, "slug", "dark");
+  expect_post("303", G_BASE + "/admin/themes", f_act, admin_jar, "",
+      "activate dark theme");
+  expect_eq(sql("select value from seedpress_settings where key='theme_slug'"),
+      "dark", "theme not activated in settings");
+  expect_get("200", G_BASE + "/", "", "GET / dark theme");
+  expect_body("Dark theme active", "theme template override not rendered");
+  let f_act_missing = List[string]();
+  pf(ref f_act_missing, "csrf", csrf);
+  pf(ref f_act_missing, "action", "activate");
+  pf(ref f_act_missing, "slug", "missing-theme");
+  expect_post("422", G_BASE + "/admin/themes", f_act_missing, admin_jar, "",
+      "activate missing theme rejected");
+  let f_act_default = List[string]();
+  pf(ref f_act_default, "csrf", csrf);
+  pf(ref f_act_default, "action", "activate");
+  pf(ref f_act_default, "slug", "default");
+  expect_post("303", G_BASE + "/admin/themes", f_act_default, admin_jar, "",
+      "activate default theme");
+  expect_get("200", G_BASE + "/", "", "GET / default theme");
+  reject_body("Dark theme active", "default theme still using override");
+
+  // ---- optional moderated comments -----------------------------------------
+  expect_get("200", G_BASE + "/en/blog/welcome-to-seedpress", "",
+      "GET en welcome post comments");
+  expect_body("Post comment", "comments en form missing");
+  let comment_jar = G_WORK + "/comment.jar";
+  let cmnames = List[string]();
+  push(ref cmnames, "csrf"); push(ref cmnames, "started");
+  push(ref cmnames, "proof"); push(ref cmnames, "post_id");
+  let cm = List[string]();
+  form_get(G_BASE + "/pt-br/blog/welcome-to-seedpress", comment_jar,
+      G_WORK + "/comment.html", cmnames, ref cm);
+  if len(cm[0]) == 0 || len(cm[2]) == 0 || len(cm[3]) == 0 {
+    fail("comment hidden fields missing");
+  }
+  sleep_ms(2200);
+  let f_comment = List[string]();
+  pf(ref f_comment, "csrf", cm[0]);
+  pf(ref f_comment, "name", "Leitor Teste");
+  pf(ref f_comment, "email", "leitor@example.test");
+  pf(ref f_comment, "body", "Comentário pendente <script>alert(1)</script>");
+  pf(ref f_comment, "website", "");
+  pf(ref f_comment, "started", cm[1]);
+  pf(ref f_comment, "proof", cm[2]);
+  pf(ref f_comment, "post_id", cm[3]);
+  expect_post("303", G_BASE + "/pt-br/blog/welcome-to-seedpress/comments",
+      f_comment, comment_jar, comment_jar, "submit comment");
+  expect_eq(sql("select count(*) from seedpress_comments where status='pending'"),
+      "1", "comment not stored pending");
+  expect_get("200", G_BASE + "/pt-br/blog/welcome-to-seedpress?comment=ok", "",
+      "GET comment ok");
+  expect_body("aguardando moderação", "comment pending message missing");
+  reject_body("Comentário pendente", "pending comment shown publicly");
+  expect_get("200", G_BASE + "/admin/comments", admin_jar, "GET admin comments");
+  expect_body("Leitor Teste", "admin comments list missing");
+  expect_body("Comentário pendente", "admin comments list missing body");
+  let cid = sql("select id from seedpress_comments order by id desc limit 1");
+  let f_approve = List[string]();
+  pf(ref f_approve, "csrf", csrf);
+  pf(ref f_approve, "action", "approve");
+  pf(ref f_approve, "id", cid);
+  expect_post("303", G_BASE + "/admin/comments", f_approve, admin_jar, "",
+      "approve comment");
+  expect_eq(sql("select status from seedpress_comments where id=" + cid),
+      "approved", "comment approve failed");
+  expect_get("200", G_BASE + "/pt-br/blog/welcome-to-seedpress", "",
+      "GET approved comment");
+  body = file_text(body_path());
+  if !text_contains(body, "Leitor Teste") ||
+     !text_contains(body, "&lt;script&gt;alert(1)&lt;/script&gt;") ||
+     text_contains(body, "<script>alert(1)</script>") {
+    fail("approved comment missing or not escaped");
+  }
+  cm = List[string]();
+  form_get(G_BASE + "/pt-br/blog/welcome-to-seedpress", comment_jar,
+      G_WORK + "/comment.html", cmnames, ref cm);
+  let f_chp = List[string]();
+  pf(ref f_chp, "csrf", cm[0]);
+  pf(ref f_chp, "name", "Bot");
+  pf(ref f_chp, "email", "");
+  pf(ref f_chp, "body", "spam");
+  pf(ref f_chp, "website", "http://spam.test");
+  pf(ref f_chp, "started", cm[1]);
+  pf(ref f_chp, "proof", cm[2]);
+  pf(ref f_chp, "post_id", cm[3]);
+  expect_post("303", G_BASE + "/pt-br/blog/welcome-to-seedpress/comments",
+      f_chp, comment_jar, "", "comment honeypot");
+  expect_eq(sql("select count(*) from seedpress_comments"), "1",
+      "comment honeypot stored spam");
+  cm = List[string]();
+  form_get(G_BASE + "/pt-br/blog/welcome-to-seedpress", comment_jar,
+      G_WORK + "/comment.html", cmnames, ref cm);
+  let f_cfast = List[string]();
+  pf(ref f_cfast, "csrf", cm[0]);
+  pf(ref f_cfast, "name", "Fast Bot");
+  pf(ref f_cfast, "email", "");
+  pf(ref f_cfast, "body", "fast");
+  pf(ref f_cfast, "website", "");
+  pf(ref f_cfast, "started", cm[1]);
+  pf(ref f_cfast, "proof", cm[2]);
+  pf(ref f_cfast, "post_id", cm[3]);
+  expect_post("303", G_BASE + "/pt-br/blog/welcome-to-seedpress/comments",
+      f_cfast, comment_jar, "", "comment time trap");
+  expect_eq(sql("select count(*) from seedpress_comments"), "1",
+      "fast comment stored");
+  let f_cbad = List[string]();
+  pf(ref f_cbad, "csrf", "bad");
+  pf(ref f_cbad, "name", "X");
+  pf(ref f_cbad, "email", "");
+  pf(ref f_cbad, "body", "X");
+  pf(ref f_cbad, "website", "");
+  pf(ref f_cbad, "started", "1");
+  pf(ref f_cbad, "proof", "bad");
+  pf(ref f_cbad, "post_id", "1");
+  expect_post("403", G_BASE + "/pt-br/blog/welcome-to-seedpress/comments",
+      f_cbad, comment_jar, "", "comment bad csrf");
+  let f_cdel = List[string]();
+  pf(ref f_cdel, "csrf", csrf);
+  pf(ref f_cdel, "action", "delete");
+  pf(ref f_cdel, "id", cid);
+  expect_post("303", G_BASE + "/admin/comments", f_cdel, admin_jar, "",
+      "delete comment");
+  expect_eq(sql("select count(*) from seedpress_comments"), "0",
+      "comment delete failed");
+
+  // external comment moderation API: responds spam -> stored hidden
+  cm = List[string]();
+  form_get(G_BASE + "/pt-br/blog/welcome-to-seedpress", comment_jar,
+      G_WORK + "/comment.html", cmnames, ref cm);
+  sleep_ms(2200);
+  let f_cspam = List[string]();
+  pf(ref f_cspam, "csrf", cm[0]);
+  pf(ref f_cspam, "name", "Spammer Externo");
+  pf(ref f_cspam, "email", "spam@example.test");
+  pf(ref f_cspam, "body", "SPAM externo moderado");
+  pf(ref f_cspam, "website", "");
+  pf(ref f_cspam, "started", cm[1]);
+  pf(ref f_cspam, "proof", cm[2]);
+  pf(ref f_cspam, "post_id", cm[3]);
+  expect_post("303", G_BASE + "/pt-br/blog/welcome-to-seedpress/comments",
+      f_cspam, comment_jar, "", "submit external moderated comment");
+  expect_eq(sql("select count(*) from seedpress_comments where status='spam'"),
+      "1", "external moderation spam status not stored");
+  expect_get("200", G_BASE + "/pt-br/blog/welcome-to-seedpress", "",
+      "GET spam hidden");
+  reject_body("SPAM externo moderado", "spam comment shown publicly");
+  expect_get("200", G_BASE + "/admin/comments", admin_jar, "GET admin spam");
+  expect_body("SPAM externo moderado", "spam comment missing in admin");
+  expect_body("Spammer Externo", "spam comment sender missing in admin");
+  let sid = sql("select id from seedpress_comments where status='spam' order by id desc limit 1");
+  let f_sdel = List[string]();
+  pf(ref f_sdel, "csrf", csrf);
+  pf(ref f_sdel, "action", "delete");
+  pf(ref f_sdel, "id", sid);
+  expect_post("303", G_BASE + "/admin/comments", f_sdel, admin_jar, "",
+      "delete spam comment");
+  expect_eq(sql("select count(*) from seedpress_comments where status='spam'"),
+      "0", "spam comment not deleted");
+
+  // ---- runtime event webhooks (contact + comment) ---------------------------
+  let hook_log = G_WORK + "/hook.log";
+  let wi = 0;
+  while wi < 30 {
+    let htext = file_text(hook_log);
+    if text_contains(htext, "\"event\": \"contact.received\"") &&
+       text_contains(htext, "\"event\": \"comment.pending\"") {
+      break;
+    }
+    sleep_ms(100);
+    wi = wi + 1;
+  }
+  let htext = file_text(hook_log);
+  if !text_contains(htext, "\"event\": \"contact.received\"") ||
+     !text_contains(htext, "Visitante Teste") {
+    fail("contact webhook missing");
+  }
+  if !text_contains(htext, "\"event\": \"comment.pending\"") ||
+     !text_contains(htext, "Leitor Teste") {
+    fail("comment webhook missing");
+  }
+  if !text_contains(htext, "\"signature\": \"sha256=") {
+    fail("webhook signature missing");
+  }
+
+  // ---- secure theme ZIP upload/validation -----------------------------------
+  let upload_hex = zip_two_hex("theme.toml", manifest_upload,
+      "templates/home.html", upload_home, 0);
+  let evil_hex = zip_two_hex("theme.toml", manifest_evil,
+      "../evil.txt", "nope", 0);
+  let comp_hex = zip_two_hex("theme.toml", manifest_comp,
+      "templates/home.html", upload_home, 8);
+  let f_upload = List[string]();
+  pf(ref f_upload, "csrf", csrf);
+  pf(ref f_upload, "action", "upload");
+  pf(ref f_upload, "slug", "uploaded");
+  pf(ref f_upload, "filedata", upload_hex);
+  expect_post("303", G_BASE + "/admin/themes", f_upload, admin_jar, "",
+      "upload theme zip");
+  expect_get("200", G_BASE + "/admin/themes", admin_jar, "GET themes uploaded");
+  expect_body("Uploaded Theme", "uploaded theme not listed");
+  let f_act_up = List[string]();
+  pf(ref f_act_up, "csrf", csrf);
+  pf(ref f_act_up, "action", "activate");
+  pf(ref f_act_up, "slug", "uploaded");
+  expect_post("303", G_BASE + "/admin/themes", f_act_up, admin_jar, "",
+      "activate uploaded theme");
+  expect_get("200", G_BASE + "/", "", "GET / uploaded theme");
+  expect_body("Uploaded theme active", "uploaded theme override not rendered");
+  let f_evil = List[string]();
+  pf(ref f_evil, "csrf", csrf);
+  pf(ref f_evil, "action", "upload");
+  pf(ref f_evil, "slug", "evil-theme");
+  pf(ref f_evil, "filedata", evil_hex);
+  expect_post("422", G_BASE + "/admin/themes", f_evil, admin_jar, "",
+      "reject evil theme zip");
+  expect_body("Caminho ou arquivo não permitido", "theme path traversal not rejected");
+  if fs_is_dir(G_WORK + "/themes/evil-theme") {
+    fail("rejected theme directory created");
+  }
+  let f_comp = List[string]();
+  pf(ref f_comp, "csrf", csrf);
+  pf(ref f_comp, "action", "upload");
+  pf(ref f_comp, "slug", "compressed");
+  pf(ref f_comp, "filedata", comp_hex);
+  expect_post("422", G_BASE + "/admin/themes", f_comp, admin_jar, "",
+      "reject compressed theme zip");
+  expect_body("Pacote de tema inválido", "compressed theme zip not rejected");
+  let f_dup = List[string]();
+  pf(ref f_dup, "csrf", csrf);
+  pf(ref f_dup, "action", "upload");
+  pf(ref f_dup, "slug", "uploaded");
+  pf(ref f_dup, "filedata", upload_hex);
+  expect_post("422", G_BASE + "/admin/themes", f_dup, admin_jar, "",
+      "reject duplicate theme slug");
+  expect_body("Já existe um tema", "duplicate theme slug not rejected");
+  expect_post("303", G_BASE + "/admin/themes", f_act_default, admin_jar, "",
+      "activate default after upload");
+
+  // ---- template/i18n shared cache + public cache store/bump/prune -----------
+  expect_get("200", G_BASE + "/en/search?q=SeedPress", "",
+      "GET en search cached");
+  expect_body("Sitemap", "english template/i18n not rendered");
+  replace_line(G_WORK + "/i18n/en.tsv", "footer_sitemap\t",
+      "footer_sitemap\tSitemap cached2\n");
+  expect_get("200", G_BASE + "/en/search?q=SeedPress", "",
+      "GET en search before bump");
+  reject_body("Sitemap cached2", "template/i18n cache did not hold cached catalog");
+  expect_body("Sitemap", "cached i18n content missing");
+  expect_get("200", G_BASE + "/", "", "GET / cache store");
+  if !cache_has_html() { fail("public cache did not store HTML"); }
+  let f_cache_menu = List[string]();
+  pf(ref f_cache_menu, "csrf", csrf);
+  pf(ref f_cache_menu, "action", "save");
+  pf(ref f_cache_menu, "id", "0");
+  pf(ref f_cache_menu, "label", "Cache Prune");
+  pf(ref f_cache_menu, "path", "/cache-prune");
+  pf(ref f_cache_menu, "position", "99");
+  expect_post("303", G_BASE + "/admin/menus", f_cache_menu, admin_jar, "",
+      "save cache prune menu");
+  if cache_has_html() { fail("cache prune left old HTML files"); }
+  if !fs_is_file(G_WORK + "/cache/version") {
+    fail("cache version missing after bump");
+  }
+  expect_get("200", G_BASE + "/en/search?q=SeedPress", "",
+      "GET en search after bump");
+  expect_body("Sitemap cached2", "template/i18n cache not invalidated by admin mutation");
+  expect_get("200", G_BASE + "/", "", "GET / cache refill");
+  if !cache_has_html() { fail("public cache did not refill after bump"); }
+  // ---- admin UI TSV translation (admin_locale=en) ---------------------------
+  let extra_en = List[string]();
+  expect_status(settings_post(admin_jar, csrf, "ga4", "G-SMOKE123", "en", "",
+      extra_en), "303", "save en settings");
+  expect_eq(sql("select value from seedpress_settings where key='admin_locale'"),
+      "en", "admin_locale not saved");
+  expect_get("200", G_BASE + "/", "", "GET / GA4");
+  body = file_text(body_path());
+  if !text_contains(body, "googletagmanager.com/gtag/js?id=G-SMOKE123") ||
+     !text_contains(body, "/ga4-init.js?id=G-SMOKE123") {
+    fail("GA4 snippet missing");
+  }
+  let h_empty = List[string]();
+  let _hc = request("GET", G_BASE + "/", h_empty, "", "", body_path(),
+      G_WORK + "/headers.txt", h_empty);
+  if !text_contains(lower_ascii(file_text(G_WORK + "/headers.txt")),
+      "googletagmanager.com") {
+    fail("GA4 CSP origin missing");
+  }
+  expect_get("200", G_BASE + "/ga4-init.js?id=G-SMOKE123", "", "GET ga4-init.js");
+  expect_body("gtag('config','G-SMOKE123')", "GA4 init JS missing");
+  expect_get("200", G_BASE + "/admin", admin_jar, "admin EN dashboard");
+  body = file_text(body_path());
+  if !text_contains(body, "SeedPress Dashboard") ||
+     !text_contains(body, "Pages") ||
+     !text_contains(body, "+ New page") {
+    fail("admin dashboard not translated");
+  }
+  expect_get("200", G_BASE + "/admin/settings", admin_jar, "admin EN settings");
+  expect_body("Site settings", "admin settings not translated");
+  expect_get("200", G_BASE + "/admin/analytics", admin_jar, "admin EN analytics");
+  expect_body("Internal analytics", "admin analytics not translated");
+  expect_get("200", G_BASE + "/admin/security", admin_jar, "admin EN security");
+  expect_body("Two-factor authentication (TOTP)", "admin security not translated");
+  expect_get("200", G_BASE + "/admin/messages", admin_jar, "admin EN messages");
+  expect_body("Contact messages", "admin messages not translated");
+  expect_get("200", G_BASE + "/admin/import", admin_jar, "admin EN import");
+  expect_body("Import content", "admin import not translated");
+  expect_get("200", G_BASE + "/admin/themes", admin_jar, "admin EN themes");
+  expect_body("Local themes", "admin themes not translated");
+  expect_get("200", G_BASE + "/admin/audit", admin_jar, "admin EN audit");
+  expect_body("Audit log", "admin audit not translated");
+  let f_aud_bad0 = List[string]();
+  pf(ref f_aud_bad0, "csrf", csrf);
+  pf(ref f_aud_bad0, "action", "save_retention");
+  pf(ref f_aud_bad0, "retention_days", "0");
+  expect_post("422", G_BASE + "/admin/audit", f_aud_bad0, admin_jar, "",
+      "invalid audit retention EN");
+  expect_body("Invalid retention (use 1..3650 days)",
+      "admin validation error not translated");
+  expect_get("200", G_BASE + "/admin/pages/new", admin_jar, "admin EN page form");
+  expect_body("Save page", "admin page form not translated");
+
+  let extra_es = List[string]();
+  expect_status(settings_post(admin_jar, csrf, "ga4", "G-SMOKE123", "es", "",
+      extra_es), "303", "save es settings");
+  expect_eq(sql("select value from seedpress_settings where key='admin_locale'"),
+      "es", "admin_locale es not saved");
+  expect_get("200", G_BASE + "/admin", admin_jar, "admin ES dashboard");
+  body = file_text(body_path());
+  if !text_contains(body, "Panel de SeedPress") ||
+     !text_contains(body, "Páginas") {
+    fail("admin dashboard es not translated");
+  }
+  expect_get("200", G_BASE + "/admin/settings", admin_jar, "admin ES settings");
+  expect_body("Configuración del sitio", "admin settings es not translated");
+  expect_post("422", G_BASE + "/admin/audit", f_aud_bad0, admin_jar, "",
+      "invalid audit retention ES");
+  if !text_contains(lower_ascii(file_text(body_path())), "retención inválida") {
+    fail("admin validation error es not translated");
+  }
+
+  // ---- third locale es: public UI, routes and content translation -----------
+  expect_get("200", G_BASE + "/es", "", "GET /es");
+  body = file_text(body_path());
+  if !text_contains(body, "<html lang=\"es\">") ||
+     !text_contains(body, "Sitio institucional") ||
+     !text_contains(body, "Inicio") ||
+     !text_contains(body, "hreflang=\"es\"") {
+    fail("es home locale missing");
+  }
+  expect_get("200", G_BASE + "/es/blog", "", "GET /es/blog");
+  expect_body("Artículos y novedades", "es blog locale missing");
+  expect_get("200", G_BASE + "/es/contact", "", "GET /es/contact");
+  expect_body("Hable con el equipo", "es contact locale missing");
+  eq_id = sql("select id from seedpress_pages where slug='equipe-renomeada'");
+  let f_es_page = List[string]();
+  pf(ref f_es_page, "csrf", csrf);
+  pf(ref f_es_page, "id", eq_id);
+  pf(ref f_es_page, "locale", "es");
+  pf(ref f_es_page, "slug", "equipe-renomeada");
+  pf(ref f_es_page, "title", "Nuestro Equipo");
+  pf(ref f_es_page, "published", "1");
+  pf(ref f_es_page, "publish_at", "");
+  pf(ref f_es_page, "meta_title", "Equipo ES");
+  pf(ref f_es_page, "meta_description", "Desc ES");
+  pf(ref f_es_page, "og_image", "");
+  pf(ref f_es_page, "body", "## Nuestro Equipo\n\nContenido **español**.");
+  expect_post("303", G_BASE + "/admin/pages", f_es_page, admin_jar, "",
+      "save es translation");
+  expect_get("200", G_BASE + "/es/pages/equipe-renomeada", "", "GET es page");
+  body = file_text(body_path());
+  if !text_contains(body, "<html lang=\"es\">") ||
+     !text_contains(body, "<h1>Nuestro Equipo</h1>") ||
+     !text_contains(body, "<strong>español</strong>") {
+    fail("es content translation missing");
+  }
+
+  // ---- in-process local plugin API (content/html/event hooks) ---------------
+  let extra_none = List[string]();
+  expect_status(settings_post(admin_jar, csrf, "ga4", "G-SMOKE123", "en",
+      "sample", extra_none), "303", "save plugin sample settings");
+  expect_eq(sql("select value from seedpress_settings where key='plugins_enabled'"),
+      "sample", "plugins_enabled not saved");
+  expect_get("200", G_BASE + "/", "", "GET / plugin HTML");
+  expect_body("name=\"seedpress-plugin-sample\"", "plugin public HTML filter missing");
+  expect_status(settings_post(admin_jar, csrf, "ga4", "G-SMOKE123", "en",
+      "bad!name", extra_none), "422", "reject invalid plugin config");
+  expect_body("Invalid plugins configuration", "invalid plugin config not rejected");
+  expect_eq(sql("select value from seedpress_settings where key='plugins_enabled'"),
+      "sample", "invalid plugin config changed setting");
+  let f_pdemo = List[string]();
+  pf(ref f_pdemo, "csrf", csrf);
+  pf(ref f_pdemo, "id", "0");
+  pf(ref f_pdemo, "slug", "plugin-demo");
+  pf(ref f_pdemo, "title", "Plugin Demo");
+  pf(ref f_pdemo, "published", "1");
+  pf(ref f_pdemo, "publish_at", "");
+  pf(ref f_pdemo, "meta_title", "");
+  pf(ref f_pdemo, "meta_description", "");
+  pf(ref f_pdemo, "og_image", "");
+  pf(ref f_pdemo, "body", "## Demo\n\nMarker [SAMPLE_PLUGIN] here.");
+  expect_post("303", G_BASE + "/admin/pages", f_pdemo, admin_jar, "",
+      "create plugin demo page");
+  if !text_contains(sql("select body from seedpress_pages where slug='plugin-demo'"),
+      "*Sample plugin active*") {
+    fail("plugin content filter not applied");
+  }
+  expect_get("200", G_BASE + "/pages/plugin-demo", "", "GET plugin demo page");
+  body = file_text(body_path());
+  if !text_contains(body, "<em>Sample plugin active</em>") ||
+     !text_contains(body, "name=\"seedpress-plugin-sample\"") {
+    fail("plugin filtered page missing");
+  }
+  let audit_plugin = sql("select count(*) from seedpress_audit_log where action='page.save' and detail like '%[plugin-sample]%'");
+  if parse_int(audit_plugin) < 1 { fail("plugin event hook not called"); }
+  expect_status(settings_post(admin_jar, csrf, "ga4", "G-SMOKE123", "en", "",
+      extra_none), "303", "clear plugins setting");
+  expect_eq(sql("select value from seedpress_settings where key='plugins_enabled'"),
+      "", "plugins_enabled not cleared");
+  expect_get("200", G_BASE + "/", "", "GET / plugin off");
+  reject_body("name=\"seedpress-plugin-sample\"", "disabled plugin still injected HTML");
+  let f_poff = List[string]();
+  pf(ref f_poff, "csrf", csrf);
+  pf(ref f_poff, "id", "0");
+  pf(ref f_poff, "slug", "plugin-off");
+  pf(ref f_poff, "title", "Plugin Off");
+  pf(ref f_poff, "published", "1");
+  pf(ref f_poff, "publish_at", "");
+  pf(ref f_poff, "meta_title", "");
+  pf(ref f_poff, "meta_description", "");
+  pf(ref f_poff, "og_image", "");
+  pf(ref f_poff, "body", "## Off\n\nMarker [SAMPLE_PLUGIN] here.");
+  expect_post("303", G_BASE + "/admin/pages", f_poff, admin_jar, "",
+      "create plugin off page");
+  if !text_contains(sql("select body from seedpress_pages where slug='plugin-off'"),
+      "[SAMPLE_PLUGIN]") {
+    fail("disabled plugin still filtered content");
+  }
+
+  // ---- RSS feed + privacy/cookie/LGPD helpers --------------------------------
+  expect_get("200", G_BASE + "/feed.xml", "", "GET feed.xml");
+  body = file_text(body_path());
+  if !text_contains(body, "<?xml") ||
+     !text_contains(body, "<rss version=\"2.0\"") ||
+     !text_contains(body, "<item>") ||
+     !text_contains(body, "/blog/welcome-to-seedpress") ||
+     !text_contains(body, "Welcome to SeedPress") {
+    fail("default RSS feed missing");
+  }
+  expect_get("200", G_BASE + "/pt-br/feed.xml", "", "GET pt-br feed");
+  body = file_text(body_path());
+  if !text_contains(body, "<language>pt-BR</language>") ||
+     !text_contains(body, "<title>Bem-vindo ao SeedPress</title>") ||
+     !text_contains(body, "/pt-br/blog/welcome-to-seedpress") {
+    fail("pt-BR RSS feed missing");
+  }
+  expect_get("200", G_BASE + "/es/feed.xml", "", "GET es feed");
+  body = file_text(body_path());
+  if !text_contains(body, "<language>es</language>") ||
+     !text_contains(body, "/es/blog/welcome-to-seedpress") {
+    fail("es RSS feed missing");
+  }
+  expect_get("200", G_BASE + "/", "", "GET / feed links");
+  body = file_text(body_path());
+  if !text_contains(body, "rel=\"alternate\" type=\"application/rss+xml\"") ||
+     !text_contains(body, "href=\"/privacy\"") {
+    fail("feed/privacy links missing in layout");
+  }
+  reject_body("id=\"cookie-notice\"", "cookie notice shown while disabled");
+  expect_get("200", G_BASE + "/privacy", "", "GET privacy");
+  body = file_text(body_path());
+  if !text_contains(body, "Privacy policy") ||
+     !text_contains(body, "Internal analytics are aggregate") ||
+     !text_contains(body, "rel=\"canonical\" href=\"" + G_BASE + "/privacy\"") {
+    fail("default privacy page missing");
+  }
+  expect_get("200", G_BASE + "/pt-br/privacy", "", "GET pt-br privacy");
+  body = file_text(body_path());
+  if !text_contains(body, "Política de privacidade") ||
+     !text_contains(body, "As análises internas são agregadas") {
+    fail("pt-BR privacy page missing");
+  }
+  expect_get("200", G_BASE + "/es/privacy", "", "GET es privacy");
+  body = file_text(body_path());
+  if !text_contains(body, "Política de privacidad") ||
+     !text_contains(body, "Las analíticas internas son agregadas") {
+    fail("es privacy page missing");
+  }
+  let extra_privacy = List[string]();
+  pf(ref extra_privacy, "privacy_text",
+      "## Custom privacy\n\nWe **respect** privacy and use essential cookies only.");
+  pf(ref extra_privacy, "cookie_notice_enabled", "1");
+  pf(ref extra_privacy, "cookie_notice_text", "Custom cookie notice text");
+  expect_status(settings_post(admin_jar, csrf, "ga4", "G-SMOKE123", "en", "",
+      extra_privacy), "303", "save privacy/cookie settings");
+  expect_eq(sql("select value from seedpress_settings where key='cookie_notice_enabled'"),
+      "1", "cookie notice not enabled");
+  expect_get("200", G_BASE + "/privacy", "", "GET custom privacy");
+  body = file_text(body_path());
+  if !text_contains(body, "<h2>Custom privacy</h2>") ||
+     !text_contains(body, "<strong>respect</strong>") ||
+     text_contains(body, "Internal analytics are aggregate") {
+    fail("custom privacy text missing");
+  }
+  expect_get("200", G_BASE + "/", "", "GET / cookie banner");
+  body = file_text(body_path());
+  if !text_contains(body, "id=\"cookie-notice\"") ||
+     !text_contains(body, "Custom cookie notice text") ||
+     !text_contains(body, "/cookie-notice.js") {
+    fail("cookie notice banner missing");
+  }
+  expect_get("200", G_BASE + "/cookie-notice.js", "", "GET cookie-notice.js");
+  expect_body("seedpress_cookie_ok=1", "cookie notice script missing");
+  expect_get("200", G_BASE + "/admin/settings", admin_jar, "admin privacy fields");
+  expect_body("Privacy policy text (Markdown)", "privacy admin fields not translated");
+  expect_body("Cookie notice text", "privacy admin fields not translated");
+  reject_body("id=\"cookie-notice\"", "cookie notice shown inside admin");
+
+  // ---- public theme marketplace (seedpress-themes registry + remote install) --
+  let registry_url = "http://127.0.0.1:" + str(G_REG_PORT) + "/registry.json";
+  let extra_market = List[string]();
+  pf(ref extra_market, "theme_registry_url", registry_url);
+  expect_status(settings_post(admin_jar, csrf, "ga4", "G-SMOKE123", "en", "",
+      extra_market), "303", "save marketplace registry");
+  expect_eq(sql("select value from seedpress_settings where key='theme_registry_url'"),
+      registry_url, "theme_registry_url not saved");
+  let extra_market_bad = List[string]();
+  pf(ref extra_market_bad, "theme_registry_url", "http://example.com/registry.json");
+  expect_status(settings_post(admin_jar, csrf, "ga4", "G-SMOKE123", "en", "",
+      extra_market_bad), "422", "reject non-loopback http registry");
+  expect_body("Invalid theme registry URL", "non-loopback http registry URL not rejected");
+  expect_get("200", G_BASE + "/admin/themes?marketplace=1", admin_jar,
+      "GET marketplace listing");
+  body = file_text(body_path());
+  if !text_contains(body, "Remote Theme") ||
+     !text_contains(body, "remote-theme") ||
+     !text_contains(body, "2.0.0") ||
+     !text_contains(body, "seedpress-themes") {
+    fail("theme marketplace listing missing");
+  }
+  let f_install = List[string]();
+  pf(ref f_install, "csrf", csrf);
+  pf(ref f_install, "action", "install_remote");
+  pf(ref f_install, "slug", "remote-theme");
+  expect_post("303", G_BASE + "/admin/themes", f_install, admin_jar, "",
+      "install remote theme");
+  if !fs_is_file(G_WORK + "/themes/remote-theme/theme.toml") {
+    fail("remote theme not installed");
+  }
+  expect_file(G_WORK + "/themes/remote-theme/theme.toml", "Remote Theme",
+      "remote theme manifest wrong");
+  let audit_remote = sql("select count(*) from seedpress_audit_log where action='theme.install_remote' and detail='remote-theme'");
+  if parse_int(audit_remote) < 1 { fail("remote theme install not audited"); }
+  expect_get("200", G_BASE + "/admin/themes", admin_jar, "GET themes local remote");
+  expect_body("Remote Theme", "remote theme not listed locally");
+  let f_act_remote = List[string]();
+  pf(ref f_act_remote, "csrf", csrf);
+  pf(ref f_act_remote, "action", "activate");
+  pf(ref f_act_remote, "slug", "remote-theme");
+  expect_post("303", G_BASE + "/admin/themes", f_act_remote, admin_jar, "",
+      "activate remote theme");
+  expect_get("200", G_BASE + "/", "", "GET / remote theme");
+  expect_body("Remote theme active", "remote theme not rendered after activation");
+  expect_post("303", G_BASE + "/admin/themes", f_act_default, admin_jar, "",
+      "activate default at end");
+  expect_eq(sql("select count(*) from seedpress_pages where slug='equipe-renomeada'"),
+      "1", "page not persisted in database");
+  let stored_body = sql("select body from seedpress_pages where slug='equipe-renomeada'");
+  if !text_contains(stored_body, "**dedicada**") {
+    fail("markdown not stored in database");
+  }
+
+  let dan = List[string]();
+  push(ref dan, "date"); push(ref dan, "-Is");
+  let dout = ""; let derr = ""; let dst = 0;
+  capture(dan, ref dout, ref derr, ref dst);
+  let summary_line = "public + i18n(content/UI/routing/pt-BR/en) + SEO/sitemap/robots + settings/theme + lifecycle(markdown/preview/revisions/trash/schedule/301) + taxonomies/search/menu + media + RBAC(users/reset) + XSS/CSRF + analytics(filters/export/retention/utm)/audit(retention)/2fa(recovery/reset) + import(json/wxr/markdown) + contact(csrf/antispam/moderation) + comments(moderated/antispam/external-api) + themes(activate/override/upload) + hooks(webhook) + admin_i18n(en/es/errors) + i18n(es) + ga4(snippet/csp) + plugins(content/html/event/toggle) + feed(rss/localized) + privacy(cookie/lgpd) + themes(marketplace/install) + cache(html/template/i18n)/prune + export + DB persistence";
+  let report = "seedpress-smoke-test " + text_trim(dout) + " ok\n" +
+      summary_line + "\n";
+  write_text(G_ROOT + "/build/smoke-latest.txt", report);
+  print(text_trim(report));
+  smk_cleanup();
+}

@@ -71,11 +71,12 @@
   override).
 - `data/cache/` — generated public HTML cache (ignored/gitignored); version
   token + hashed HTML entries (old `.html` entries pruned on bump).
-- `tools/` — `build.sh`, `migrate.sh`, `auth-bootstrap.sh`,
-  `auth-server.sh`, `smoke-test.sh`, `load-test.sh`, `load_client.sd`,
-  `smtp-test.sh`, `smtp_test_server.py`, `hook_test_server.py`,
-  `analytics-compact.sh`, `backup.sh`, `restore.sh`, `backup-drill.sh`,
-  `identity-config.sh`, `auth-link-identity.sh`, `load-test.sh`.
+- `tools/` — Seed tool scripts (`build.sd`, `serve.sd`, `migrate.sd`,
+  `auth-bootstrap.sd`, `auth-link-identity.sd`, `smoke-test.sd`, `smtp-test.sd`,
+  `load-test.sd`, `load_client.sd`, `hook_test_server.sd`,
+  `smtp_test_server.sd`, `static_test_server.sd`, `backup.sd`, `restore.sd`,
+  `backup-drill.sd`, `support/identity_config.sd`, `support/backup_lib.sd`);
+  `analytics-compact` is a `build/seedpress` subcommand.
 - `src/<package>/` — vendored SeedWeb/seed-libs snapshot (`seed.lock`,
   `VENDORED`); do not edit application logic there.
 

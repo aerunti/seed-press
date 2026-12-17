@@ -1,0 +1,386 @@
+#!/usr/bin/env seed
+// SeedPress load test: disposable PostgreSQL, built server, concurrent
+// keep-alive clients against a public route, latency histogram and throughput.
+// Usage: load-test.sd [clients] [requests-per-client] [path]
+import "std.os";
+import "../src/fs/src/fs.sd";
+import "../src/process/src/process.sd";
+import "../src/testkit/src/testkit.sd";
+import "../src/text/src/text.sd";
+import "support/identity_config.sd";
+
+let G_ROOT = "";
+let G_WORK = "";
+let G_PG = "";
+let G_SERVER_PID = 0;
+let G_SEED_LANG = "";
+let G_SEEDC = "";
+
+fn cleanup() {
+  if G_SERVER_PID > 0 {
+    let _killed = proc_kill(G_SERVER_PID, 9);
+    let _waited = proc_wait_timeout(G_SERVER_PID, 500);
+    G_SERVER_PID = 0;
+  }
+  if len(G_PG) > 0 {
+    let a = List[string]();
+    push(ref a, "podman"); push(ref a, "rm"); push(ref a, "-f"); push(ref a, G_PG);
+    let o = proc_options_new();
+    let r = proc_capture(a, ref o);
+  }
+  if len(G_WORK) > 0 {
+    tk_rm_rf(G_WORK);
+    G_WORK = "";
+  }
+}
+
+fn fail(message: string) {
+  print("load-test: FAIL - " + message);
+  cleanup();
+  exit(1);
+}
+
+fn capture(args: List[string], ref out: string, ref err: string,
+    ref status: int) {
+  let o = proc_options_new();
+  o.cap = 4194304;
+  let r = proc_capture(args, ref o);
+  out = r.stdout;
+  err = r.stderr;
+  status = r.status;
+}
+
+fn run_args(args: List[string]) -> int {
+  let out = ""; let err = ""; let status = 0;
+  capture(args, ref out, ref err, ref status);
+  return status;
+}
+
+fn text_file_or(path: string, fallback: string) -> string {
+  match fs_try_read_text(path) {
+    Result.Ok(text) => { return text; }
+    Result.Err(_) => { return fallback; }
+  }
+  return fallback;
+}
+
+fn parse_int(raw: string) -> int {
+  match text_to_int(text_trim(raw)) {
+    Option.Some(n) => { return n; }
+    Option.None => { return 0; }
+  }
+  return 0;
+}
+
+fn port_is_free(port: int) -> bool {
+  let address = buffer(4);
+  address[0] = 127; address[3] = 1;
+  match net_listen(address, port) {
+    Result.Ok(listener) => {
+      close(listener);
+      return true;
+    }
+    Result.Err(error) => { return false; }
+  }
+  return false;
+}
+
+fn curl_ok(url: string) -> bool {
+  let a = List[string]();
+  push(ref a, "curl"); push(ref a, "-s"); push(ref a, "-o"); push(ref a, "/dev/null");
+  push(ref a, "--max-time"); push(ref a, "2"); push(ref a, url);
+  return run_args(a) == 0;
+}
+
+fn wait_http(url: string, limit: int) -> bool {
+  let i = 0;
+  while i < limit {
+    if curl_ok(url) { return true; }
+    sleep_ms(500);
+    i = i + 1;
+  }
+  return false;
+}
+
+fn rss_mib(pid: int, key: string) -> int {
+  match fs_try_read_text("/proc/" + str(pid) + "/status") {
+    Result.Ok(text) => {
+      let lines = text_lines(text);
+      let i = 0;
+      while i < len(lines) {
+        let line = lines[i];
+        if text_starts_with(line, key + ":") {
+          let rest = text_trim(line[len(key) + 1..len(line)]);
+          let sp = text_find(rest, " ");
+          let digits = rest;
+          if sp >= 0 { digits = rest[0..sp]; }
+          return parse_int(digits) / 1024;
+        }
+        i = i + 1;
+      }
+    }
+    Result.Err(_) => { }
+  }
+  return 0;
+}
+
+fn main() {
+  let a = args();
+  let clients = 8;
+  let requests = 400;
+  let path_to_test = "/";
+  if len(a) >= 1 { clients = parse_int(a[0]); }
+  if len(a) >= 2 { requests = parse_int(a[1]); }
+  if len(a) >= 3 { path_to_test = a[2]; }
+  if clients < 1 || requests < 1 { fail("invalid clients/requests"); }
+
+  G_ROOT = identity_find_root();
+  if len(G_ROOT) == 0 { fail("seed.toml not found"); }
+  let _cd = chdir(G_ROOT);
+  G_SEED_LANG = env("SEED_LANG");
+  if len(G_SEED_LANG) == 0 {
+    if fs_is_dir(G_ROOT + "/../../seed-lang") {
+      G_SEED_LANG = G_ROOT + "/../../seed-lang";
+    } else {
+      G_SEED_LANG = "/opt/sandbox/seed-lang";
+    }
+  }
+  G_SEEDC = env("SEEDC");
+  if len(G_SEEDC) == 0 { G_SEEDC = G_SEED_LANG + "/.build/seedc"; }
+  let my_pid = pid();
+  let pg_port = 30000 + (my_pid % 20000);
+  let port = 18000 + (my_pid % 10000);
+  let pg_port_env = env("SEEDPRESS_LOAD_PG_PORT");
+  if len(pg_port_env) > 0 { pg_port = parse_int(pg_port_env); }
+  let port_env = env("SEEDPRESS_LOAD_PORT");
+  if len(port_env) > 0 { port = parse_int(port_env); }
+  G_PG = "seedpress-load-pg-" + str(my_pid);
+  G_WORK = tk_temp_dir("seedpress-load-");
+  let conninfo = "host=127.0.0.1 port=" + str(pg_port) +
+      " dbname=seedpress user=seedpress password=seed sslmode=disable connect_timeout=3";
+  let _mk = fs_mkdir(G_ROOT + "/build");
+
+  if !fs_is_file(G_ROOT + "/build/seedpress") {
+    let b = List[string]();
+    push(ref b, G_SEED_LANG + "/.build/seed_run");
+    push(ref b, "tools/build.sd");
+    let envs = List[string]();
+    let bo = proc_spawn_options_new();
+    bo.cwd = G_ROOT;
+    bo.stdout = G_WORK + "/build.log";
+    push(ref bo.env, "SEEDC=" + G_SEEDC);
+    match proc_spawn(b, ref bo) {
+      Result.Ok(bpid) => {
+        let rc = proc_wait_timeout(bpid, 180000);
+        if rc != 0 { fail("server build failed: " + text_file_or(G_WORK + "/build.log", "")); }
+      }
+      Result.Err(error) => { fail("server build spawn failed: " + error); }
+    }
+  }
+  if !fs_is_file(G_ROOT + "/build/load_client") {
+    let c = List[string]();
+    push(ref c, G_SEEDC); push(ref c, G_ROOT + "/tools/load_client.sd");
+    push(ref c, G_ROOT + "/build/load_client");
+    if run_args(c) != 0 { fail("load client build failed"); }
+    let ch = List[string]();
+    push(ref ch, "chmod"); push(ref ch, "+x"); push(ref ch, G_ROOT + "/build/load_client");
+    if run_args(ch) != 0 { fail("load client chmod failed"); }
+  }
+
+  if !port_is_free(pg_port) { fail("loopback port " + str(pg_port) + " is in use"); }
+  if !port_is_free(port) { fail("loopback port " + str(port) + " is in use"); }
+  print("load-test: starting disposable PostgreSQL on 127.0.0.1:" + str(pg_port));
+  let run = List[string]();
+  push(ref run, "podman"); push(ref run, "run"); push(ref run, "-d");
+  push(ref run, "--name"); push(ref run, G_PG);
+  push(ref run, "-e"); push(ref run, "POSTGRES_USER=seedpress");
+  push(ref run, "-e"); push(ref run, "POSTGRES_PASSWORD=seed");
+  push(ref run, "-e"); push(ref run, "POSTGRES_DB=seedpress");
+  push(ref run, "-p"); push(ref run, "127.0.0.1:" + str(pg_port) + ":5432");
+  push(ref run, "docker.io/library/postgres:16-alpine");
+  if run_args(run) != 0 { fail("podman run failed"); }
+  let ready = false;
+  let tries = 0;
+  while tries < 90 && !ready {
+    let chk = List[string]();
+    push(ref chk, "podman"); push(ref chk, "exec"); push(ref chk, G_PG);
+    push(ref chk, "pg_isready"); push(ref chk, "-U"); push(ref chk, "seedpress");
+    push(ref chk, "-d"); push(ref chk, "seedpress");
+    if run_args(chk) == 0 { ready = true; }
+    else { sleep_ms(500); tries = tries + 1; }
+  }
+  if !ready { fail("PostgreSQL did not become ready"); }
+
+  print("load-test: starting SeedPress on 127.0.0.1:" + str(port));
+  let server_args = List[string]();
+  push(ref server_args, G_ROOT + "/build/seedpress");
+  push(ref server_args, str(port));
+  push(ref server_args, conninfo);
+  push(ref server_args, "false");
+  push(ref server_args, "");
+  push(ref server_args, "");
+  push(ref server_args, "16384");
+  push(ref server_args, "1048576");
+  push(ref server_args, "5000");
+  push(ref server_args, "30000");
+  push(ref server_args, "false");
+  let so = proc_spawn_options_new();
+  so.cwd = G_ROOT;
+  so.stdout = G_WORK + "/server.log";
+  push(ref so.env, "SEEDPRESS_CACHE_DIR=" + G_WORK + "/cache");
+  push(ref so.env, "SEEDPRESS_ANALYTICS_LOG=" + G_WORK + "/analytics.log");
+  match proc_spawn(server_args, ref so) {
+    Result.Ok(spid) => { G_SERVER_PID = spid; }
+    Result.Err(error) => { fail("server spawn failed: " + error); }
+  }
+  let base = "http://127.0.0.1:" + str(port);
+  if !wait_http(base + "/health/live", 40) {
+    fail("server did not become live: " + text_file_or(G_WORK + "/server.log", ""));
+  }
+  if !wait_http(base + path_to_test, 20) {
+    fail("route " + path_to_test + " did not respond: " +
+        text_file_or(G_WORK + "/server.log", ""));
+  }
+  let rss_before = rss_mib(G_SERVER_PID, "VmRSS");
+
+  print("load-test: " + str(clients) + " clients x " + str(requests) +
+      " requests to " + path_to_test);
+  let client_pids = List[int]();
+  let start_ms = clock_monotonic_ms();
+  let i = 1;
+  while i <= clients {
+    let ca = List[string]();
+    push(ref ca, G_ROOT + "/build/load_client");
+    push(ref ca, str(port));
+    push(ref ca, path_to_test);
+    push(ref ca, str(requests));
+    push(ref ca, G_WORK + "/h" + str(i) + ".txt");
+    let co = proc_spawn_options_new();
+    co.cwd = G_ROOT;
+    co.stdout = G_WORK + "/c" + str(i) + ".log";
+    match proc_spawn(ca, ref co) {
+      Result.Ok(cpid) => { push(ref client_pids, cpid); }
+      Result.Err(error) => { fail("load client spawn: " + error); }
+    }
+    i = i + 1;
+  }
+  let client_fail = false;
+  i = 0;
+  while i < len(client_pids) {
+    let rc = proc_wait_timeout(get(ref client_pids, i), 180000);
+    if rc != 0 { client_fail = true; }
+    i = i + 1;
+  }
+  let end_ms = clock_monotonic_ms();
+  if client_fail { fail("a load client failed or timed out"); }
+  let rss_after = rss_mib(G_SERVER_PID, "VmRSS");
+  if !proc_alive(G_SERVER_PID) {
+    fail("server died under load: " + text_file_or(G_WORK + "/server.log", ""));
+  }
+  let histograms = "";
+  i = 1;
+  let found_hist = false;
+  while i <= clients {
+    let hpath = G_WORK + "/h" + str(i) + ".txt";
+    if fs_is_file(hpath) {
+      histograms = histograms + text_file_or(hpath, "");
+      found_hist = true;
+    }
+    i = i + 1;
+  }
+  if !found_hist { fail("no histogram"); }
+
+  let buckets = List[int]();
+  i = 0;
+  while i <= 1000 { push(ref buckets, 0); i = i + 1; }
+  let ok = 0; let bad = 0; let err = 0;
+  let lines = text_lines(histograms);
+  i = 0;
+  while i < len(lines) {
+    let line = lines[i];
+    let parts = text_split_all(line, " ");
+    if len(parts) >= 2 {
+      let tag = parts[0];
+      if tag == "ok" { ok = ok + parse_int(parts[1]); }
+      else if tag == "bad" { bad = bad + parse_int(parts[1]); }
+      else if tag == "err" { err = err + parse_int(parts[1]); }
+      else if tag == "b" && len(parts) >= 3 {
+        let bucket = parse_int(parts[1]);
+        if bucket < 0 { bucket = 0; }
+        if bucket > 1000 { bucket = 1000; }
+        buckets[bucket] = buckets[bucket] + parse_int(parts[2]);
+      }
+    }
+    i = i + 1;
+  }
+  let total = 0;
+  i = 0;
+  while i <= 1000 { total = total + buckets[i]; i = i + 1; }
+  if total == 0 { fail("no latency samples"); }
+  let p50 = 0; let p95 = 0; let p99 = 0; let cum = 0;
+  i = 0;
+  while i <= 1000 {
+    if buckets[i] > 0 {
+      cum = cum + buckets[i];
+      if p50 == 0 && cum * 100 >= total * 50 { p50 = i; }
+      if p95 == 0 && cum * 100 >= total * 95 { p95 = i; }
+      if p99 == 0 && cum * 100 >= total * 99 { p99 = i; }
+    }
+    i = i + 1;
+  }
+  let elapsed_ms = end_ms - start_ms;
+  if elapsed_ms < 0 { elapsed_ms = 0; }
+  let rps_x10 = 0;
+  if elapsed_ms > 0 { rps_x10 = total * 10000 / elapsed_ms; }
+  let rps = str(rps_x10 / 10) + "." + str(rps_x10 % 10);
+  let summary = "samples=" + str(total) + " ok=" + str(ok) + " bad=" +
+      str(bad) + " err=" + str(err) + " p50=" + str(p50) + "ms p95=" +
+      str(p95) + "ms p99=" + str(p99) + "ms elapsed_ms=" + str(elapsed_ms) +
+      " requests_per_sec=" + rps;
+  let peak = rss_mib(G_SERVER_PID, "VmHWM");
+  print("load-test: " + summary);
+  let errors = bad + err;
+  if errors * 100 > total { fail("error rate " + str(errors) + "/" + str(total) +
+      " exceeds 1%"); }
+
+  let wrk_line = "";
+  if len(proc_which("wrk")) > 0 {
+    let wa = List[string]();
+    push(ref wa, "wrk"); push(ref wa, "-t2"); push(ref wa, "-c20");
+    push(ref wa, "-d5s"); push(ref wa, base + path_to_test);
+    let wo = ""; let we = ""; let wst = 0;
+    capture(wa, ref wo, ref we, ref wst);
+    let wlines = text_lines(wo);
+    let wi = 0;
+    while wi < len(wlines) {
+      if text_contains(wlines[wi], "Requests/sec") {
+        let wp = text_split_all(text_trim(wlines[wi]), " ");
+        if len(wp) >= 2 {
+          let rps_val = get(ref wp, 1);
+          if len(rps_val) > 0 { wrk_line = "wrk_c20_rps=" + rps_val; }
+        }
+      }
+      wi = wi + 1;
+    }
+  }
+
+  let dan = List[string]();
+  push(ref dan, "date"); push(ref dan, "-Is");
+  let dout = ""; let derr = ""; let dst = 0;
+  capture(dan, ref dout, ref derr, ref dst);
+  let report = "seedpress-load-test " + text_trim(dout) + "\n" +
+      "path=" + path_to_test + " clients=" + str(clients) +
+      " requests_per_client=" + str(requests) + "\n" +
+      summary + "\n" +
+      "rss_before=" + str(rss_before) + "MiB rss_after=" + str(rss_after) +
+      "MiB peak_rss=" + str(peak) + "MiB\n";
+  if len(wrk_line) > 0 { report = report + wrk_line + "\n"; }
+  report = report + "gate_errors=ok\n";
+  match fs_write_text(G_ROOT + "/build/load-latest.txt", report) {
+    Result.Ok(written) => { }
+    Result.Err(error) => { fail("record load-latest: " + error); }
+  }
+  print(text_trim(report));
+  print("load-test: ok (recorded in build/load-latest.txt)");
+  cleanup();
+}

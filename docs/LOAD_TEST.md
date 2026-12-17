@@ -1,6 +1,6 @@
 # SeedPress load test (2026-12-16)
 
-Script: `bash tools/load-test.sh [clients] [requests-per-client] [path]`.
+Script: `seed tools/load-test.sd [clients] [requests-per-client] [path]`.
 It starts a disposable `postgres:16-alpine` Podman container, runs the built
 SeedPress server in the repository root, drives the Seed load client
 (`tools/load_client.sd`) with keep-alive HTTP/1.1 requests, records latency
@@ -14,7 +14,7 @@ KiB body / 5 s read / 30 s write limits.
 
 ## Final run
 
-Command: `bash tools/load-test.sh 32 250 /`
+Command: `seed tools/load-test.sd 32 250 /`
 
 - 32 clients × 250 requests = **8000 samples / 8000 ok**, 0 bad, 0 errors
 - p50 **38 ms**, p95 **50 ms**, p99 **59 ms**
@@ -47,12 +47,12 @@ cache invalidated by admin writes, and serving static/rendered pages from a
 cache or reverse proxy edge.
 
 Artifacts: `build/load-latest.txt` (local, gitignored); reproduce with the
-command above. `tools/smoke-test.sh` verifies the functional CMS flow
+command above. `tools/smoke-test.sd` verifies the functional CMS flow
 (`build/smoke-latest.txt`).
 
 ## Update — after P0 features and internal analytics (2026-12-17)
 
-Command: `bash tools/load-test.sh 32 250 /` (same host/Podman PostgreSQL 16,
+Command: `seed tools/load-test.sd 32 250 /` (same host/Podman PostgreSQL 16,
 32 workers; home now includes SEO/meta/layout changes and internal analytics
 append per public request).
 
@@ -68,7 +68,7 @@ append per public request).
 
 ## Update — after i18n and audit (2026-12-17)
 
-Command: `bash tools/load-test.sh 32 250 /` (same host; home now loads the
+Command: `seed tools/load-test.sd 32 250 /` (same host; home now loads the
 locale UI catalog and joins translation tables for pages/posts, plus audit and
 analytics on public requests).
 
@@ -90,7 +90,7 @@ authenticated/admin/search/media requests keep the normal DB path. Every admin
 mutation redirect calls `cms_cache_bump()`, rewriting `data/cache/version`, so
 old cache entries stop matching immediately.
 
-Command: `bash tools/load-test.sh 32 250 /` (same host).
+Command: `seed tools/load-test.sd 32 250 /` (same host).
 
 - 8000/8000 ok, 0 bad/err; p50/p95/p99 **7/11/13 ms**
 - elapsed 1929 ms, throughput **4147.2 req/s**; `wrk -t2 -c20 -d5s` **4260.45 req/s**
@@ -137,7 +137,7 @@ pruning HTML cache files). File-size overflow falls back to reading disk.
 `SEEDPRESS_TEMPLATE_DIR` / `SEEDPRESS_I18N_DIR` override template/catalog
 directories (used by the smoke regression).
 
-Regression (`tools/smoke-test.sh`, temp template/i18n copies): `/en/search`
+Regression (`tools/smoke-test.sd`, temp template/i18n copies): `/en/search`
 renders cached catalog; editing `i18n/en.tsv` on disk does not change the
 response while generation is unchanged; after an admin mutation bumps the
 generation, `/en/search` reflects the edited catalog. Passes.
@@ -272,7 +272,7 @@ google-analytics origins. Comment notifications use the same implicit-TLS SMTP
 env/CA as password reset (`cms_send_mail`): when `comment_notify_email` is set,
 new pending comments send a plain/HTML notification with post title/slug,
 author/body and `/admin/comments` link; failures are logged and never block
-comment storage. `tools/smtp-test.sh` verifies both reset and comment
+comment storage. `tools/smtp-test.sd` verifies both reset and comment
 notification emails end-to-end. Admin/external paths only; public cached/
 dynamic load numbers unchanged.
 
@@ -297,7 +297,7 @@ Migration `cms-contact-notify-v14` adds `contact_notify_email` (empty default).
 When configured in `/admin/settings`, contact submissions send a plain/HTML
 notification via the same implicit-TLS SMTP config (`cms_send_mail`) with
 name/email/subject/body and `/admin/messages` link; failures are logged and
-never block storage. `tools/smtp-test.sh` verifies reset + comment + contact
+never block storage. `tools/smtp-test.sd` verifies reset + comment + contact
 notification emails end-to-end. Operational documentation (`docs/DEPLOYMENT.md`)
 now includes systemd supervision, Caddy/nginx TLS proxy examples, health/log/
 metrics guidance, backup retention and restore drill procedures. Admin/ops
@@ -312,7 +312,7 @@ URL (optional HMAC-SHA256 `X-SeedPress-Signature`) and parses JSON
 `{"action":"approve|spam|pending"}`: `approve` stores directly approved,
 `spam` stores hidden with status `spam`, `pending`/errors/invalid JSON fail
 open to `pending`. Notification e-mail/webhook only fire for pending comments;
-auto-approved emits `comment.approved`. Smoke runs `tools/hook_test_server.py`
+auto-approved emits `comment.approved`. Smoke runs `tools/hook_test_server.sd`
 with `/moderation` returning spam for bodies containing SPAM and verifies a
 spam comment is stored hidden, absent publicly, visible/deletable in admin.
 Public cached/dynamic load paths unchanged.

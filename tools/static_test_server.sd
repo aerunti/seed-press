@@ -1,0 +1,56 @@
+#!/usr/bin/env seed
+// Tiny loopback static file server for tests (text files only).
+// Usage: static_test_server.sd PORT DIR
+import "std.os";
+import "../src/fs/src/fs.sd";
+import "../src/http/src/http.sd";
+import "../src/text/src/text.sd";
+
+fn st_reply(ref socket: file, status: string, content_type: string,
+    body: string) {
+  let response = "HTTP/1.1 " + status + "\r\nContent-Type: " + content_type +
+      "\r\nContent-Length: " + str(len(body)) +
+      "\r\nConnection: close\r\n\r\n" + body;
+  let _sent = http_write_all(ref socket, response);
+}
+
+fn main() {
+  let a = args();
+  if len(a) < 2 { die("usage: static_test_server.sd PORT DIR"); }
+  let port = int(get(ref a, 0));
+  let dir = get(ref a, 1);
+  let address = buffer(4);
+  address[0] = 127; address[3] = 1;
+  match net_listen(address, port) {
+    Result.Err(error) => { die("static_test_server: listen: " + error); }
+    Result.Ok(listener) => {
+      while true {
+        match net_accept(listener) {
+          Result.Err(error) => { break; }
+          Result.Ok(socket) => {
+            let request = http_read_request(ref socket);
+            if request.method == "GET" && len(request.target) > 1 &&
+               !text_contains(request.target, "..") {
+              let path = dir + request.target;
+              match fs_try_read_text(path) {
+                Result.Ok(body) => {
+                  let ctype = "text/plain; charset=utf-8";
+                  if text_ends_with(request.target, ".json") {
+                    ctype = "application/json";
+                  }
+                  st_reply(ref socket, "200 OK", ctype, body);
+                }
+                Result.Err(_) => {
+                  st_reply(ref socket, "404 Not Found", "text/plain", "not found");
+                }
+              }
+            } else {
+              st_reply(ref socket, "404 Not Found", "text/plain", "not found");
+            }
+            close(socket);
+          }
+        }
+      }
+    }
+  }
+}

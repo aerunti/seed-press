@@ -39,7 +39,7 @@ and outside version control. Wrappers read:
   `SEEDPRESS_SMTP_CA_FILE` (PEM root CA, default `data/mail-ca.pem`). Keep
   credentials in a private env file; the server verifies the SMTP chain against
   that CA and fails closed without sending if config/CA is invalid. Verify a
-  deployment's SMTP/CA/reset flow with `bash tools/smtp-test.sh` (local
+  deployment's SMTP/CA/reset flow with `seed tools/smtp-test.sd` (local
   self-signed implicit-TLS server) and a real test send before opening traffic.
 
 Terminate TLS at a maintained reverse proxy (usher/nginx/Apache/Caddy). Keep the
@@ -184,7 +184,7 @@ confirmation; it does not restore settings/menus/media binaries—use
 
 ## Upgrade
 
-1. Build and verify the new revision (`tools/build.sd`, `tools/smoke-test.sh`).
+1. Build and verify the new revision (`tools/build.sd`, `tools/smoke-test.sd`).
 2. Take a backup and preserve the current release/configuration.
 3. Review migrations; run `tools/migrate.sd` from the new release directory.
 4. Switch the service binary/current symlink atomically, restart and check

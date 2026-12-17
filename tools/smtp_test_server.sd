@@ -1,0 +1,230 @@
+#!/usr/bin/env seed
+// Minimal implicit-TLS SMTP test server (AUTH LOGIN, one message saved).
+// Usage: smtp_test_server.sd PORT CERT_PEM KEY_PEM OUT_MAIL
+// The key must be an EC P-256 key (SEC1 or PKCS#8), matching the pure-Seed
+// TLS server path used by SeedPress' own TLS implementation.
+import "std.os";
+import "../src/asn1/src/asn1.sd";
+import "../src/fs/src/fs.sd";
+import "../src/text/src/text.sd";
+import "../src/tls/src/tls.sd";
+import "../src/x509/src/x509.sd";
+
+const SMTP_TIMEOUT_MS = 8000;
+
+fn srv_find(hay: string, needle: string, from: int) -> int {
+  let n = len(needle);
+  if n == 0 { return from; }
+  let i = from;
+  while i + n <= len(hay) {
+    let j = 0;
+    while j < n && byte_at(hay, i + j) == byte_at(needle, j) { j = j + 1; }
+    if j == n { return i; }
+    i = i + 1;
+  }
+  return -1;
+}
+
+fn srv_upper(s: string) -> string {
+  let out = Buf();
+  let i = 0;
+  while i < len(s) {
+    let c = byte_at(s, i);
+    if c >= 97 && c <= 122 { append_u8(ref out, c - 32); }
+    else { append_u8(ref out, c); }
+    i = i + 1;
+  }
+  return str(bytes(out));
+}
+
+fn srv_starts_upper(upper: string, prefix: string) -> bool {
+  if len(upper) < len(prefix) { return false; }
+  let i = 0;
+  while i < len(prefix) {
+    if byte_at(upper, i) != byte_at(prefix, i) { return false; }
+    i = i + 1;
+  }
+  return true;
+}
+
+fn srv_reply(ref s: bytes, line: string) {
+  let _written = tls_write(ref s, bytes(line + "\r\n"), SMTP_TIMEOUT_MS);
+}
+
+fn srv_read_line(ref s: bytes, ref inbox: string, ref ok: bool) -> string {
+  let nl = srv_find(inbox, "\n", 0);
+  while nl < 0 {
+    if len(inbox) > 1048576 { ok = false; return ""; }
+    let chunk = tls_read(ref s, SMTP_TIMEOUT_MS);
+    if len(chunk) == 0 { ok = false; return ""; }
+    inbox = inbox + str(chunk);
+    nl = srv_find(inbox, "\n", 0);
+  }
+  let line = inbox[0..nl];
+  inbox = inbox[nl + 1..len(inbox)];
+  if len(line) > 0 && byte_at(line, len(line) - 1) == 13 {
+    line = line[0..len(line) - 1];
+  }
+  ok = true;
+  return line;
+}
+
+fn srv_scalar_copy(der: bytes, at: int, n: int, ref secret: bytes) -> bool {
+  if n != 32 { return false; }
+  let nz = false;
+  let i = 0;
+  while i < 32 {
+    secret[i] = der[at + i];
+    if der[at + i] != 0 { nz = true; }
+    i = i + 1;
+  }
+  return nz;
+}
+
+// P-256 scalar out of SEC1 ECPrivateKey or PKCS#8 PrivateKeyInfo.
+fn srv_ec_scalar(der: bytes, dlen: int, ref secret: bytes) -> bool {
+  let pos = 0; let tag = 0; let val = 0; let vlen = 0; let end = 0;
+  if !der_enter(ref der, ref pos, ref val, ref vlen, ref end) { return false; }
+  if end > dlen { return false; }
+  if !der_read(ref der, ref pos, ref tag, ref val, ref vlen) { return false; }
+  if tag != 2 { return false; }
+  if !der_read(ref der, ref pos, ref tag, ref val, ref vlen) { return false; }
+  if tag == 4 { return srv_scalar_copy(der, val, vlen, ref secret); }
+  if tag != 48 { return false; }
+  if !der_read(ref der, ref pos, ref tag, ref val, ref vlen) { return false; }
+  if tag != 4 { return false; }
+  let ipos = val;
+  let iend = 0;
+  if !der_enter(ref der, ref ipos, ref val, ref vlen, ref iend) { return false; }
+  let itag = 0; let ival = 0; let ivlen = 0;
+  if !der_read(ref der, ref ipos, ref itag, ref ival, ref ivlen) { return false; }
+  if itag != 2 { return false; }
+  if !der_read(ref der, ref ipos, ref itag, ref ival, ref ivlen) { return false; }
+  if itag != 4 { return false; }
+  return srv_scalar_copy(der, ival, ivlen, ref secret);
+}
+
+fn srv_tls_material(cert_path: string, key_path: string,
+    ref cert_der: bytes, ref cert_len: int, ref secret: bytes) -> bool {
+  if !file_exists(cert_path) || !file_exists(key_path) { return false; }
+  let cn = x509_pem_der(read_file(cert_path), ref cert_der);
+  if cn < 32 || cn > len(cert_der) { return false; }
+  cert_len = cn;
+  let kder = buffer(8192);
+  let kn = x509_pem_der(read_file(key_path), ref kder);
+  if kn < 32 { return false; }
+  return srv_ec_scalar(kder, kn, ref secret);
+}
+
+fn srv_append_mail(out_mail: string, lines: List[string]) {
+  let body = "";
+  let i = 0;
+  while i < len(lines) {
+    if i > 0 { body = body + "\n"; }
+    body = body + lines[i];
+    i = i + 1;
+  }
+  body = body + "\n---END-MESSAGE---\n";
+  match fs_append_text(out_mail, body) {
+    Result.Ok(written) => { }
+    Result.Err(error) => { die("smtp_test_server: mail write: " + error); }
+  }
+}
+
+fn srv_serve_session(ref s: bytes, out_mail: string) {
+  let inbox = "";
+  let data_mode = false;
+  let message = List[string]();
+  srv_reply(ref s, "220 smtp.test ESMTP ready");
+  while true {
+    let ok = false;
+    let line = srv_read_line(ref s, ref inbox, ref ok);
+    if !ok { return; }
+    if data_mode {
+      if line == "." {
+        data_mode = false;
+        srv_append_mail(out_mail, message);
+        srv_reply(ref s, "250 OK queued");
+      } else {
+        push(ref message, line);
+      }
+      continue;
+    }
+    let upper = srv_upper(line);
+    if srv_starts_upper(upper, "EHLO") || srv_starts_upper(upper, "HELO") {
+      srv_reply(ref s, "250-smtp.test");
+      srv_reply(ref s, "250 AUTH LOGIN");
+    } else if upper == "AUTH LOGIN" {
+      srv_reply(ref s, "334 VXNlcm5hbWU6");
+      let ok_user = false;
+      let user_line = srv_read_line(ref s, ref inbox, ref ok_user);
+      if !ok_user { return; }
+      srv_reply(ref s, "334 UGFzc3dvcmQ6");
+      let ok_pass = false;
+      let pass_line = srv_read_line(ref s, ref inbox, ref ok_pass);
+      if !ok_pass { return; }
+      srv_reply(ref s, "235 2.7.0 Authentication successful");
+    } else if srv_starts_upper(upper, "MAIL FROM") {
+      srv_reply(ref s, "250 OK");
+    } else if srv_starts_upper(upper, "RCPT TO") {
+      srv_reply(ref s, "250 OK");
+    } else if upper == "DATA" {
+      srv_reply(ref s, "354 End data with <CR><LF>.<CR><LF>");
+      message = List[string]();
+      data_mode = true;
+    } else if upper == "QUIT" {
+      srv_reply(ref s, "221 Bye");
+      return;
+    } else {
+      srv_reply(ref s, "250 OK");
+    }
+  }
+}
+
+fn main() {
+  let a = args();
+  if len(a) < 4 {
+    die("usage: smtp_test_server.sd PORT CERT_PEM KEY_PEM OUT_MAIL");
+  }
+  let port = int(get(ref a, 0));
+  let cert_path = get(ref a, 1);
+  let key_path = get(ref a, 2);
+  let out_mail = get(ref a, 3);
+  let cert_der = buffer(65536);
+  let cert_len = 0;
+  let secret = buffer(32);
+  if !srv_tls_material(cert_path, key_path, ref cert_der, ref cert_len,
+      ref secret) {
+    die("smtp_test_server: cannot load EC P-256 certificate/key");
+  }
+  let address = buffer(4);
+  address[0] = 127; address[3] = 1;
+  match net_listen(address, port) {
+    Result.Err(error) => { die("smtp_test_server: listen: " + error); }
+    Result.Ok(listener) => {
+      while true {
+        match net_accept(listener) {
+          Result.Err(error) => { break; }
+          Result.Ok(conn) => {
+            let fd = 0;
+            unsafe { fd = file_fd(conn); }
+            let s = tls_new();
+            let rc = 0 - 2;
+            let tries = 0;
+            while rc == 0 - 2 && tries < 2000 {
+              rc = tls_server_handshake(ref s, fd, cert_der[0..cert_len],
+                  secret, 10000);
+              if rc == 0 - 2 { sleep_ms(5); }
+              tries = tries + 1;
+            }
+            if rc == 0 {
+              srv_serve_session(ref s, out_mail);
+            }
+            tls_close(ref s);
+            close(conn);
+          }
+        }
+      }
+    }
+  }
+}

@@ -12,8 +12,8 @@ users/RBAC/reset-link + SMTP forgot-password tested end-to-end with local TLS
 SMTP, SEO, theme, backup/restore/export, JSON/WXR/Markdown import, smoke
 tests), i18n (public UI/content, pt-BR/en, locale routing) and internal
 analytics/audit are implemented and verified by
-`tools/smoke-test.sh`, `tools/smtp-test.sh`, `tools/backup-drill.sd` and
-`tools/load-test.sh`; analytics filters/export/retention/compaction/UTM+
+`tools/smoke-test.sd`, `tools/smtp-test.sd`, `tools/backup-drill.sd` and
+`tools/load-test.sd`; analytics filters/export/retention/compaction/UTM+
 referrer, external snippet, moderated comments, 2FA TOTP/recovery/admin reset,
 audit retention, local theme package activation/upload, admin UI
 pt-BR/en/es catalog, in-process local plugin API, RSS feed, privacy/cookie
@@ -53,8 +53,8 @@ P2 = later/only with validated demand.
 - [x] Documentation: `README.md`, `AGENTS.md`, `seedpress.md` (AI skill),
   `docs/ADMIN.md`, `docs/SECURITY.md`, `docs/CODEMAP.md`,
   `docs/LOAD_TEST.md`, `docs/PRD.md`, `docs/SPECS.md`, `docs/ROADMAP.md`.
-- [x] Reproducible `tools/smoke-test.sh` (22-case-like functional security
-  flow with disposable PostgreSQL) and `tools/load-test.sh` baseline:
+- [x] Reproducible `tools/smoke-test.sd` (22-case-like functional security
+  flow with disposable PostgreSQL) and `tools/load-test.sd` baseline:
   **801.7 req/s**, p50/p95/p99 38/50/59 ms, 0 errors, peak RSS 67 MiB on the
   lab host (32 clients/workers, DB-backed `/`); wrk c20 cross-check 789 req/s.
 - [x] GitHub repository `aerunti/seed-press` and showcase entry on
@@ -102,7 +102,7 @@ security review updated; docs/PRD/SPECS in sync.
   `smtp`/`tls`/`x509`) + password reset with one-time hashed token TTL ≤ 30 min,
   generic `/forgot-password` responses; admin copyable link remains as fallback.
   End-to-end verified against a local implicit-TLS SMTP test server with
-  self-signed CA (`tools/smtp-test.sh`).
+  self-signed CA (`tools/smtp-test.sd`).
 - [x] Admin dashboard counts; friendlier validation/error states.
 - [ ] Recent activity feed and richer editor (tables/simple blocks).
 
@@ -134,7 +134,7 @@ security review updated; docs/PRD/SPECS in sync.
   13 ms) because DB/route work dominates; see `docs/LOAD_TEST.md`.
 - [ ] External security audit commission/fix high/critical findings; release
   policy approval; production-like validation (proxy/TLS/backup/restore).
-- [x] Extended `tools/smoke-test.sh` for every new P0 flow
+- [x] Extended `tools/smoke-test.sd` for every new P0 flow
   (authz/CSRF/media/upload rejection/slug redirect/preview/revisions/
   schedule/taxonomies/users/reset/analytics/export).
 
@@ -203,9 +203,9 @@ tooling/documentation validated; external audit complete before stable tag.
   `cms-comments-v11`), admin moderation inbox `/admin/comments`
   (`cms.write`: approve/pending/delete, audited), approved comments escaped
   publicly; smoke covers the flow. Optional comment notification e-mail uses
-  the configured SMTP (`comment_notify_email`, `tools/smtp-test.sh`); optional
+  the configured SMTP (`comment_notify_email`, `tools/smtp-test.sd`); optional
   contact notification uses `contact_notify_email` (migration
-  `cms-contact-notify-v14`, `tools/smtp-test.sh`).
+  `cms-contact-notify-v14`, `tools/smtp-test.sd`).
 - [x] External comment moderation API (generic webhook): settings
   `comment_moderation_url`/`comment_moderation_secret` (migration
   `cms-comment-moderation-v15`), POST JSON `comment.moderate` with optional
@@ -284,7 +284,7 @@ tooling/documentation validated; external audit complete before stable tag.
   toggle-off and cache invalidation.
 - [x] Public theme registry/marketplace (PR-based): repository
   `aerunti/seedpress-themes` with `registry.json`, `themes/<slug>.zip.hex`
-  stored-ZIP packages, `tools/package_theme.py`, `tools/validate.py` and PR
+  stored-ZIP packages, `tools/package_theme.sd`, `tools/validate.sd` and PR
   template; submissions arrive by pull request. SeedPress setting
   `theme_registry_url` (default raw registry URL, HTTPS or loopback HTTP only)
   and `/admin/themes?marketplace=1` list validated entries; `install_remote`

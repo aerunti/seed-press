@@ -49,10 +49,11 @@ map.
     `admin_taxonomies.html`, `admin_menus.html`, `admin_users.html`,
     `admin_revisions.html`, `admin_analytics.html`, `admin_audit.html`,
     `admin_import.html`, `admin_editor.js`, `admin_media.js`.
-- `tools/` — `build.sh`, `migrate.sh`, `auth-bootstrap.sh`, `auth-server.sh`,
-  `smoke-test.sh`, `load-test.sh`, `load_client.sd`, `smtp-test.sh`,
-  `smtp_test_server.py`, `backup.sh`, `restore.sh`, `backup-drill.sh`,
-  config/identity helpers.
+- `tools/` — Seed tool scripts: `build.sd`, `serve.sd`, `migrate.sd`,
+  `auth-bootstrap.sd`, `auth-link-identity.sd`, `smoke-test.sd`, `smtp-test.sd`,
+  `load-test.sd`, `load_client.sd`, `hook_test_server.sd`,
+  `smtp_test_server.sd`, `static_test_server.sd`, `backup.sd`, `restore.sd`,
+  `backup-drill.sd`, `support/identity_config.sd`, `support/backup_lib.sd`.
 - `examples/auth_server/bootstrap.sd` — creates users/roles (`admin`/`editor`),
   enforces password length 12..1024 bytes from stdin.
 - `src/<package>/` — vendored SeedWeb/seed-libs packages (`seed.lock`,
@@ -145,7 +146,7 @@ tokens secret/short-lived. Login has persistent per-IP throttling.
    memory page (`src/sync`, fixed 32×24 KiB slots, generation bumped by
    `cms_cache_bump()`, overflow falls back to disk; `SEEDPRESS_TEMPLATE_DIR`/
    `SEEDPRESS_I18N_DIR` override sources). `/admin/import` also accepts
-   Markdown with optional front matter; `tools/smtp-test.sh` verifies SMTP reset
+   Markdown with optional front matter; `tools/smtp-test.sd` verifies SMTP reset
    over implicit TLS end-to-end.
 8. Event webhooks (v13): `hook_url`/`hook_secret`/`hook_events`; JSON POST
    events (`contact.received`, `comment.pending`, `comment.approved`) with
@@ -200,8 +201,8 @@ seed tools/migrate.sd        # applies identity + cms migrations/seed
 read -rs -p "Senha do admin: " PW; echo
 printf '%s\n' "$PW" | seed tools/auth-bootstrap.sd admin@example.test Admin admin
 seed tools/serve.sd    # default http://127.0.0.1:8081
-bash tools/smoke-test.sh     # disposable PostgreSQL; full P0/security flow
-bash tools/load-test.sh 32 250 /   # throughput/latency to DB-backed home
+seed tools/smoke-test.sd     # disposable PostgreSQL; full P0/security flow
+seed tools/load-test.sd 32 250 /   # throughput/latency to DB-backed home
 seed tools/backup-drill.sd          # backup/restore drill
 seed tools/backup.sd [OUT_DIR]
 seed tools/restore.sd BACKUP_DIR [CONNINFO]
@@ -215,7 +216,7 @@ filters/export/retention/compaction/UTM+referrer and external snippet/CSP,
 2FA TOTP login challenge, audit
 retention/prune and local theme activation/override, and template/i18n cache
 invalidation; SMTP E2E
-(`tools/smtp-test.sh`) passes; backup drill ok;
+(`tools/smtp-test.sd`) passes; backup drill ok;
 load with the public HTML cache + DB connection pool is **3822.3 req/s p95
 11 ms** (0 errors, 18 MiB peak RSS) and dynamic search **1333.3 req/s p95
 13 ms** (template/i18n shared cache neutral because DB/route work dominates;
@@ -274,7 +275,7 @@ Additional locales beyond en/pt-BR/es, media post-processing/malware scan,
 external security audit and production validation. RSS feed,
 privacy/cookie/LGPD helpers and the PR-based theme marketplace are implemented. Markdown subset has no raw HTML, tables, footnotes or image
 resizing. SMTP reset delivery is wired via env (`SEEDPRESS_SMTP_*`, implicit
-TLS only, CA file) and verified end-to-end by `tools/smtp-test.sh`;
+TLS only, CA file) and verified end-to-end by `tools/smtp-test.sd`;
 `/admin/import` supports JSON/WXR/Markdown front matter; reset links remain
 copyable from `/admin/users` as fallback. Cache pruning, PostgreSQL connection
 pooling and the shared-memory template/i18n cache (invalidated on admin

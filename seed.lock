@@ -224,8 +224,12 @@
     },
     "process": {
       "files": {
-        "src/process.sd": "cd133d129c4075c325ed99fc2460f6fcc82a756a0ee4c657c97aee0849a6a3e4",
-        "tests/process_test.sd": "cd71540e22d1d3df81e8c64752498273c97c14cc3a8ac2fd20f9c758c8d01b89"
+        "src/process.sd": "53b64a6a719a1c7c82c1ee96b15c8e4afe1e1b9bef3168c3e9ec8c9fa8cb3679",
+        "src/process_spawn.sd": "88db7c2e49c03880c005221ec811ee8b22ae7ff7cd6ae1ecd16a17edfd6c3ea7",
+        "src/process_spawn/linux.sd": "714ddfd47e749b548fe99f9414bd18e0bf540519ebf4473a5181753cbb87f6a2",
+        "src/process_spawn/macos.sd": "5312ed36928029ca57b03ba5b2007333f2675cc6e0cb5054e15045496647bbb1",
+        "src/process_spawn_posix.sd": "8db042f90d1f86233dc4a80c82728c1d68dfbb64cdbd70638334c818d58db8f8",
+        "tests/process_test.sd": "c11e53a409b38a2d01e702e65da093be881005f11547071dea23ade1dae3a355"
       },
       "path": "src/process",
       "version": "0.2.0"
@@ -298,7 +302,8 @@
         "src/web_auth_postgres_core.sd": "304aa0e0af99893bd2affbd91a3563e40ee9d505659d1dd7afbec039034ec712",
         "src/web_auth_postgres_libpq.sd": "61488077b43776fcdd97293d7507d35555a2bdb0445ea34cf537e487b1c79d9a",
         "tests/pg_integration.sd": "fe7f6ec001ff5356527d15a238bcc9ba9eb1ad13bcdb5a64f535941fee481178",
-        "tests/pg_jwks_native_test.sd": "e2b8f5840ddc9bc64d96e91379a5db8e86866ccac65ce570f1cf4567bd1ad328",
+        "tests/pg_jwks_native_test.sd": "7a806781a730915dd92c2ec2f700a95f70abfa3be694c036a3ffc90360ef6317",
+        "tests/run-postgres-integration.sd": "bda8b5c180c0782259ef52d8a23a8e3c3ca90b1ea8d0b88212aec2c004560957",
         "tests/web_auth_persist_concurrency_test.sd": "f77b1c576b26d5328927583ce52e3919bc302398ccbd77861903ffab2a5ff07e",
         "tests/web_auth_persist_test.sd": "54654b8fe3c81a5908683e2a3eda5f55ddb94d0837059ee99b150002877c7820",
         "tests/web_auth_postgres_libpq_test.sd": "60a85057c9229f93c299c2c572b4c0aaca0129da332608a585a893e34fc8b1de",

@@ -41,9 +41,9 @@ Read this file before working on SeedPress.
   snapshot.
 - Do not commit real `config/identity.env`, `.pgpass`, passwords or `build/`
   artifacts. Do not use the demo credentials in production.
-- Before finishing a change, run `bash tools/smoke-test.sh`, and `bash
+- Before finishing a change, run `seed tools/smoke-test.sd`, and `seed
   tools/backup-drill.sd` when touching backup/restore; if touching public
-  routes, analytics or workers run `bash tools/load-test.sh` and record the
+  routes, analytics or workers run `seed tools/load-test.sd` and record the
   delta. Update README, the skill, `docs/SECURITY.md`, `docs/CODEMAP.md` and
   `docs/ROADMAP.md` when the change affects them.
 - Keep generic reusable features in `seed-libs` first (e.g. analytics append

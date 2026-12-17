@@ -1,4 +1,4 @@
-// Load client for tools/load-test.sh: keep-alive requests on one loopback
+// Load client for tools/load-test.sd: keep-alive requests on one loopback
 // connection at a time, recording a millisecond latency histogram.
 //
 // Usage: load_client PORT PATH REQUESTS OUTFILE

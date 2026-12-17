@@ -63,7 +63,7 @@ Implemented and verified locally:
 - documentation (`README`, `AGENTS.md`, `seedpress.md` skill,
   `docs/ADMIN.md`, `docs/SECURITY.md`, `docs/CODEMAP.md`,
   `docs/LOAD_TEST.md`);
-- `tools/smoke-test.sh` and `tools/load-test.sh`; smoke covers RBAC, CSRF,
+- `tools/smoke-test.sd` and `tools/load-test.sd`; smoke covers RBAC, CSRF,
   XSS, Markdown in the database and rendering;
 - internal security review with CSP/frame/referrer headers and a minimum
   12-byte bootstrap password.

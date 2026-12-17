@@ -1,0 +1,70 @@
+#!/usr/bin/env seed
+// Tiny HTTP webhook receiver for tests: appends one JSON line per POST.
+// Usage: hook_test_server.sd PORT OUTFILE
+import "std.os";
+import "../src/fs/src/fs.sd";
+import "../src/http/src/http.sd";
+import "../src/json/src/json.sd";
+import "../src/text/src/text.sd";
+
+fn append_line(path: string, line: string) {
+  match fs_append_text(path, line) {
+    Result.Ok(written) => { }
+    Result.Err(error) => { die("hook_test_server: append: " + error); }
+  }
+}
+
+fn reply(ref socket: file, content_type: string, body: string) {
+  let response = "HTTP/1.1 200 OK\r\nContent-Type: " + content_type +
+      "\r\nContent-Length: " + str(len(body)) +
+      "\r\nConnection: close\r\n\r\n" + body;
+  let _sent = http_write_all(ref socket, response);
+}
+
+fn main() {
+  let a = args();
+  if len(a) < 2 {
+    die("usage: hook_test_server.sd PORT OUTFILE");
+  }
+  let port = int(get(ref a, 0));
+  let out = get(ref a, 1);
+  let address = buffer(4);
+  address[0] = 127; address[3] = 1;
+  match net_listen(address, port) {
+    Result.Err(error) => { die("hook_test_server: listen: " + error); }
+    Result.Ok(listener) => {
+      while true {
+        match net_accept(listener) {
+          Result.Err(error) => { break; }
+          Result.Ok(socket) => {
+            let request = http_read_request(ref socket);
+            if request.method == "POST" {
+              let event_name = http_header_value(request.headers,
+                  "x-seedpress-event");
+              let signature = http_header_value(request.headers,
+                  "x-seedpress-signature");
+              let record = "{\"path\": " + json_quote_string(request.target) +
+                  ", \"event\": " + json_quote_string(event_name) +
+                  ", \"signature\": " + json_quote_string(signature) +
+                  ", \"body\": " + json_quote_string(request.body) + "}\n";
+              append_line(out, record);
+              if request.target == "/moderation" {
+                let action = "pending";
+                if text_contains(request.body, "SPAM") { action = "spam"; }
+                reply(ref socket, "application/json",
+                    "{\"action\": \"" + action + "\"}");
+              } else {
+                reply(ref socket, "text/plain", "ok");
+              }
+            } else {
+              let response = "HTTP/1.1 405 Method Not Allowed\r\n" +
+                  "Content-Length: 0\r\nConnection: close\r\n\r\n";
+              let _sent = http_write_all(ref socket, response);
+            }
+            close(socket);
+          }
+        }
+      }
+    }
+  }
+}

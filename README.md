@@ -140,9 +140,9 @@ x86-64, PostgreSQL, loopback HTTP behind a TLS reverse proxy.
   `/admin/export` JSON content export, and `/admin/import` with JSON, WXR and
   Markdown front-matter validation, HTML→Markdown conversion, dry-run report
   and explicit confirmation (upsert by slug, no network media fetch).
-- **Tests**: `tools/smoke-test.sh` (disposable PostgreSQL, full P0 flow +
-  RBAC/CSRF/XSS/media/reset/analytics/import/cache), `tools/load-test.sh` and
-  `tools/smtp-test.sh` (self-signed implicit-TLS SMTP server → reset link →
+- **Tests**: `tools/smoke-test.sd` (disposable PostgreSQL, full P0 flow +
+  RBAC/CSRF/XSS/media/reset/analytics/import/cache), `tools/load-test.sd` and
+  `tools/smtp-test.sd` (self-signed implicit-TLS SMTP server → reset link →
   reset → login).
 
 ## Quick start
@@ -221,8 +221,8 @@ trusted proxy, body/header limits and OIDC. The default body limit is 1 MiB.
 ## Tests, load and operations
 
 ```sh
-bash tools/smoke-test.sh             # full functional/security flow
-bash tools/load-test.sh 32 250 /     # 32 clients x 250 requests against /
+seed tools/smoke-test.sd             # full functional/security flow
+seed tools/load-test.sd 32 250 /     # 32 clients x 250 requests against /
 seed tools/backup-drill.sd           # disposable PostgreSQL backup/restore
 seed tools/backup.sd [OUT_DIR]       # database dump + media archive + checksums
 seed tools/restore.sd BACKUP_DIR [CONNINFO]
