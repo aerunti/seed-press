@@ -90,8 +90,14 @@ rejected after use, expiry or account deactivation.
   creates an 8-hour revocable session.
 - Unauthenticated access to `/admin*` redirects `303` to `/login`.
 - `POST /logout` requires CSRF and ends the session; it then redirects to `/`.
-- **i18n**: settings `default_locale` and `supported_locales` (currently
-  `pt-BR`, `en`) select the unprefixed default language and available locales;
+- **i18n**: English is the default original language. Settings
+  `default_locale`, `supported_locales` and `admin_locale` accept `en`,
+  `pt-BR`, `es` (defaults `en`, `en,pt-BR,es`, `en`). Prefixed
+  `/pt-br/...`/`/es/...`/`/en/...` routes pin the language; unprefixed routes
+  auto-detect from `Accept-Language` (or `seedpress_lang` cookie) and fall back
+  to English. Seeded content and settings are English with 301 redirects from
+  old Portuguese slugs; original Portuguese content is seeded as pt-BR
+  translations.
   `admin_locale` selects the admin panel language (`pt-BR`, `en` or `es`;
   catalog `i18n/<locale>.tsv`, all `admin_*.html` templates and admin
   validation/error messages via `admin_err_*` keys). Public locales include

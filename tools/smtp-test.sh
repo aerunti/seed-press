@@ -88,14 +88,14 @@ CSRF=$(sed -n -e 's/.*name="csrf" value="\([^"]*\)".*/\1/p' "$WORK/login.html" |
   --data-urlencode "csrf=$CSRF" --data-urlencode 'email=admin@example.test' \
   --data-urlencode 'password=seedpress-smtp-newpass')" = 303 ] || fail "login with new password failed"
 # Comment notification through the same implicit-TLS SMTP config.
-curl -s -c "$WORK/comment.jar" -b "$WORK/comment.jar" "http://127.0.0.1:$PORT/blog/bem-vindo-ao-seedpress" -o "$WORK/post.html"
+curl -s -c "$WORK/comment.jar" -b "$WORK/comment.jar" "http://127.0.0.1:$PORT/blog/welcome-to-seedpress" -o "$WORK/post.html"
 C_CSRF=$(sed -n -e 's/.*name="csrf" value="\([^"]*\)".*/\1/p' "$WORK/post.html" | head -1)
 C_STARTED=$(sed -n -e 's/.*name="started" value="\([^"]*\)".*/\1/p' "$WORK/post.html" | head -1)
 C_PROOF=$(sed -n -e 's/.*name="proof" value="\([^"]*\)".*/\1/p' "$WORK/post.html" | head -1)
 C_POST=$(sed -n -e 's/.*name="post_id" value="\([^"]*\)".*/\1/p' "$WORK/post.html" | head -1)
 [ -n "$C_CSRF" ] && [ -n "$C_POST" ] || fail "comment form missing in SMTP test"
 sleep 2.2
-COMMENT_CODE=$(curl -s -b "$WORK/comment.jar" -D "$WORK/comment.headers" -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:$PORT/blog/bem-vindo-ao-seedpress/comments" \
+COMMENT_CODE=$(curl -s -b "$WORK/comment.jar" -D "$WORK/comment.headers" -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:$PORT/blog/welcome-to-seedpress/comments" \
   --data-urlencode "csrf=$C_CSRF" --data-urlencode 'name=Visitante SMTP' --data-urlencode 'email=visitante@example.test' \
   --data-urlencode 'body=Comentário SMTP teste' --data-urlencode 'website=' \
   --data-urlencode "started=$C_STARTED" --data-urlencode "proof=$C_PROOF" --data-urlencode "post_id=$C_POST")

@@ -354,3 +354,24 @@ switches admin_locale to es and verifies dashboard, settings and a Spanish
 validation error (`Retención inválida`). Comment/contact minimum fill-time
 trap raised from 1 s to 2 s (smoke/SMTP sleeps 2.2 s) to avoid scheduling
 flakiness under test load; cache/prune and public load paths unchanged.
+
+## Note — English default content + automatic language detection (2026-12-17)
+
+Migration `cms-english-default-v16` switches seeded/default `default_locale`
+and `admin_locale` from `pt-BR` to `en` (when still default), sets
+`supported_locales=en,pt-BR,es`, converts seeded settings copy and the seeded
+pages/post to English (`about`/`services`/`contact`/`welcome-to-seedpress`),
+adds 301 redirects from the old Portuguese slugs, and seeds `pt-BR`
+translations of that original content. `cms_ui_load` now falls back to
+`en.tsv` (not `pt-BR.tsv`).
+
+Unprefixed public routes resolve locale in `cms_context_locale`: explicit
+`/pt-br`/`/es`/`/en` prefixes win; otherwise a `seedpress_lang` cookie if
+present/supported; otherwise `Accept-Language` matching (`pt`→pt-BR,
+`es`→es, `en`→en) among supported locales; otherwise default (`en`). Public
+HTML cache keys include the sanitized `Accept-Language` tag for unprefixed
+paths so auto-detected variants are not mixed; cookie/query requests remain
+uncached. Smoke verifies English default home/page UI, pt-BR translated seeded
+page and content, `/pt-br/contact`, Accept-Language detection to pt-BR,
+English admin default, and admin pt-BR/en/es switching. Public load paths are
+unchanged for default English browsers.

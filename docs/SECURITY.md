@@ -227,6 +227,16 @@ include contact/comment PII (name/email/body) because that is the integration
 purpose; failures/status are logged without secrets and never block the user
 operation. No retry queue or inbound plugin execution.
 
+## English default + auto locale security note (2026-12-17)
+
+Locale selection for unprefixed routes uses explicit path prefix first, then a
+validated `seedpress_lang` cookie, then `Accept-Language` matching against
+supported locales; arbitrary locale strings are ignored and fall back to the
+default (`en`). Cached responses are keyed by sanitized `Accept-Language` for
+unprefixed paths; cookie/query requests bypass cache. Seeded content is
+English and pt-BR translations are ordinary rows; all still escaped/rendered
+through the same Markdown/template pipeline.
+
 ## Admin UI i18n note (2026-12-17)
 
 Admin catalog keys are trusted app files loaded like public catalogs; dynamic
@@ -307,7 +317,7 @@ UTM fields are not collected.
 Public `/contact` uses a per-form double-submit CSRF cookie
 (`seedweb_contact_csrf`, HttpOnly, 30 min) compared in constant time via the
 SeedWeb token helpers, plus a signed `started` timestamp/proof to reject very
-fast or stale submissions (≥1 s, ≤24 h). Antispam: hidden honeypot `website`
+fast or stale submissions (≥2 s, ≤24 h). Antispam: hidden honeypot `website`
 field (fake success, no write), per-client-key DB rate limit of 5 messages/hour
 using only a SHA-256 hash of the client key (no raw IP stored), and strict
 length/email validation. Output is escaped by templates (`web_template`), the

@@ -338,6 +338,26 @@ Implemented deviations/details from the target above:
   Public templates use `{{t_*}}` keys from the TSV catalogs; admin UI remains
   pt-BR for now.
 
+### English default + automatic locale detection (v16, implemented 2026-12-17)
+
+- Migration `cms-english-default-v16` updates seed default settings
+  (`default_locale`, `admin_locale` → `en`; `supported_locales` →
+  `en,pt-BR,es`), translates seeded settings/pages/post to English
+  (`about`/`services`/`contact`/`welcome-to-seedpress`), inserts 301 redirects
+  from old Portuguese slugs and seeds `pt-BR` translations for that content.
+- `cms_ui_load` base fallback catalog is `en.tsv`; defaults/fallbacks in
+  `cms_default_locale`, `cms_admin_locale`, `cms_base_context_locale` and
+  `cms_supported_locales` are English/`en,pt-BR,es`.
+- `cms_context_locale` precedence: path prefix (`/pt-br`, `/es`, `/en`) →
+  `seedpress_lang` cookie (if valid+supported) → `Accept-Language` match
+  (`pt`→pt-BR, `es`→es, `en`→en) → default locale. Public HTML cache key for
+  unprefixed paths includes the sanitized `Accept-Language` tag; cookie/query
+  requests bypass cache. Smoke verifies English default, pt-BR/es content+UI,
+  Accept-Language detection and cache/prune.
+- Default locale/admin selects support `en`/`pt-BR`/`es`; admin UI catalog
+  `es.tsv` covers all keys and `admin_locale=es` is selectable (settings render
+  + validation); comment/contact form minimum fill time raised to 2 s.
+
 ### Third locale `es` (implemented 2026-12-17)
 
 - `cms_locale_valid` allows `pt-BR`, `en`, `es`; `cms_admin_locale_valid`

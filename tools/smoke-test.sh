@@ -101,13 +101,13 @@ done
 # ---- public baseline -------------------------------------------------------
 expect_code 200 "http://127.0.0.1:$PORT/"
 grep -q 'SeedPress' "$WORK/body" || fail "home missing seed content"
-expect_code 200 "http://127.0.0.1:$PORT/pages/sobre"
+expect_code 200 "http://127.0.0.1:$PORT/pages/about"
 expect_code 200 "http://127.0.0.1:$PORT/blog"
-expect_code 200 "http://127.0.0.1:$PORT/blog/bem-vindo-ao-seedpress"
+expect_code 200 "http://127.0.0.1:$PORT/pt-br/blog/welcome-to-seedpress"
 expect_code 200 "http://127.0.0.1:$PORT/style.css"
 expect_code 200 "http://127.0.0.1:$PORT/favicon.svg"
 expect_code 200 "http://127.0.0.1:$PORT/sitemap.xml"
-grep -q '<urlset' "$WORK/body" && grep -q '/pages/sobre' "$WORK/body" || fail "sitemap missing pages"
+grep -q '<urlset' "$WORK/body" && grep -q '/pages/about' "$WORK/body" || fail "sitemap missing pages"
 expect_code 200 "http://127.0.0.1:$PORT/robots.txt"
 grep -q 'Disallow: /admin' "$WORK/body" || fail "robots missing admin disallow"
 expect_code 404 "http://127.0.0.1:$PORT/pages/nao-existe"
@@ -127,12 +127,12 @@ grep -q 'redefini' "$WORK/body" || true
 login "$WORK/admin.jar" admin@example.test seedpress-smoke-pass
 expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin"
 expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/analytics"
-grep -q 'Analytics interno' "$WORK/body" || fail "analytics dashboard missing"
+grep -q 'Internal analytics' "$WORK/body" || fail "analytics dashboard missing"
 [ -s "$WORK/analytics.log" ] || fail "analytics events not recorded"
 expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/analytics?range=7"
-grep -q '7 dias' "$WORK/body" || fail "analytics 7d filter missing"
+grep -q '7 days' "$WORK/body" || fail "analytics 7d filter missing"
 expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/analytics?range=30"
-grep -q '30 dias' "$WORK/body" || fail "analytics 30d filter missing"
+grep -q '30 days' "$WORK/body" || fail "analytics 30d filter missing"
 curl -s -e 'https://news.example/article' -o /dev/null "http://127.0.0.1:$PORT/?utm_source=newsletter&utm_medium=email&utm_campaign=launch"
 expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/analytics?range=7"
 grep -q 'newsletter' "$WORK/body" && grep -q 'news.example' "$WORK/body" && grep -q 'launch' "$WORK/body" || fail "analytics UTM/referrer aggregation missing"
@@ -160,7 +160,7 @@ SEEDPRESS_ANALYTICS_LOG="$WORK/cli-analytics.log" ./build/seedpress analytics-co
 grep -q 'analytics-compact ok' "$WORK/cli-compact.out" || fail "analytics-compact CLI output missing"
 grep -q "^$CLI_OLD" "$WORK/cli-analytics.log" && fail "analytics-compact CLI kept old raw line"
 grep -q "^$CLI_OLD" "$WORK/cli-analytics.log.days" || fail "analytics-compact CLI lost summary"
-expect_code 200 "http://127.0.0.1:$PORT/blog/bem-vindo-ao-seedpress"
+expect_code 200 "http://127.0.0.1:$PORT/pt-br/blog/welcome-to-seedpress"
 grep -q 'name="post_id"' "$WORK/body" && fail "comments enabled by default"
 expect_code 200 "http://127.0.0.1:$PORT/"
 grep -q 'plausible.io/js/script.js' "$WORK/body" && fail "external analytics enabled by default"
@@ -169,7 +169,7 @@ expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/setti
   --data-urlencode "csrf=$csrf" --data-urlencode 'site_name=SeedPress Teste' \
   --data-urlencode 'tagline=Modelo' --data-urlencode "site_url=http://127.0.0.1:$PORT" \
   --data-urlencode 'theme_color=#0f766e' --data-urlencode 'font_family=serif' \
-  --data-urlencode 'default_locale=pt-BR' --data-urlencode 'supported_locales=pt-BR,en' \
+  --data-urlencode 'default_locale=en' --data-urlencode 'supported_locales=en,pt-BR,es' --data-urlencode 'admin_locale=pt-BR' \
   --data-urlencode 'logo_url=' --data-urlencode 'favicon_url=' --data-urlencode 'social_image=' \
   --data-urlencode 'hero_title=Hero' --data-urlencode 'hero_text=Texto' \
   --data-urlencode 'footer_text=Rodape' --data-urlencode 'blog_title=Noticias' \
@@ -218,24 +218,27 @@ expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/pages
 expect_code 404 "http://127.0.0.1:$PORT/pages/equipe-renomeada"
 expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/pages/restore" --data-urlencode "csrf=$csrf" --data-urlencode "id=$eq_id"
 expect_code 200 "http://127.0.0.1:$PORT/pages/equipe-renomeada"
-# i18n: save English translation of the page and verify locale routing/UI
+# i18n: default content is English; save pt-BR translation and verify locale routing/UI
 expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/pages" \
-  --data-urlencode "csrf=$csrf" --data-urlencode "id=$eq_id" --data-urlencode 'locale=en' \
-  --data-urlencode 'slug=equipe-renomeada' --data-urlencode 'title=Our Team' \
+  --data-urlencode "csrf=$csrf" --data-urlencode "id=$eq_id" --data-urlencode 'locale=pt-BR' \
+  --data-urlencode 'slug=equipe-renomeada' --data-urlencode 'title=Nossa Equipe' \
   --data-urlencode 'published=1' --data-urlencode 'publish_at=' \
-  --data-urlencode 'meta_title=Team SEO' --data-urlencode 'meta_description=Team desc' --data-urlencode 'og_image=' \
-  --data-urlencode $'body=## Our Team\n\nTeam **dedicated** to projects.'
-expect_code 200 "http://127.0.0.1:$PORT/en/pages/equipe-renomeada"
-grep -q '<html lang="en">' "$WORK/body" && grep -q '<h1>Our Team</h1>' "$WORK/body" && grep -q '<strong>dedicated</strong>' "$WORK/body" && grep -q 'Back to the home page' "$WORK/body" || fail "english translation/UI missing"
+  --data-urlencode 'meta_title=Equipe SEO' --data-urlencode 'meta_description=Desc equipe' --data-urlencode 'og_image=' \
+  --data-urlencode $'body=## Nossa Equipe\n\nEquipe **dedicada** a projetos.'
+expect_code 200 "http://127.0.0.1:$PORT/pages/equipe-renomeada"
+grep -q '<html lang="en">' "$WORK/body" && grep -q 'Back to the home page' "$WORK/body" || fail "default English UI missing"
+expect_code 200 "http://127.0.0.1:$PORT/pt-br/pages/equipe-renomeada"
+grep -q '<html lang="pt-BR">' "$WORK/body" && grep -q '<h1>Nossa Equipe</h1>' "$WORK/body" && grep -q '<strong>dedicada</strong>' "$WORK/body" && grep -q 'Voltar para a página inicial' "$WORK/body" || fail "pt-BR translation/UI missing"
 expect_code 200 "http://127.0.0.1:$PORT/en"
 grep -q '<html lang="en">' "$WORK/body" && grep -q 'Institutional site' "$WORK/body" && grep -q 'Latest posts' "$WORK/body" || fail "english home UI missing"
-expect_code 200 "http://127.0.0.1:$PORT/pt-br/pages/equipe-renomeada"
-grep -q '<html lang="pt-BR">' "$WORK/body" && grep -q '<h1>Equipe</h1>' "$WORK/body" || fail "pt-BR locale route missing"
-expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/pages/edit?id=$eq_id&locale=en"
-grep -q 'value="Our Team"' "$WORK/body" || fail "translation admin form missing"
-grep -q 'hreflang="en"' <(curl -s "http://127.0.0.1:$PORT/pt-br/pages/equipe-renomeada") || fail "language switcher missing"
+# auto-detection from Accept-Language on unprefixed home
+curl -s -H 'Accept-Language: pt-BR,pt;q=0.9,en;q=0.5' "http://127.0.0.1:$PORT/" -o "$WORK/body"
+grep -q '<html lang="pt-BR">' "$WORK/body" && grep -q 'Site institucional' "$WORK/body" || fail "Accept-Language detection failed"
+expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/pages/edit?id=$eq_id&locale=pt-BR"
+grep -q 'value="Nossa Equipe"' "$WORK/body" || fail "translation admin form missing"
+grep -q 'hreflang="pt-BR"' <(curl -s "http://127.0.0.1:$PORT/en/pages/equipe-renomeada") || fail "language switcher missing"
 expect_code 200 "http://127.0.0.1:$PORT/sitemap.xml"
-grep -q "/en/pages/equipe-renomeada" "$WORK/body" || fail "sitemap missing translated page"
+grep -q "/pt-br/pages/equipe-renomeada" "$WORK/body" || fail "sitemap missing translated page"
 
 # scheduled post is not public before publish_at
 expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/posts" \
@@ -272,7 +275,7 @@ expect_code 200 "http://127.0.0.1:$PORT/search?q=forte"
 grep -q 'Post Tax' "$WORK/body" || fail "search missing post"
 expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/menus" \
   --data-urlencode "csrf=$csrf" --data-urlencode 'action=save' --data-urlencode 'id=0' \
-  --data-urlencode 'label=Contato Menu' --data-urlencode 'path=/pages/contato' --data-urlencode 'position=5'
+  --data-urlencode 'label=Contato Menu' --data-urlencode 'path=/pages/contact' --data-urlencode 'position=5'
 expect_code 200 "http://127.0.0.1:$PORT/"
 grep -q 'Contato Menu' "$WORK/body" || fail "menu item not rendered"
 
@@ -459,7 +462,7 @@ expect_code 403 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/impor
   --data-urlencode 'csrf=bad' --data-urlencode 'content=x' 
 
 # ---- contact form: CSRF, antispam, persistence and admin moderation --------
-expect_code 200 "http://127.0.0.1:$PORT/contact"
+expect_code 200 "http://127.0.0.1:$PORT/pt-br/contact"
 grep -q 'Enviar mensagem' "$WORK/body" && grep -q 'name="website"' "$WORK/body" || fail "contact form missing"
 expect_code 200 "http://127.0.0.1:$PORT/en/contact"
 grep -q 'Talk to the team' "$WORK/body" || fail "contact form en i18n missing"
@@ -475,32 +478,32 @@ for name in ("csrf", "started", "proof"):
     print(m.group(1) if m else "")
 PY
 }
-readarray -t CT < <(contact_get "http://127.0.0.1:$PORT/contact")
+readarray -t CT < <(contact_get "http://127.0.0.1:$PORT/pt-br/contact")
 CCSRF="${CT[0]}"; CSTARTED="${CT[1]}"; CPROOF="${CT[2]}"
 [ -n "$CCSRF" ] && [ -n "$CSTARTED" ] && [ -n "$CPROOF" ] || fail "contact hidden fields missing"
 sleep 2.2
-expect_code 303 -b "$CONTACT_JAR" -c "$CONTACT_JAR" -X POST "http://127.0.0.1:$PORT/contact" \
+expect_code 303 -b "$CONTACT_JAR" -c "$CONTACT_JAR" -X POST "http://127.0.0.1:$PORT/pt-br/contact" \
   --data-urlencode "csrf=$CCSRF" --data-urlencode 'name=Visitante Teste' \
   --data-urlencode 'email=visitante@example.test' --data-urlencode 'subject=Assunto teste' \
   --data-urlencode $'body=Mensagem de **contato**\nsegunda linha' \
   --data-urlencode 'website=' --data-urlencode "started=$CSTARTED" --data-urlencode "proof=$CPROOF"
 [ "$(sql "select count(*) from seedpress_contact_messages")" = 1 ] || fail "contact message not stored"
 [ "$(sql "select status from seedpress_contact_messages order by id desc limit 1")" = "new" ] || fail "contact status not new"
-expect_code 200 "http://127.0.0.1:$PORT/contact?sent=1"
+expect_code 200 "http://127.0.0.1:$PORT/pt-br/contact?sent=1"
 grep -q 'Mensagem recebida' "$WORK/body" || fail "contact success message missing"
 # honeypot: same-looking redirect, no new row
-readarray -t CT < <(contact_get "http://127.0.0.1:$PORT/contact")
+readarray -t CT < <(contact_get "http://127.0.0.1:$PORT/pt-br/contact")
 CCSRF="${CT[0]}"; CSTARTED="${CT[1]}"; CPROOF="${CT[2]}"
-expect_code 303 -b "$CONTACT_JAR" -X POST "http://127.0.0.1:$PORT/contact" \
+expect_code 303 -b "$CONTACT_JAR" -X POST "http://127.0.0.1:$PORT/pt-br/contact" \
   --data-urlencode "csrf=$CCSRF" --data-urlencode 'name=Bot' \
   --data-urlencode 'email=bot@example.test' --data-urlencode 'subject=Spam' \
   --data-urlencode 'body=Compra agora' --data-urlencode 'website=http://spam.test' \
   --data-urlencode "started=$CSTARTED" --data-urlencode "proof=$CPROOF"
 [ "$(sql "select count(*) from seedpress_contact_messages")" = 1 ] || fail "honeypot message stored"
 # time trap: submit immediately
-readarray -t CT < <(contact_get "http://127.0.0.1:$PORT/contact")
+readarray -t CT < <(contact_get "http://127.0.0.1:$PORT/pt-br/contact")
 CCSRF="${CT[0]}"; CSTARTED="${CT[1]}"; CPROOF="${CT[2]}"
-expect_code 422 -b "$CONTACT_JAR" -X POST "http://127.0.0.1:$PORT/contact" \
+expect_code 422 -b "$CONTACT_JAR" -X POST "http://127.0.0.1:$PORT/pt-br/contact" \
   --data-urlencode "csrf=$CCSRF" --data-urlencode 'name=Fast Bot' \
   --data-urlencode 'email=fast@example.test' --data-urlencode 'subject=Fast' \
   --data-urlencode 'body=too fast' --data-urlencode 'website=' \
@@ -519,10 +522,10 @@ expect_code 422 -b "$CONTACT_JAR" -X POST "http://127.0.0.1:$PORT/en/contact" \
 # per-IP rate limit (5 messages/hour)
 IPHASH=$(python3 -c 'import hashlib; print(hashlib.sha256(b"127.0.0.1").hexdigest())')
 sql "insert into seedpress_contact_messages (name,email,subject,body,ip_hash,created_at) select 'Rate','r@example.test','r','r','$IPHASH', cast(extract(epoch from clock_timestamp()) as bigint) from generate_series(1,5)" >/dev/null
-readarray -t CT < <(contact_get "http://127.0.0.1:$PORT/contact")
+readarray -t CT < <(contact_get "http://127.0.0.1:$PORT/pt-br/contact")
 CCSRF="${CT[0]}"; CSTARTED="${CT[1]}"; CPROOF="${CT[2]}"
 sleep 2.2
-expect_code 422 -b "$CONTACT_JAR" -X POST "http://127.0.0.1:$PORT/contact" \
+expect_code 422 -b "$CONTACT_JAR" -X POST "http://127.0.0.1:$PORT/pt-br/contact" \
   --data-urlencode "csrf=$CCSRF" --data-urlencode 'name=Rate Test' \
   --data-urlencode 'email=rate@example.test' --data-urlencode 'subject=Rate' \
   --data-urlencode 'body=rate limited' --data-urlencode 'website=' \
@@ -531,7 +534,7 @@ grep -q 'Muitas mensagens' "$WORK/body" || fail "contact rate limit message miss
 [ "$(sql "select count(*) from seedpress_contact_messages")" = 6 ] || fail "rate-limited message stored"
 sql "delete from seedpress_contact_messages where name='Rate'" >/dev/null
 # CSRF failure
-expect_code 403 -b "$CONTACT_JAR" -X POST "http://127.0.0.1:$PORT/contact" \
+expect_code 403 -b "$CONTACT_JAR" -X POST "http://127.0.0.1:$PORT/pt-br/contact" \
   --data-urlencode 'csrf=bad' --data-urlencode 'name=X' --data-urlencode 'email=x@example.test' \
   --data-urlencode 'subject=X' --data-urlencode 'body=X' --data-urlencode 'website=' \
   --data-urlencode 'started=1' --data-urlencode 'proof=bad'
@@ -563,7 +566,7 @@ expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/theme
 expect_code 200 "http://127.0.0.1:$PORT/"
 grep -q 'Dark theme active' "$WORK/body" && fail "default theme still using override"
 # ---- optional moderated comments -------------------------------------------
-expect_code 200 "http://127.0.0.1:$PORT/en/blog/bem-vindo-ao-seedpress"
+expect_code 200 "http://127.0.0.1:$PORT/en/blog/welcome-to-seedpress"
 grep -q 'Post comment' "$WORK/body" || fail "comments en form missing"
 CJAR="$WORK/comment.jar"
 comment_page() {
@@ -577,17 +580,17 @@ for name in ("csrf", "started", "proof", "post_id"):
     print(m.group(1) if m else "")
 PY
 }
-readarray -t CM < <(comment_page "http://127.0.0.1:$PORT/blog/bem-vindo-ao-seedpress")
+readarray -t CM < <(comment_page "http://127.0.0.1:$PORT/pt-br/blog/welcome-to-seedpress")
 CCSRF="${CM[0]}"; CSTARTED="${CM[1]}"; CPROOF="${CM[2]}"; CPOSTID="${CM[3]}"
 [ -n "$CCSRF" ] && [ -n "$CPROOF" ] && [ -n "$CPOSTID" ] || fail "comment hidden fields missing"
 sleep 2.2
-expect_code 303 -b "$CJAR" -c "$CJAR" -X POST "http://127.0.0.1:$PORT/blog/bem-vindo-ao-seedpress/comments" \
+expect_code 303 -b "$CJAR" -c "$CJAR" -X POST "http://127.0.0.1:$PORT/pt-br/blog/welcome-to-seedpress/comments" \
   --data-urlencode "csrf=$CCSRF" --data-urlencode 'name=Leitor Teste' \
   --data-urlencode 'email=leitor@example.test' --data-urlencode 'body=Comentário pendente <script>alert(1)</script>' \
   --data-urlencode 'website=' --data-urlencode "started=$CSTARTED" --data-urlencode "proof=$CPROOF" \
   --data-urlencode "post_id=$CPOSTID"
 [ "$(sql "select count(*) from seedpress_comments where status='pending'")" = 1 ] || fail "comment not stored pending"
-expect_code 200 "http://127.0.0.1:$PORT/blog/bem-vindo-ao-seedpress?comment=ok"
+expect_code 200 "http://127.0.0.1:$PORT/pt-br/blog/welcome-to-seedpress?comment=ok"
 grep -q 'aguardando moderação' "$WORK/body" || fail "comment pending message missing"
 grep -q 'Comentário pendente' "$WORK/body" && fail "pending comment shown publicly"
 expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/comments"
@@ -596,25 +599,25 @@ cid=$(sql "select id from seedpress_comments order by id desc limit 1")
 expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/comments" \
   --data-urlencode "csrf=$csrf" --data-urlencode 'action=approve' --data-urlencode "id=$cid"
 [ "$(sql "select status from seedpress_comments where id=$cid")" = approved ] || fail "comment approve failed"
-expect_code 200 "http://127.0.0.1:$PORT/blog/bem-vindo-ao-seedpress"
+expect_code 200 "http://127.0.0.1:$PORT/pt-br/blog/welcome-to-seedpress"
 grep -q 'Leitor Teste' "$WORK/body" && grep -q '&lt;script&gt;alert(1)&lt;/script&gt;' "$WORK/body" && ! grep -q '<script>alert(1)</script>' "$WORK/body" || fail "approved comment missing or not escaped"
 # honeypot
-readarray -t CM < <(comment_page "http://127.0.0.1:$PORT/blog/bem-vindo-ao-seedpress")
+readarray -t CM < <(comment_page "http://127.0.0.1:$PORT/pt-br/blog/welcome-to-seedpress")
 CCSRF="${CM[0]}"; CSTARTED="${CM[1]}"; CPROOF="${CM[2]}"; CPOSTID="${CM[3]}"
-expect_code 303 -b "$CJAR" -X POST "http://127.0.0.1:$PORT/blog/bem-vindo-ao-seedpress/comments" \
+expect_code 303 -b "$CJAR" -X POST "http://127.0.0.1:$PORT/pt-br/blog/welcome-to-seedpress/comments" \
   --data-urlencode "csrf=$CCSRF" --data-urlencode 'name=Bot' --data-urlencode 'email=' \
   --data-urlencode 'body=spam' --data-urlencode 'website=http://spam.test' \
   --data-urlencode "started=$CSTARTED" --data-urlencode "proof=$CPROOF" --data-urlencode "post_id=$CPOSTID"
 [ "$(sql "select count(*) from seedpress_comments")" = 1 ] || fail "comment honeypot stored spam"
 # time trap
-readarray -t CM < <(comment_page "http://127.0.0.1:$PORT/blog/bem-vindo-ao-seedpress")
+readarray -t CM < <(comment_page "http://127.0.0.1:$PORT/pt-br/blog/welcome-to-seedpress")
 CCSRF="${CM[0]}"; CSTARTED="${CM[1]}"; CPROOF="${CM[2]}"; CPOSTID="${CM[3]}"
-expect_code 303 -b "$CJAR" -X POST "http://127.0.0.1:$PORT/blog/bem-vindo-ao-seedpress/comments" \
+expect_code 303 -b "$CJAR" -X POST "http://127.0.0.1:$PORT/pt-br/blog/welcome-to-seedpress/comments" \
   --data-urlencode "csrf=$CCSRF" --data-urlencode 'name=Fast Bot' --data-urlencode 'email=' \
   --data-urlencode 'body=fast' --data-urlencode 'website=' \
   --data-urlencode "started=$CSTARTED" --data-urlencode "proof=$CPROOF" --data-urlencode "post_id=$CPOSTID"
 [ "$(sql "select count(*) from seedpress_comments")" = 1 ] || fail "fast comment stored"
-expect_code 403 -b "$CJAR" -X POST "http://127.0.0.1:$PORT/blog/bem-vindo-ao-seedpress/comments" \
+expect_code 403 -b "$CJAR" -X POST "http://127.0.0.1:$PORT/pt-br/blog/welcome-to-seedpress/comments" \
   --data-urlencode 'csrf=bad' --data-urlencode 'name=X' --data-urlencode 'email=' --data-urlencode 'body=X' \
   --data-urlencode 'website=' --data-urlencode 'started=1' --data-urlencode 'proof=bad' --data-urlencode 'post_id=1'
 expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/comments" \
@@ -622,16 +625,16 @@ expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/comme
 [ "$(sql "select count(*) from seedpress_comments")" = 0 ] || fail "comment delete failed"
 
 # external comment moderation API: responds spam -> stored hidden
-readarray -t CM < <(comment_page "http://127.0.0.1:$PORT/blog/bem-vindo-ao-seedpress")
+readarray -t CM < <(comment_page "http://127.0.0.1:$PORT/pt-br/blog/welcome-to-seedpress")
 CCSRF="${CM[0]}"; CSTARTED="${CM[1]}"; CPROOF="${CM[2]}"; CPOSTID="${CM[3]}"
 sleep 2.2
-expect_code 303 -b "$CJAR" -X POST "http://127.0.0.1:$PORT/blog/bem-vindo-ao-seedpress/comments" \
+expect_code 303 -b "$CJAR" -X POST "http://127.0.0.1:$PORT/pt-br/blog/welcome-to-seedpress/comments" \
   --data-urlencode "csrf=$CCSRF" --data-urlencode 'name=Spammer Externo' \
   --data-urlencode 'email=spam@example.test' --data-urlencode 'body=SPAM externo moderado' \
   --data-urlencode 'website=' --data-urlencode "started=$CSTARTED" --data-urlencode "proof=$CPROOF" \
   --data-urlencode "post_id=$CPOSTID"
 [ "$(sql "select count(*) from seedpress_comments where status='spam'")" = 1 ] || fail "external moderation spam status not stored"
-expect_code 200 "http://127.0.0.1:$PORT/blog/bem-vindo-ao-seedpress"
+expect_code 200 "http://127.0.0.1:$PORT/pt-br/blog/welcome-to-seedpress"
 grep -q 'SPAM externo moderado' "$WORK/body" && fail "spam comment shown publicly"
 expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/comments"
 grep -q 'SPAM externo moderado' "$WORK/body" && grep -q 'Spammer Externo' "$WORK/body" || fail "spam comment missing in admin"
@@ -712,7 +715,7 @@ expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/setti
   --data-urlencode "csrf=$csrf" --data-urlencode 'site_name=SeedPress Teste' \
   --data-urlencode 'tagline=Modelo' --data-urlencode "site_url=http://127.0.0.1:$PORT" \
   --data-urlencode 'theme_color=#0f766e' --data-urlencode 'font_family=serif' \
-  --data-urlencode 'default_locale=pt-BR' --data-urlencode 'supported_locales=pt-BR,en,es' \
+  --data-urlencode 'default_locale=en' --data-urlencode 'supported_locales=en,pt-BR,es' \
   --data-urlencode 'logo_url=' --data-urlencode 'favicon_url=' --data-urlencode 'social_image=' \
   --data-urlencode 'hero_title=Hero' --data-urlencode 'hero_text=Texto' \
   --data-urlencode 'footer_text=Rodape' --data-urlencode 'blog_title=Noticias' \
@@ -751,7 +754,7 @@ expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/setti
   --data-urlencode "csrf=$csrf" --data-urlencode 'site_name=SeedPress Teste' \
   --data-urlencode 'tagline=Modelo' --data-urlencode "site_url=http://127.0.0.1:$PORT" \
   --data-urlencode 'theme_color=#0f766e' --data-urlencode 'font_family=serif' \
-  --data-urlencode 'default_locale=pt-BR' --data-urlencode 'supported_locales=pt-BR,en,es' \
+  --data-urlencode 'default_locale=en' --data-urlencode 'supported_locales=en,pt-BR,es' \
   --data-urlencode 'logo_url=' --data-urlencode 'favicon_url=' --data-urlencode 'social_image=' \
   --data-urlencode 'hero_title=Hero' --data-urlencode 'hero_text=Texto' \
   --data-urlencode 'footer_text=Rodape' --data-urlencode 'blog_title=Noticias' \

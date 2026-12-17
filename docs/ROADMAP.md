@@ -1,6 +1,9 @@
 # SeedPress — Roadmap
 
-Status snapshot: 2026-12-17. Implementation progress: public HTML cache +
+Status snapshot: 2026-12-17. Original/default content and UI are English
+(`default_locale=en`, `admin_locale=en`, pt-BR original seeded translations and
+es catalog available; unprefixed routes auto-detect from `Accept-Language` or
+`seedpress_lang` cookie). Implementation progress: public HTML cache +
 pruning, PostgreSQL connection pooling (3822 req/s cached, 1333 req/s dynamic
 search p95 13 ms) and shared-memory template/i18n caching with generation
 invalidation; the 0.2 P0 feature set (content lifecycle, media,
@@ -222,6 +225,11 @@ tooling/documentation validated; external audit complete before stable tag.
   keys pt-BR/en, `cms_admin_t`, inserted in admin handlers) with smoke checking
   an English validation error. Remaining non-accented/static handler messages
   (if any) stay in code; see docs/SPECS.
+- [x] English is the default original language: migrations v16 convert seeded
+  content/settings to English (`cms-english-default-v16`, redirects old
+  pt-BR slugs, seeds pt-BR translations), default `en` public/admin catalogs,
+  `Accept-Language`/cookie auto-selection on unprefixed routes (cache key
+  includes language variant), `/pt-br` and `/es` explicit choices.
 - [x] Third locale `es`: `i18n/es.tsv` full catalog (public UI + admin UI
   keys + admin_err_* validation errors), `/es` routes (home/blog/post/
   comments/page/search/category/tag/contact), language switcher,

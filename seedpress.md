@@ -217,9 +217,12 @@ delta/earlier runs documented in `docs/LOAD_TEST.md`).
 
 ## i18n
 
-- UI catalogs: `i18n/pt-BR.tsv` and `i18n/en.tsv` (flat `key<TAB>text`, loaded
-  as `t_<key>` context keys; public templates use `{{t_key}}`). Admin UI
-  strings are still pt-BR.
+- English is the default original language (`default_locale=en`,
+  `admin_locale=en`); catalogs `i18n/en.tsv`, `i18n/pt-BR.tsv`, `i18n/es.tsv`
+  (flat `key<TAB>text`, loaded as `t_<key>` context keys; public templates use
+  `{{t_key}}`; admin templates use `t_admin_ui_*`). Prefixed routes pin a
+  locale; unprefixed routes auto-detect from `Accept-Language` /
+  `seedpress_lang` cookie or fall back to English.
 - Locale routing: default locale is unprefixed; `/en/...` and `/pt-br/...`
   prefixes select locale and handlers also emit localized canonical/OG/sitemap
   URLs/slug redirects. `default_locale` and `supported_locales` settings

@@ -458,9 +458,34 @@ pub fn cms_migrations_register(ref module_names: List[string],
   let v15 = List[string]();
   push(ref v15,
       "INSERT INTO seedpress_settings (key, value) VALUES ('comment_moderation_url', ''), ('comment_moderation_secret', '') ON CONFLICT (key) DO NOTHING");
+  if !web_modules_postgres_libpq_migration_register(ref module_names,
+      ref versions, ref migration_keys, ref statement_starts,
+      ref statement_counts, ref statements, "cms", 15, "cms-comment-moderation-v15", v15) {
+    return false;
+  }
+  let v16 = List[string]();
+  push(ref v16, "UPDATE seedpress_settings SET value = 'en' WHERE key = 'default_locale' AND value = 'pt-BR'");
+  push(ref v16, "UPDATE seedpress_settings SET value = 'en' WHERE key = 'admin_locale' AND value = 'pt-BR'");
+  push(ref v16, "UPDATE seedpress_settings SET value = 'en,pt-BR,es' WHERE key = 'supported_locales' AND value IN ('pt-BR,en', 'pt-BR,en,es')");
+  push(ref v16, "UPDATE seedpress_settings SET value = 'Institutional websites and blogs in Seed' WHERE key = 'tagline' AND value = 'Sites institucionais e blogs em Seed'");
+  push(ref v16, "UPDATE seedpress_settings SET value = 'Your institutional site, ready to adapt' WHERE key = 'hero_title' AND value = 'Seu site institucional, pronto para adaptar'");
+  push(ref v16, "UPDATE seedpress_settings SET value = 'A SeedPress model with pages, blog and content stored in a database.' WHERE key = 'hero_text' AND value = 'Um modelo SeedPress com páginas, blog e conteúdo guardado em banco de dados.'");
+  push(ref v16, "UPDATE seedpress_settings SET value = 'Built with Seed + SeedWeb' WHERE key = 'footer_text' AND value = 'Feito com Seed + SeedWeb'");
+  push(ref v16, "UPDATE seedpress_pages SET slug = 'about', title = 'About', body = 'SeedPress is a minimal CMS written in pure Seed, meant as a starting point for institutional websites.\n\nAll content on this page lives in PostgreSQL and can be edited in the admin panel.' WHERE slug = 'sobre' AND title = 'Sobre'");
+  push(ref v16, "UPDATE seedpress_pages SET slug = 'services', title = 'Services', body = 'Publishing institutional pages and blog posts with a sample layout.\n\nCustomize the theme in the admin panel or adapt the files in templates/ to match your project identity.' WHERE slug = 'servicos' AND title = 'Serviços'");
+  push(ref v16, "UPDATE seedpress_pages SET slug = 'contact', title = 'Contact', body = 'This is a sample site: replace this text with your organisation address, email and support channels.\n\nUse the admin panel at /admin to update this page.' WHERE slug = 'contato' AND title = 'Contato'");
+  push(ref v16, "UPDATE seedpress_posts SET slug = 'welcome-to-seedpress', title = 'Welcome to SeedPress', excerpt = 'A sample post stored in the database and published by the CMS.', body = 'This is the first SeedPress post.\n\nThe admin panel lets you create and edit blog posts and institutional pages.\n\nAdapt the layout in templates/ and the settings in /admin/settings to get started.' WHERE slug = 'bem-vindo-ao-seedpress' AND title = 'Bem-vindo ao SeedPress'");
+  push(ref v16, "INSERT INTO seedpress_redirects (from_path, to_path, created_at) SELECT '/pages/sobre', '/pages/about', CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT) WHERE EXISTS (SELECT 1 FROM seedpress_pages WHERE slug = 'about') ON CONFLICT (from_path) DO UPDATE SET to_path = EXCLUDED.to_path");
+  push(ref v16, "INSERT INTO seedpress_redirects (from_path, to_path, created_at) SELECT '/pages/servicos', '/pages/services', CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT) WHERE EXISTS (SELECT 1 FROM seedpress_pages WHERE slug = 'services') ON CONFLICT (from_path) DO UPDATE SET to_path = EXCLUDED.to_path");
+  push(ref v16, "INSERT INTO seedpress_redirects (from_path, to_path, created_at) SELECT '/pages/contato', '/pages/contact', CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT) WHERE EXISTS (SELECT 1 FROM seedpress_pages WHERE slug = 'contact') ON CONFLICT (from_path) DO UPDATE SET to_path = EXCLUDED.to_path");
+  push(ref v16, "INSERT INTO seedpress_redirects (from_path, to_path, created_at) SELECT '/blog/bem-vindo-ao-seedpress', '/blog/welcome-to-seedpress', CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT) WHERE EXISTS (SELECT 1 FROM seedpress_posts WHERE slug = 'welcome-to-seedpress') ON CONFLICT (from_path) DO UPDATE SET to_path = EXCLUDED.to_path");
+  push(ref v16, "INSERT INTO seedpress_page_translations (page_id, locale, title, body, meta_title, meta_description, updated_at) SELECT id, 'pt-BR', 'Sobre', 'O SeedPress é um CMS básico em Seed puro, pensado como ponto de partida para sites institucionais.\n\nTodo o conteúdo desta página fica no PostgreSQL e pode ser editado pelo painel administrativo.', '', '', CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT) FROM seedpress_pages WHERE slug = 'about' ON CONFLICT (page_id, locale) DO NOTHING");
+  push(ref v16, "INSERT INTO seedpress_page_translations (page_id, locale, title, body, meta_title, meta_description, updated_at) SELECT id, 'pt-BR', 'Serviços', 'Publicação de páginas institucionais e artigos de blog com um layout modelo.\n\nPersonalize o tema pelo painel ou adapte os arquivos em templates/ para a identidade do seu projeto.', '', '', CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT) FROM seedpress_pages WHERE slug = 'services' ON CONFLICT (page_id, locale) DO NOTHING");
+  push(ref v16, "INSERT INTO seedpress_page_translations (page_id, locale, title, body, meta_title, meta_description, updated_at) SELECT id, 'pt-BR', 'Contato', 'Este é um site modelo: troque este texto pelo endereço, e-mail e canais de atendimento da sua organização.\n\nUse o painel em /admin para atualizar esta página.', '', '', CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT) FROM seedpress_pages WHERE slug = 'contact' ON CONFLICT (page_id, locale) DO NOTHING");
+  push(ref v16, "INSERT INTO seedpress_post_translations (post_id, locale, title, excerpt, body, meta_title, meta_description, updated_at) SELECT id, 'pt-BR', 'Bem-vindo ao SeedPress', 'Um exemplo de artigo guardado no banco e publicado pelo CMS.', 'Este é o primeiro artigo do SeedPress.\n\nO painel administrativo permite criar e editar artigos do blog e páginas institucionais.\n\nAdapte o layout em templates/ e as configurações em /admin/settings para começar.', '', '', CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT) FROM seedpress_posts WHERE slug = 'welcome-to-seedpress' ON CONFLICT (post_id, locale) DO NOTHING");
   return web_modules_postgres_libpq_migration_register(ref module_names,
       ref versions, ref migration_keys, ref statement_starts,
-      ref statement_counts, ref statements, "cms", 15, "cms-comment-moderation-v15", v15);
+      ref statement_counts, ref statements, "cms", 16, "cms-english-default-v16", v16);
 }
 
 // ---- validation and persistence -------------------------------------------
@@ -615,14 +640,14 @@ fn cms_setting_get(conn: int, key: string, fallback: string) -> string {
 }
 
 fn cms_default_locale(conn: int) -> string {
-  let loc = cms_setting_get(conn, "default_locale", "pt-BR");
-  if !cms_locale_valid(loc) { loc = "pt-BR"; }
+  let loc = cms_setting_get(conn, "default_locale", "en");
+  if !cms_locale_valid(loc) { loc = "en"; }
   return loc;
 }
 
 fn cms_admin_locale(conn: int) -> string {
-  let loc = cms_setting_get(conn, "admin_locale", "pt-BR");
-  if !cms_admin_locale_valid(loc) { loc = "pt-BR"; }
+  let loc = cms_setting_get(conn, "admin_locale", "en");
+  if !cms_admin_locale_valid(loc) { loc = "en"; }
   return loc;
 }
 
@@ -663,7 +688,7 @@ pub fn cms_admin_t(conn: int, key: string) -> string {
 }
 
 fn cms_supported_locales(conn: int, ref out: List[string]) -> bool {
-  let raw = cms_setting_get(conn, "supported_locales", "pt-BR,en");
+  let raw = cms_setting_get(conn, "supported_locales", "en,pt-BR,es");
   let start = 0; let i = 0;
   while i <= len(raw) {
     if i == len(raw) || byte_at(raw, i) == 44 {
@@ -673,7 +698,7 @@ fn cms_supported_locales(conn: int, ref out: List[string]) -> bool {
     }
     i = i + 1;
   }
-  if len(out) == 0 { push(ref out, "pt-BR"); }
+  if len(out) == 0 { push(ref out, "en"); }
   return true;
 }
 
@@ -978,8 +1003,8 @@ fn cms_ui_load_file(locale: string, ref keys: List[string], ref values: List[str
 }
 
 fn cms_ui_load(locale: string, ref keys: List[string], ref values: List[string]) -> bool {
-  let _base = cms_ui_load_file("pt-BR", ref keys, ref values);
-  if locale != "pt-BR" { let _loc = cms_ui_load_file(locale, ref keys, ref values); }
+  let _base = cms_ui_load_file("en", ref keys, ref values);
+  if locale != "en" { let _loc = cms_ui_load_file(locale, ref keys, ref values); }
   return true;
 }
 
@@ -990,10 +1015,92 @@ fn cms_path_locale(path: string) -> string {
   return "";
 }
 
+fn cms_cookie_choice(cookie_header: string, name: string) -> string {
+  let needle = name + "=";
+  let i = 0;
+  while i + len(needle) <= len(cookie_header) {
+    let boundary = i == 0 || byte_at(cookie_header, i - 1) == 59 || byte_at(cookie_header, i - 1) == 32;
+    if boundary {
+      let j = 0;
+      while j < len(needle) && byte_at(cookie_header, i + j) == byte_at(needle, j) { j = j + 1; }
+      if j == len(needle) {
+        let start = i + len(needle);
+        let end = start;
+        while end < len(cookie_header) && byte_at(cookie_header, end) != 59 &&
+              byte_at(cookie_header, end) != 32 { end = end + 1; }
+        return cookie_header[start..end];
+      }
+    }
+    i = i + 1;
+  }
+  return "";
+}
+
+fn cms_accept_language_locale(header: string, supported: List[string]) -> string {
+  let seg = 0; let i = 0;
+  while i <= len(header) {
+    if i == len(header) || byte_at(header, i) == 44 {
+      let item = cms_trim_ws(header[seg..i]);
+      let semi = cms_find_sub(item, ";", 0);
+      if semi >= 0 { item = cms_trim_ws(item[0..semi]); }
+      let lang = "";
+      let k = 0;
+      while k < len(item) {
+        let c = byte_at(item, k);
+        if c >= 65 && c <= 90 { c = c + 32; }
+        if c >= 97 && c <= 122 {
+          lang = lang + "abcdefghijklmnopqrstuvwxyz"[c - 97..c - 96];
+        } else if c == 45 {
+          lang = lang + "-";
+        } else { break; }
+        k = k + 1;
+      }
+      if cms_starts_with(lang, "pt") {
+        if cms_list_has(supported, "pt-BR") { return "pt-BR"; }
+      } else if cms_starts_with(lang, "es") {
+        if cms_list_has(supported, "es") { return "es"; }
+      } else if cms_starts_with(lang, "en") {
+        if cms_list_has(supported, "en") { return "en"; }
+      }
+      seg = i + 1;
+    }
+    i = i + 1;
+  }
+  return "";
+}
+
 fn cms_context_locale(conn: int, context: WebRequestContext) -> string {
   let loc = cms_path_locale(context.path);
-  if len(loc) == 0 { loc = cms_default_locale(conn); }
-  return loc;
+  if len(loc) > 0 { return loc; }
+  let default_locale = cms_default_locale(conn);
+  let supported = List[string]();
+  cms_supported_locales(conn, ref supported);
+  let cookies = http_header_value(context.request.headers, "cookie");
+  let chosen = cms_cookie_choice(cookies, "seedpress_lang");
+  if len(chosen) > 0 && cms_locale_valid(chosen) && cms_list_has(supported, chosen) {
+    return chosen;
+  }
+  let header = http_header_value(context.request.headers, "accept-language");
+  let auto = cms_accept_language_locale(header, supported);
+  if len(auto) > 0 { return auto; }
+  return default_locale;
+}
+
+fn cms_cache_language_tag(request: HttpRequest) -> string {
+  let path = web_framework_request_path(request.target);
+  if len(cms_path_locale(path)) > 0 { return ""; }
+  let raw = http_header_value(request.headers, "accept-language");
+  let out = ""; let i = 0;
+  while i < len(raw) && i < 120 {
+    let c = byte_at(raw, i);
+    if c >= 65 && c <= 90 { c = c + 32; }
+    if (c >= 97 && c <= 122) || (c >= 48 && c <= 57) ||
+       c == 44 || c == 59 || c == 45 || c == 46 {
+      out = out + raw[i..i + 1];
+    }
+    i = i + 1;
+  }
+  return out;
 }
 
 fn cms_strip_locale(path: string) -> string {
@@ -1072,13 +1179,13 @@ fn cms_base_context_locale(conn: int, locale: string, path: string,
   cms_ensure(ref keys, ref values, "favicon_url", "");
   cms_ensure(ref keys, ref values, "social_image", "");
   cms_ensure(ref keys, ref values, "font_family", "system");
-  cms_ensure(ref keys, ref values, "default_locale", "pt-BR");
-  cms_ensure(ref keys, ref values, "supported_locales", "pt-BR,en");
+  cms_ensure(ref keys, ref values, "default_locale", "en");
+  cms_ensure(ref keys, ref values, "supported_locales", "en,pt-BR,es");
   cms_ensure(ref keys, ref values, "analytics_retention_days", "30");
   cms_ensure(ref keys, ref values, "audit_retention_days", "90");
   cms_ensure(ref keys, ref values, "analytics_provider", "off");
   cms_ensure(ref keys, ref values, "analytics_provider_id", "");
-  cms_ensure(ref keys, ref values, "admin_locale", "pt-BR");
+  cms_ensure(ref keys, ref values, "admin_locale", "en");
   cms_ensure(ref keys, ref values, "comments_enabled", "0");
   let default_locale = cms_default_locale(conn);
   if !cms_locale_valid(locale) { locale = default_locale; }
@@ -1338,7 +1445,8 @@ fn cms_cache_hit(request: HttpRequest, ref body: string) -> bool {
   if cms_find_sub(request.target, "?", 0) >= 0 { return false; }
   let path = web_framework_request_path(request.target);
   if !cms_cache_eligible(path) { return false; }
-  let key = cms_sha256_hex(request.target + "|" + cms_cache_version());
+  let key = cms_sha256_hex(request.target + "|" + cms_cache_version() +
+      "|" + cms_cache_language_tag(request));
   match try_read_file(cms_cache_dir() + "/" + key + ".html") {
     Result.Ok(value) => { body = value; return true; }
     Result.Err(error) => { return false; }
@@ -1354,7 +1462,8 @@ pub fn cms_public_cache_store(request: HttpRequest, status: int,
   if cms_find_sub(request.target, "?", 0) >= 0 { return; }
   let path = web_framework_request_path(request.target);
   if !cms_cache_eligible(path) { return; }
-  let key = cms_sha256_hex(request.target + "|" + cms_cache_version());
+  let key = cms_sha256_hex(request.target + "|" + cms_cache_version() +
+      "|" + cms_cache_language_tag(request));
   let _mk = fs_mkdir(cms_cache_dir());
   let _w = fs_write_text(cms_cache_dir() + "/" + key + ".html", body);
 }
