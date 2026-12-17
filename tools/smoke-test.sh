@@ -163,7 +163,8 @@ expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/setti
   --data-urlencode 'analytics_provider=plausible' --data-urlencode 'analytics_provider_id=smoke.example' \
   --data-urlencode 'comments_enabled=1' \
   --data-urlencode "hook_url=http://127.0.0.1:$HOOK_PORT/hook" --data-urlencode 'hook_secret=smoke-secret' \
-  --data-urlencode 'hook_events=contact.received,comment.pending'
+  --data-urlencode 'hook_events=contact.received,comment.pending' \
+  --data-urlencode "comment_moderation_url=http://127.0.0.1:$HOOK_PORT/moderation" --data-urlencode 'comment_moderation_secret=mod-secret'
 expect_code 200 "http://127.0.0.1:$PORT/"
 grep -q 'SeedPress Teste' "$WORK/body" && grep -q -- '--brand: #0f766e' "$WORK/body" && grep -q 'class="font-serif"' "$WORK/body" || fail "settings not applied"
 grep -q 'data-domain="smoke.example"' "$WORK/body" && grep -q 'https://plausible.io/js/script.js' "$WORK/body" || fail "external analytics snippet missing"
@@ -607,6 +608,25 @@ expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/comme
   --data-urlencode "csrf=$csrf" --data-urlencode 'action=delete' --data-urlencode "id=$cid"
 [ "$(sql "select count(*) from seedpress_comments")" = 0 ] || fail "comment delete failed"
 
+# external comment moderation API: responds spam -> stored hidden
+readarray -t CM < <(comment_page "http://127.0.0.1:$PORT/blog/bem-vindo-ao-seedpress")
+CCSRF="${CM[0]}"; CSTARTED="${CM[1]}"; CPROOF="${CM[2]}"; CPOSTID="${CM[3]}"
+sleep 1.2
+expect_code 303 -b "$CJAR" -X POST "http://127.0.0.1:$PORT/blog/bem-vindo-ao-seedpress/comments" \
+  --data-urlencode "csrf=$CCSRF" --data-urlencode 'name=Spammer Externo' \
+  --data-urlencode 'email=spam@example.test' --data-urlencode 'body=SPAM externo moderado' \
+  --data-urlencode 'website=' --data-urlencode "started=$CSTARTED" --data-urlencode "proof=$CPROOF" \
+  --data-urlencode "post_id=$CPOSTID"
+[ "$(sql "select count(*) from seedpress_comments where status='spam'")" = 1 ] || fail "external moderation spam status not stored"
+expect_code 200 "http://127.0.0.1:$PORT/blog/bem-vindo-ao-seedpress"
+grep -q 'SPAM externo moderado' "$WORK/body" && fail "spam comment shown publicly"
+expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/comments"
+grep -q 'SPAM externo moderado' "$WORK/body" && grep -q 'Spammer Externo' "$WORK/body" || fail "spam comment missing in admin"
+sid=$(sql "select id from seedpress_comments where status='spam' order by id desc limit 1")
+expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/comments" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'action=delete' --data-urlencode "id=$sid"
+[ "$(sql "select count(*) from seedpress_comments where status='spam'")" = 0 ] || fail "spam comment not deleted"
+
 # ---- runtime event webhooks (contact + comment) -------------------------
 for i in $(seq 1 30); do
   grep -q '"event": "contact.received"' "$WORK/hook.log" 2>/dev/null && grep -q '"event": "comment.pending"' "$WORK/hook.log" 2>/dev/null && break
@@ -692,5 +712,5 @@ stored_body=$(sql "select body from seedpress_pages where slug='equipe-renomeada
 printf '%s' "$stored_body" | grep -q '\*\*dedicada\*\*' || fail "markdown not stored in database"
 {
   echo "seedpress-smoke-test $(date -Is) ok"
-  echo "public + i18n(content/UI/routing/pt-BR/en) + SEO/sitemap/robots + settings/theme + lifecycle(markdown/preview/revisions/trash/schedule/301) + taxonomies/search/menu + media + RBAC(users/reset) + XSS/CSRF + analytics(filters/export/retention/utm)/audit(retention)/2fa(recovery/reset) + import(json/wxr/markdown) + contact(csrf/antispam/moderation) + comments(moderated/antispam) + themes(activate/override) + hooks(webhook) + admin_i18n(en/errors) + ga4(snippet/csp) + cache(html/template/i18n)/prune + export + DB persistence"
+  echo "public + i18n(content/UI/routing/pt-BR/en) + SEO/sitemap/robots + settings/theme + lifecycle(markdown/preview/revisions/trash/schedule/301) + taxonomies/search/menu + media + RBAC(users/reset) + XSS/CSRF + analytics(filters/export/retention/utm)/audit(retention)/2fa(recovery/reset) + import(json/wxr/markdown) + contact(csrf/antispam/moderation) + comments(moderated/antispam/external-api) + themes(activate/override) + hooks(webhook) + admin_i18n(en/errors) + ga4(snippet/csp) + cache(html/template/i18n)/prune + export + DB persistence"
 } | tee "$ROOT/build/smoke-latest.txt"

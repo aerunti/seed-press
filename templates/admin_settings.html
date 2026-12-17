@@ -17,6 +17,8 @@
       <label>{{t_admin_ui_comments_nav}} <select name="comments_enabled"><option value="0" {{#if comments_off_selected}}selected{{/if}}>Off</option><option value="1" {{#if comments_on_selected}}selected{{/if}}>On</option></select></label>
       <label>E-mail para notificar novos comentários (opcional) <input name="comment_notify_email" type="email" value="{{comment_notify_email}}" maxlength="320"></label>
       <label>E-mail para notificar mensagens de contato (opcional) <input name="contact_notify_email" type="email" value="{{contact_notify_email}}" maxlength="320"></label>
+      <label>URL de moderação externa de comentários (opcional; retorna JSON {"action":"approve|spam|pending"}) <input name="comment_moderation_url" value="{{comment_moderation_url}}" maxlength="500" placeholder="https://exemplo.com/moderate"></label>
+      <label>Secret da moderação de comentários (opcional; HMAC-SHA256) <input name="comment_moderation_secret" value="{{comment_moderation_secret}}" maxlength="200"></label>
       <label>Webhook URL (opcional; http/https) <input name="hook_url" value="{{hook_url}}" maxlength="500" placeholder="https://exemplo.com/hook"></label>
       <label>Webhook secret (opcional; HMAC-SHA256) <input name="hook_secret" value="{{hook_secret}}" maxlength="200"></label>
       <label>Eventos do webhook <small>separados por vírgula: contact.received,comment.pending,comment.approved</small><input name="hook_events" value="{{hook_events}}" maxlength="300"></label>

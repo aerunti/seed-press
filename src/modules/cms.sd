@@ -428,9 +428,17 @@ pub fn cms_migrations_register(ref module_names: List[string],
   let v14 = List[string]();
   push(ref v14,
       "INSERT INTO seedpress_settings (key, value) VALUES ('contact_notify_email', '') ON CONFLICT (key) DO NOTHING");
+  if !web_modules_postgres_libpq_migration_register(ref module_names,
+      ref versions, ref migration_keys, ref statement_starts,
+      ref statement_counts, ref statements, "cms", 14, "cms-contact-notify-v14", v14) {
+    return false;
+  }
+  let v15 = List[string]();
+  push(ref v15,
+      "INSERT INTO seedpress_settings (key, value) VALUES ('comment_moderation_url', ''), ('comment_moderation_secret', '') ON CONFLICT (key) DO NOTHING");
   return web_modules_postgres_libpq_migration_register(ref module_names,
       ref versions, ref migration_keys, ref statement_starts,
-      ref statement_counts, ref statements, "cms", 14, "cms-contact-notify-v14", v14);
+      ref statement_counts, ref statements, "cms", 15, "cms-comment-moderation-v15", v15);
 }
 
 // ---- validation and persistence -------------------------------------------
@@ -1528,16 +1536,11 @@ fn cms_hook_event_allowed(events: string, event: string) -> bool {
   return cms_list_has(items, event);
 }
 
-fn cms_hook_emit(conn: int, event: string, data_json: string) {
-  let url = cms_setting_get(conn, "hook_url", "");
-  if len(url) == 0 { return; }
-  let events = cms_setting_get(conn, "hook_events",
-      "contact.received,comment.pending,comment.approved");
-  if !cms_hook_event_allowed(events, event) { return; }
+fn cms_post_json_url(url: string, event: string, secret: string,
+    payload: string, ref response_body: string) -> int {
+  response_body = "";
   let parsed = http_parse_url(url);
-  if !parsed.valid { return; }
-  let payload = "{\"event\":" + cms_json_str(event) + ",\"time\":" +
-      str(time_now_seconds()) + ",\"data\":" + data_json + "}";
+  if !parsed.valid { return 0; }
   let host = parsed.host;
   let ip = 0;
   match net_ipv4_parse(host) {
@@ -1545,7 +1548,7 @@ fn cms_hook_emit(conn: int, event: string, data_json: string) {
     Result.Err(perr) => {
       match net_dns_ipv4_system(host) {
         Result.Ok(value) => { ip = value; }
-        Result.Err(error) => { print("hook " + event + " DNS failed: " + error); return; }
+        Result.Err(error) => { print("webhook " + event + " DNS failed: " + error); return 0; }
       }
     }
   }
@@ -1556,7 +1559,6 @@ fn cms_hook_emit(conn: int, event: string, data_json: string) {
   http_header_add(ref headers, "Content-Type", "application/json");
   http_header_add(ref headers, "User-Agent", "SeedPress-Hook/1");
   http_header_add(ref headers, "X-SeedPress-Event", event);
-  let secret = cms_setting_get(conn, "hook_secret", "");
   if len(secret) > 0 {
     let sig = text_hex_encode_string(hmac_sha256(bytes(secret), bytes(payload)));
     http_header_add(ref headers, "X-SeedPress-Signature", "sha256=" + sig);
@@ -1573,13 +1575,60 @@ fn cms_hook_emit(conn: int, event: string, data_json: string) {
     resp = http_request_ipv4(addr, parsed.port, host_header, "POST", path,
         headers, payload, 3000);
   }
-  if resp.status < 200 || resp.status >= 300 {
-    if len(resp.error) > 0 {
-      print("hook " + event + " failed: " + resp.error);
-    } else {
-      print("hook " + event + " failed: status " + str(resp.status));
-    }
+  if len(resp.error) > 0 {
+    print("webhook " + event + " failed: " + resp.error);
+    return 0;
   }
+  response_body = resp.body;
+  return resp.status;
+}
+
+fn cms_hook_emit(conn: int, event: string, data_json: string) {
+  let url = cms_setting_get(conn, "hook_url", "");
+  if len(url) == 0 { return; }
+  let events = cms_setting_get(conn, "hook_events",
+      "contact.received,comment.pending,comment.approved");
+  if !cms_hook_event_allowed(events, event) { return; }
+  let payload = "{\"event\":" + cms_json_str(event) + ",\"time\":" +
+      str(time_now_seconds()) + ",\"data\":" + data_json + "}";
+  let secret = cms_setting_get(conn, "hook_secret", "");
+  let resp_body = "";
+  let status = cms_post_json_url(url, event, secret, payload, ref resp_body);
+  if status < 200 || status >= 300 {
+    print("hook " + event + " failed: status " + str(status));
+  }
+}
+
+fn cms_comment_moderate(conn: int, post_id: int, post_slug: string,
+    post_title: string, name: string, email: string, body: string) -> string {
+  let url = cms_setting_get(conn, "comment_moderation_url", "");
+  if len(url) == 0 { return "pending"; }
+  let secret = cms_setting_get(conn, "comment_moderation_secret", "");
+  let payload = "{\"event\":\"comment.moderate\",\"time\":" +
+      str(time_now_seconds()) + ",\"data\":{\"post_id\":" + str(post_id) +
+      ",\"post_slug\":" + cms_json_str(post_slug) + ",\"post_title\":" +
+      cms_json_str(post_title) + ",\"author\":" + cms_json_str(name) +
+      ",\"email\":" + cms_json_str(email) + ",\"body\":" + cms_json_str(body) + "}}";
+  let resp_body = "";
+  let status = cms_post_json_url(url, "comment.moderate", secret, payload,
+      ref resp_body);
+  if status < 200 || status >= 300 { return "pending"; }
+  let action = "pending";
+  let doc = json_new();
+  match json_try_parse(ref doc, resp_body, 4096, 8) {
+    Result.Ok(valid) => {
+      if json_kind(ref doc, 0) == 6 {
+        let idx = json_object_get(ref doc, 0, "action");
+        if idx >= 0 && json_kind(ref doc, idx) == 4 {
+          let raw = json_string(ref doc, idx);
+          if raw == "approve" || raw == "approved" { action = "approved"; }
+          else if raw == "spam" { action = "spam"; }
+        }
+      }
+    }
+    Result.Err(error) => { action = "pending"; }
+  }
+  return action;
 }
 
 fn cms_comments_enabled(conn: int) -> bool {
@@ -1619,16 +1668,21 @@ pub fn cms_comment_store(conn: int, post_id: int, name_raw: string,
      db_as_int(db_result_value(ref recent, 0, 0)) >= 5 {
     return 2;
   }
+  let moderation = cms_comment_moderate(conn, post_id, post_slug, post_title,
+      name, email, body);
+  let approved_at = 0;
+  if moderation == "approved" { approved_at = now; }
   let ins = List[DbValue]();
   push(ref ins, db_int(post_id)); push(ref ins, db_text(name));
   push(ref ins, db_text(email)); push(ref ins, db_text(body));
   push(ref ins, db_text(ip_hash)); push(ref ins, db_int(now));
+  push(ref ins, db_text(moderation)); push(ref ins, db_int(approved_at));
   let r = pgf_run(conn,
-      "INSERT INTO seedpress_comments (post_id, author_name, author_email, body, ip_hash, created_at) VALUES ($1, $2, $3, $4, $5, $6)",
+      "INSERT INTO seedpress_comments (post_id, author_name, author_email, body, ip_hash, created_at, status, approved_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
       ins);
   if !db_result_ok(ref r) { return 3; }
   let notify_to = cms_setting_get(conn, "comment_notify_email", "");
-  if len(notify_to) > 0 {
+  if len(notify_to) > 0 && moderation == "pending" {
     let keys = List[string](); let values = List[string]();
     let _s = cms_settings_load(conn, ref keys, ref values);
     let base = cms_base_url(keys, values);
@@ -1651,7 +1705,11 @@ pub fn cms_comment_store(conn: int, post_id: int, name_raw: string,
       ",\"post_title\":" + cms_json_str(post_title) + ",\"author\":" +
       cms_json_str(name) + ",\"email\":" + cms_json_str(email) +
       ",\"body\":" + cms_json_str(body) + "}";
-  cms_hook_emit(conn, "comment.pending", hook_data);
+  if moderation == "pending" {
+    cms_hook_emit(conn, "comment.pending", hook_data);
+  } else if moderation == "approved" {
+    cms_hook_emit(conn, "comment.approved", hook_data);
+  }
   return 0;
 }
 
@@ -2912,6 +2970,10 @@ fn cms_admin_settings(conn: int, csrf: string, error_text: string) -> CmsReply {
   }
   cms_set_ctx(ref keys, ref values, "contact_notify_email",
       cms_setting_get(conn, "contact_notify_email", ""));
+  cms_set_ctx(ref keys, ref values, "comment_moderation_url",
+      cms_setting_get(conn, "comment_moderation_url", ""));
+  cms_set_ctx(ref keys, ref values, "comment_moderation_secret",
+      cms_setting_get(conn, "comment_moderation_secret", ""));
   cms_set_ctx(ref keys, ref values, "hook_url",
       cms_setting_get(conn, "hook_url", ""));
   cms_set_ctx(ref keys, ref values, "hook_secret",
@@ -3329,7 +3391,7 @@ fn cms_admin_settings_save(context: WebRequestContext, conn: int,
   let provider_raw = ""; let provider_id_raw = ""; let admin_locale_raw = "";
   let comments_enabled_raw = ""; let notify_email_raw = "";
   let hook_url_raw = ""; let hook_secret_raw = ""; let hook_events_raw = "";
-  let contact_notify_raw = "";
+  let contact_notify_raw = ""; let moderation_url_raw = ""; let moderation_secret_raw = "";
   if !cms_required_field(form, "csrf", ref submitted) ||
      !cms_required_field(form, "site_name", ref site_name) ||
      !cms_required_field(form, "tagline", ref tagline) ||
@@ -3353,7 +3415,9 @@ fn cms_admin_settings_save(context: WebRequestContext, conn: int,
      !cms_optional_field(form, "hook_url", ref hook_url_raw) ||
      !cms_optional_field(form, "hook_secret", ref hook_secret_raw) ||
      !cms_optional_field(form, "hook_events", ref hook_events_raw) ||
-     !cms_optional_field(form, "contact_notify_email", ref contact_notify_raw) {
+     !cms_optional_field(form, "contact_notify_email", ref contact_notify_raw) ||
+     !cms_optional_field(form, "comment_moderation_url", ref moderation_url_raw) ||
+     !cms_optional_field(form, "comment_moderation_secret", ref moderation_secret_raw) {
     return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_007"));
   }
   if !cms_csrf_ok(context, have_csrf, csrf, csrf_hash, submitted) {
@@ -3438,6 +3502,23 @@ fn cms_admin_settings_save(context: WebRequestContext, conn: int,
       !web_auth_postgres_libpq_email_valid(contact_notify_email)) {
     return cms_admin_settings(conn, csrf, cms_admin_t(conn, "admin_err_notify"));
   }
+  let moderation_url = cms_setting_get(conn, "comment_moderation_url", "");
+  let moderation_secret = cms_setting_get(conn, "comment_moderation_secret", "");
+  if cms_find_sub(form, "comment_moderation_url=", 0) >= 0 {
+    moderation_url = cms_trim_ws(moderation_url_raw);
+  }
+  if cms_find_sub(form, "comment_moderation_secret=", 0) >= 0 {
+    moderation_secret = cms_trim_ws(moderation_secret_raw);
+  }
+  if len(moderation_url) > 0 {
+    let parsed_mod = http_parse_url(moderation_url);
+    if !parsed_mod.valid || len(moderation_url) > 500 {
+      return cms_admin_settings(conn, csrf, cms_admin_t(conn, "admin_err_hook"));
+    }
+  }
+  if len(moderation_secret) > 200 {
+    return cms_admin_settings(conn, csrf, cms_admin_t(conn, "admin_err_hook"));
+  }
   let hook_url = cms_setting_get(conn, "hook_url", "");
   let hook_secret = cms_setting_get(conn, "hook_secret", "");
   let hook_events = cms_setting_get(conn, "hook_events",
@@ -3483,7 +3564,9 @@ fn cms_admin_settings_save(context: WebRequestContext, conn: int,
      !cms_setting_set(conn, "hook_url", hook_url) ||
      !cms_setting_set(conn, "hook_secret", hook_secret) ||
      !cms_setting_set(conn, "hook_events", hook_events) ||
-     !cms_setting_set(conn, "contact_notify_email", contact_notify_email) {
+     !cms_setting_set(conn, "contact_notify_email", contact_notify_email) ||
+     !cms_setting_set(conn, "comment_moderation_url", moderation_url) ||
+     !cms_setting_set(conn, "comment_moderation_secret", moderation_secret) {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
         cms_admin_t(conn, "admin_err_038"));
   }

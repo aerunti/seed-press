@@ -17,10 +17,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
         }
         with open(out, "a", encoding="utf-8") as fh:
             fh.write(json.dumps(rec) + "\n")
+        ans = b"ok"
+        if self.path == "/moderation":
+            action = "spam" if "SPAM" in body else "pending"
+            ans = json.dumps({"action": action}).encode()
         self.send_response(200)
-        self.send_header("Content-Length", "2")
+        self.send_header("Content-Type", "application/json" if self.path == "/moderation" else "text/plain")
+        self.send_header("Content-Length", str(len(ans)))
         self.end_headers()
-        self.wfile.write(b"ok")
+        self.wfile.write(ans)
     def log_message(self, fmt, *args):
         pass
 

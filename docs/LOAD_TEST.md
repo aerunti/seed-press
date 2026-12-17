@@ -301,3 +301,17 @@ notification emails end-to-end. Operational documentation (`docs/DEPLOYMENT.md`)
 now includes systemd supervision, Caddy/nginx TLS proxy examples, health/log/
 metrics guidance, backup retention and restore drill procedures. Admin/ops
 only; public cached/dynamic load numbers unchanged.
+
+## Note — external comment moderation API (2026-12-17)
+
+Migration `cms-comment-moderation-v15` adds `comment_moderation_url` and
+`comment_moderation_secret`. When configured, comment submission POSTs
+`{"event":"comment.moderate","time","data":{post/author/email/body}}` to that
+URL (optional HMAC-SHA256 `X-SeedPress-Signature`) and parses JSON
+`{"action":"approve|spam|pending"}`: `approve` stores directly approved,
+`spam` stores hidden with status `spam`, `pending`/errors/invalid JSON fail
+open to `pending`. Notification e-mail/webhook only fire for pending comments;
+auto-approved emits `comment.approved`. Smoke runs `tools/hook_test_server.py`
+with `/moderation` returning spam for bodies containing SPAM and verifies a
+spam comment is stored hidden, absent publicly, visible/deletable in admin.
+Public cached/dynamic load paths unchanged.
