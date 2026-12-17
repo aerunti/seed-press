@@ -82,7 +82,7 @@ x86-64, PostgreSQL, loopback HTTP behind a TLS reverse proxy.
   `/admin/settings` POST JSON events (`contact.received`, `comment.pending`,
   `comment.approved`) with `X-SeedPress-Event` and optional HMAC-SHA256
   signature (HTTP/HTTPS, 3 s timeout, failures logged only). In-process plugin
-  API and theme upload/marketplace are not implemented.
+  API and public theme marketplace are not implemented.
 - **Local themes**: `/admin/themes` (`cms.settings`) lists local packages under
   `themes/<slug>/` (`theme.toml` + optional `templates/` overrides), supports
   secure uncompressed ZIP upload/validation (`theme.toml` + allowlisted

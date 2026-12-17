@@ -93,8 +93,8 @@ Analytics filters/export/retention/compaction are implemented too. Still
 2FA TOTP and audit retention are implemented too. Local theme packages are
 implemented too. Admin UI templates are translated pt-BR/en via TSV and optional moderated
 comments are implemented, and admin validation/error messages use the TSV
-catalog. Still pending from this PRD: external comment integrations, additional locales beyond pt-BR/en, in-process plugin API and
-theme upload/marketplace, external security audit and production validation.
+catalog. Still pending from this PRD: additional locales beyond pt-BR/en, in-process
+plugin API and public theme marketplace, external security audit and production validation.
 
 ## 4. Competitive comparison (qualitative)
 
