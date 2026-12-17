@@ -227,6 +227,19 @@ include contact/comment PII (name/email/body) because that is the integration
 purpose; failures/status are logged without secrets and never block the user
 operation. No retry queue or inbound plugin execution.
 
+## RSS + privacy/cookie security note (2026-12-17)
+
+RSS feed fields are escaped for XML; post content is not rendered as raw HTML
+in the feed, and only published non-deleted posts are included. The privacy
+page renders `privacy_text` through the same escaped Markdown renderer (no raw
+HTML) and falls back to localized catalog copy. The optional cookie banner is
+progressive enhancement: the page never depends on a server-side cookie for
+content, the consent cookie `seedpress_cookie_ok` is a first-party preference
+(as `SameSite=Lax`, `Secure` under HTTPS) that only hides the banner, and
+`/cookie-notice.js` is a fixed local script allowed by `script-src 'self'`.
+External analytics snippets remain off by default and require operator
+consent/LGPD review.
+
 ## In-process plugin security note (2026-12-17)
 
 Local plugins are Seed source compiled into the SeedPress binary; there is no
@@ -341,7 +354,7 @@ cached/shared, and messages are only visible in `/admin/messages` behind
 
 Templates and i18n catalogs are trusted application files. The shared cache
 stores them in a process-local shared page; slot lengths are bounds-checked
-(≤ 16 KiB) and writes take a shared lock, while reads verify the generation
+(≤ 24 KiB) and writes take a shared lock, while reads verify the generation
 counter before and after copying. `cms_cache_bump()` increments the generation
 on admin mutations so stale content is not served; oversized files bypass the
 cache and read disk. No user-supplied file path or content enters the cache

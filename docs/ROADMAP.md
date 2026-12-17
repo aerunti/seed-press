@@ -16,10 +16,10 @@ analytics/audit are implemented and verified by
 `tools/load-test.sh`; analytics filters/export/retention/compaction/UTM+
 referrer, external snippet, moderated comments, 2FA TOTP/recovery/admin reset,
 audit retention, local theme package activation/upload, admin UI
-pt-BR/en/es catalog, in-process local plugin API and outbound event webhooks
-verified. Items below left unchecked remain future work (notably public theme
-marketplace, additional locales beyond en/pt-BR/es, external audit/production
-validation).
+pt-BR/en/es catalog, in-process local plugin API, RSS feed, privacy/cookie
+helpers and outbound event webhooks verified. Items below left unchecked remain
+future work (notably public theme marketplace, additional locales beyond
+en/pt-BR/es, external audit/production validation).
 
 Product requirements: `docs/PRD.md`. Technical
 contracts: `docs/SPECS.md`. Security state: `docs/SECURITY.md`.
@@ -248,7 +248,17 @@ tooling/documentation validated; external audit complete before stable tag.
   at confirm/regenerate; login accepts TOTP or recovery code) and admin reset
   of another user's 2FA in `/admin/users` (`cms.users` + CSRF, audited;
   self-service disable/regenerate requires current TOTP code).
-- [ ] RSS/feed, privacy/cookie/LGPD helpers, basic analytics export.
+- [x] RSS/feed, privacy/cookie/LGPD helpers, basic analytics export:
+  `/feed.xml` (plus `/en|/pt-br|/es/feed.xml`, RSS 2.0 with escaped
+  translated titles/excerpts for the 20 latest published posts, RFC-822 dates,
+  self link and layout autodiscovery link); `/privacy` localized Markdown
+  privacy/LGPD page (`privacy_text` setting or localized default catalog
+  copy, canonical/meta); optional cookie notice banner
+  (`cookie_notice_enabled`, `cookie_notice_text`, local `/cookie-notice.js`
+  storing `seedpress_cookie_ok=1` client-side; hidden in admin/login); admin
+  settings fields/validation; analytics JSON/CSV export was already
+  implemented. Smoke verifies default/pt-BR/es feeds, layout links,
+  default/custom privacy pages, cookie banner/script and admin fields.
 - [x] Local theme package format + activation API: `themes/<slug>/theme.toml`
   manifest + optional `templates/` overrides, `/admin/themes` activate
   (`cms.settings` + CSRF, audited, cache bump), `SEEDPRESS_THEMES_DIR` override,

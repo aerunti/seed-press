@@ -167,6 +167,12 @@ rejected after use, expiry or account deactivation.
   also edits optional outbound webhook hooks: `hook_url`, `hook_secret` and
   comma-separated `hook_events` (`contact.received`, `comment.pending`,
   `comment.approved`); events POST JSON with HMAC-SHA256 signature.
+- **Privacy/cookies**: `/admin/settings` edits `privacy_text` (Markdown for
+  `/privacy`/localized privacy pages; empty uses the localized default) and
+  `cookie_notice_enabled` (`0|1`) / `cookie_notice_text` (optional public cookie
+  banner, empty uses localized default). Labels/hints are localized; the
+  banner is hidden in admin/login/reset pages and stores only the client-side
+  `seedpress_cookie_ok=1` preference cookie.
 - **Local plugins**: `plugins_enabled` in `/admin/settings` is a comma-separated
   allowlist of plugins compiled into the binary (`src/modules/plugins.sd`;
   currently `sample`). Plugins expose content, public HTML and audit event

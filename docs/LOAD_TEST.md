@@ -130,7 +130,7 @@ Public cached path (32 workers x 250 requests to `/`):
 
 Implementation: `seed-libs/sync` vendored as `src/sync`; `cms_shared_cache_init`
 allocates a 1 MiB shared page at startup and publishes its address to request
-tasks. Fixed slots (32 × 16 KiB) cache template files and the two i18n TSV
+tasks. Fixed slots (32 × 24 KiB) cache template files and the two i18n TSV
 catalogs keyed by a generation counter in shared memory. `cms_cache_bump()`
 increments the generation on admin mutations, invalidating all slots (and
 pruning HTML cache files). File-size overflow falls back to reading disk.
@@ -385,3 +385,14 @@ hits (the cache stores the already-filtered body and admin settings saves bump
 the cache), so default cached throughput is unchanged; enabling a plugin adds
 only its in-process string transforms, with no dynamic code loading or DB
 query per request (enabled set is cached in process env).
+
+## Note — RSS feed + privacy/cookie helpers (2026-12-17)
+
+Migration v18 adds the localized `/privacy` Markdown page (eligible for the
+public HTML cache like `/pages/...`) and the optional cookie notice, whose
+banner markup is part of the cached layout (visibility is decided client-side
+from the preference cookie, so cache keys and hit rate are unchanged). RSS
+feeds (`/feed.xml` and locale prefixes) stay dynamic and run one bounded query
+for up to 20 posts. Shared-memory template/i18n slots were raised from 16 KiB
+to 24 KiB (32 slots, 1 MiB page) so the larger public+admin catalogs
+(en/pt-BR/es, plus `es.tsv` slot 24) stay cached in shared memory.

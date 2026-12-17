@@ -9,11 +9,11 @@ extern fn getenv(name: ptr u8) -> int from "libc.so.6";
 
 // Shared-memory cache for templates and UI catalogs (1 MiB page):
 // byte offsets 0/8: generation counter + lock word; 4096+: fixed slots of
-// 16384 bytes, each with 8-byte length, 8-byte generation, then UTF-8 bytes.
+// 24576 bytes, each with 8-byte length, 8-byte generation, then UTF-8 bytes.
 const CMS_SHARED_BYTES = 1048576;
 const CMS_SHARED_HEADER = 4096;
 const CMS_SHARED_SLOTS = 32;
-const CMS_SHARED_SLOT_BYTES = 16384;
+const CMS_SHARED_SLOT_BYTES = 24576;
 
 const CMS_TITLE_MAX = 200;
 const CMS_SLUG_MAX = 80;
@@ -204,6 +204,24 @@ pub fn cms_module_register(ref registry: WebModuleRegistry) -> bool {
       "/sitemap.xml", "cms.sitemap", "") ||
      !web_framework_registry_route_add(ref registry, "cms", "GET",
       "/robots.txt", "cms.robots", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/feed.xml", "cms.feed", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/en/feed.xml", "cms.feed", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/es/feed.xml", "cms.feed", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/pt-br/feed.xml", "cms.feed", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/privacy", "cms.privacy", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/en/privacy", "cms.privacy", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/es/privacy", "cms.privacy", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/pt-br/privacy", "cms.privacy", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/cookie-notice.js", "cms.cookie.js", "") ||
      !web_framework_registry_route_add(ref registry, "cms", "GET",
       "/search", "cms.search", "") ||
      !web_framework_registry_route_add(ref registry, "cms", "GET",
@@ -491,9 +509,17 @@ pub fn cms_migrations_register(ref module_names: List[string],
   let v17 = List[string]();
   push(ref v17,
       "INSERT INTO seedpress_settings (key, value) VALUES ('plugins_enabled', '') ON CONFLICT (key) DO NOTHING");
+  if !web_modules_postgres_libpq_migration_register(ref module_names,
+      ref versions, ref migration_keys, ref statement_starts,
+      ref statement_counts, ref statements, "cms", 17, "cms-plugins-v17", v17) {
+    return false;
+  }
+  let v18 = List[string]();
+  push(ref v18,
+      "INSERT INTO seedpress_settings (key, value) VALUES ('privacy_text', ''), ('cookie_notice_enabled', '0'), ('cookie_notice_text', '') ON CONFLICT (key) DO NOTHING");
   return web_modules_postgres_libpq_migration_register(ref module_names,
       ref versions, ref migration_keys, ref statement_starts,
-      ref statement_counts, ref statements, "cms", 17, "cms-plugins-v17", v17);
+      ref statement_counts, ref statements, "cms", 18, "cms-privacy-feed-v18", v18);
 }
 
 // ---- validation and persistence -------------------------------------------
@@ -665,6 +691,7 @@ fn cms_base_admin_context(conn: int, ref keys: List[string],
   if !cms_base_context(conn, ref keys, ref values) { return false; }
   let loc = cms_admin_locale(conn);
   let _ui = cms_ui_load(loc, ref keys, ref values);
+  cms_set_ctx(ref keys, ref values, "cookie_notice_flag", "0");
   return true;
 }
 
@@ -905,6 +932,7 @@ fn cms_shared_slot(key: string) -> int {
   if key == "template:admin_import.html" { return 21; }
   if key == "i18n:pt-BR.tsv" { return 22; }
   if key == "i18n:en.tsv" { return 23; }
+  if key == "i18n:es.tsv" { return 24; }
   return -1;
 }
 
@@ -1197,6 +1225,9 @@ fn cms_base_context_locale(conn: int, locale: string, path: string,
   cms_ensure(ref keys, ref values, "admin_locale", "en");
   cms_ensure(ref keys, ref values, "comments_enabled", "0");
   cms_ensure(ref keys, ref values, "plugins_enabled", "");
+  cms_ensure(ref keys, ref values, "privacy_text", "");
+  cms_ensure(ref keys, ref values, "cookie_notice_enabled", "0");
+  cms_ensure(ref keys, ref values, "cookie_notice_text", "");
   let default_locale = cms_default_locale(conn);
   if !cms_locale_valid(locale) { locale = default_locale; }
   let supported = List[string]();
@@ -1219,6 +1250,22 @@ fn cms_base_context_locale(conn: int, locale: string, path: string,
   cms_ensure(ref keys, ref values, "noindex", "");
   cms_ensure(ref keys, ref values, "featured_image", "");
   cms_set_lang_links(path, locale, default_locale, supported, ref keys, ref values);
+  let ctx_pfx = cms_get_value(keys, values, "locale_prefix");
+  cms_set_ctx(ref keys, ref values, "privacy_url", cms_prefix_path("/privacy", ctx_pfx));
+  cms_set_ctx(ref keys, ref values, "feed_url",
+      cms_base_url(keys, values) + cms_prefix_path("/feed.xml", ctx_pfx));
+  let cn_flag = "0";
+  if cms_get_value(keys, values, "cookie_notice_enabled") == "1" &&
+     !cms_starts_with(path, "/admin") && path != "/login" &&
+     path != "/forgot-password" && path != "/reset-password" {
+    cn_flag = "1";
+  }
+  cms_set_ctx(ref keys, ref values, "cookie_notice_flag", cn_flag);
+  let cn_display = cms_get_value(keys, values, "cookie_notice_text");
+  if len(cn_display) == 0 {
+    cn_display = cms_get_value(keys, values, "t_cookie_notice_default");
+  }
+  cms_set_ctx(ref keys, ref values, "cookie_notice_text_display", cn_display);
   let aprov = ""; let aid = "";
   cms_analytics_provider_values(conn, ref aprov, ref aid);
   cms_ensure(ref keys, ref values, "analytics_plausible", "0");
@@ -1400,7 +1447,7 @@ fn cms_cache_eligible(path: string) -> bool {
   if cms_starts_with(path, "/en/") { stripped = path[3..len(path)]; }
   else if cms_starts_with(path, "/pt-br/") { stripped = path[6..len(path)]; }
   else if cms_starts_with(path, "/es/") { stripped = path[3..len(path)]; }
-  if stripped == "/blog" { return true; }
+  if stripped == "/blog" || stripped == "/privacy" { return true; }
   return cms_starts_with(stripped, "/blog/") ||
       cms_starts_with(stripped, "/pages/") ||
       cms_starts_with(stripped, "/category/") ||
@@ -2211,6 +2258,127 @@ fn cms_public_favicon() -> CmsReply {
     Result.Err(error) => { text = "<svg xmlns=\\\"http://www.w3.org/2000/svg\\\" viewBox=\\\"0 0 64 64\\\"><rect width=\\\"64\\\" height=\\\"64\\\" rx=\\\"14\\\" fill=\\\"#1d4ed8\\\"/><text x=\\\"32\\\" y=\\\"42\\\" font-size=\\\"28\\\" font-family=\\\"sans-serif\\\" font-weight=\\\"700\\\" text-anchor=\\\"middle\\\" fill=\\\"white\\\">SP</text></svg>"; }
   }
   return cms_reply(200, "OK", "image/svg+xml; charset=utf-8", text);
+}
+
+fn cms_rfc822(epoch: int) -> string {
+  let dt = datetime_from_unix(epoch);
+  let wd = List[string]();
+  push(ref wd, "Sun"); push(ref wd, "Mon"); push(ref wd, "Tue");
+  push(ref wd, "Wed"); push(ref wd, "Thu"); push(ref wd, "Fri"); push(ref wd, "Sat");
+  let mon = List[string]();
+  push(ref mon, "Jan"); push(ref mon, "Feb"); push(ref mon, "Mar");
+  push(ref mon, "Apr"); push(ref mon, "May"); push(ref mon, "Jun");
+  push(ref mon, "Jul"); push(ref mon, "Aug"); push(ref mon, "Sep");
+  push(ref mon, "Oct"); push(ref mon, "Nov"); push(ref mon, "Dec");
+  let day = str(dt.day);
+  if dt.day < 10 { day = "0" + day; }
+  let hour = str(dt.hour);
+  if dt.hour < 10 { hour = "0" + hour; }
+  let minute = str(dt.minute);
+  if dt.minute < 10 { minute = "0" + minute; }
+  let second = str(dt.second);
+  if dt.second < 10 { second = "0" + second; }
+  let m = dt.month;
+  if m < 1 { m = 1; }
+  if m > 12 { m = 12; }
+  return get(ref wd, datetime_weekday(dt)) + ", " + day + " " +
+      get(ref mon, m - 1) + " " + str(dt.year) + " " + hour + ":" +
+      minute + ":" + second + " +0000";
+}
+
+fn cms_public_feed(conn: int, context: WebRequestContext) -> CmsReply {
+  let locale = cms_context_locale(conn, context);
+  let default_locale = cms_default_locale(conn);
+  let keys = List[string](); let values = List[string]();
+  if !cms_base_context_locale(conn, locale, context.path, ref keys, ref values) {
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
+        "Conteúdo indisponível");
+  }
+  let pfx = cms_get_value(keys, values, "locale_prefix");
+  let base = cms_base_url(keys, values);
+  let params = List[DbValue]();
+  push(ref params, db_text(locale));
+  let posts = pgf_run(conn,
+      "SELECT p.slug, COALESCE(NULLIF(t.title, ''), p.title), COALESCE(NULLIF(t.excerpt, ''), p.excerpt), COALESCE(p.published_at, p.created_at) FROM seedpress_posts p LEFT JOIN seedpress_post_translations t ON t.post_id = p.id AND t.locale = $1 WHERE p.published = 1 AND p.deleted_at IS NULL AND (p.published_at IS NULL OR p.published_at <= CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT)) ORDER BY COALESCE(p.published_at, p.created_at) DESC, p.id DESC LIMIT 20",
+      params);
+  if !db_result_ok(ref posts) {
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
+        "Conteúdo indisponível");
+  }
+  let nl = "\n";
+  let feed_url = base + cms_prefix_path("/feed.xml", pfx);
+  let xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" + nl +
+      "<rss version=\"2.0\" xmlns:atom=\"http://www.w3.org/2005/Atom\">" + nl + "<channel>" + nl;
+  xml = xml + "<title>" + cms_html_escape(cms_get_value(keys, values, "site_name")) + "</title>" + nl;
+  xml = xml + "<link>" + cms_html_escape(base + cms_prefix_path("/", pfx)) + "</link>" + nl;
+  xml = xml + "<description>" + cms_html_escape(cms_get_value(keys, values, "tagline")) + "</description>" + nl;
+  xml = xml + "<language>" + cms_html_escape(locale) + "</language>" + nl;
+  let build_epoch = time_now_seconds();
+  if db_result_row_count(ref posts) > 0 {
+    build_epoch = db_as_int(db_result_value(ref posts, 0, 3));
+  }
+  xml = xml + "<lastBuildDate>" + cms_rfc822(build_epoch) + "</lastBuildDate>" + nl;
+  xml = xml + "<atom:link href=\"" + cms_html_escape(feed_url) +
+      "\" rel=\"self\" type=\"application/rss+xml\"/>" + nl;
+  let i = 0;
+  while i < db_result_row_count(ref posts) {
+    let slug = db_as_text(db_result_value(ref posts, i, 0));
+    let title = db_as_text(db_result_value(ref posts, i, 1));
+    let excerpt = db_as_text(db_result_value(ref posts, i, 2));
+    let epoch = db_as_int(db_result_value(ref posts, i, 3));
+    let link = base + cms_prefix_path("/blog/" + slug, pfx);
+    xml = xml + "<item>" + nl + "<title>" + cms_html_escape(title) + "</title>" + nl +
+        "<link>" + cms_html_escape(link) + "</link>" + nl +
+        "<guid isPermaLink=\"true\">" + cms_html_escape(link) + "</guid>" + nl +
+        "<pubDate>" + cms_rfc822(epoch) + "</pubDate>" + nl +
+        "<description>" + cms_html_escape(excerpt) + "</description>" + nl +
+        "</item>" + nl;
+    i = i + 1;
+  }
+  xml = xml + "</channel>" + nl + "</rss>" + nl;
+  return cms_reply(200, "OK", "application/rss+xml; charset=utf-8", xml);
+}
+
+fn cms_public_privacy(conn: int, context: WebRequestContext) -> CmsReply {
+  let locale = cms_context_locale(conn, context);
+  let default_locale = cms_default_locale(conn);
+  let keys = List[string](); let values = List[string]();
+  if !cms_base_context_locale(conn, locale, context.path, ref keys, ref values) {
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
+        "Conteúdo indisponível");
+  }
+  let pfx = cms_get_value(keys, values, "locale_prefix");
+  let base = cms_base_url(keys, values);
+  let site_name = cms_get_value(keys, values, "site_name");
+  let title = cms_get_value(keys, values, "t_privacy_title");
+  let raw = cms_get_value(keys, values, "privacy_text");
+  if len(raw) == 0 { raw = cms_get_value(keys, values, "t_privacy_default_text"); }
+  let body_html = cms_markdown_html(raw);
+  let canonical = base + cms_prefix_path("/privacy", pfx);
+  cms_set_ctx(ref keys, ref values, "meta_title", title + " — " + site_name);
+  cms_set_ctx(ref keys, ref values, "meta_description",
+      cms_get_value(keys, values, "tagline"));
+  cms_set_ctx(ref keys, ref values, "og_title", title + " — " + site_name);
+  cms_set_ctx(ref keys, ref values, "og_description",
+      cms_get_value(keys, values, "tagline"));
+  cms_set_ctx(ref keys, ref values, "canonical", canonical);
+  cms_set_ctx(ref keys, ref values, "og_url", canonical);
+  let content = "";
+  if !cms_render_body_template("privacy.html", keys, values, body_html, ref content) {
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8",
+        "Falha ao renderizar a privacidade");
+  }
+  let html = "";
+  if !cms_layout_render(content, keys, values, ref html) {
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8",
+        "Falha ao renderizar o layout");
+  }
+  return cms_reply(200, "OK", "text/html; charset=utf-8", html);
+}
+
+fn cms_public_cookie_js() -> CmsReply {
+  let js = "(function(){try{var m=document.cookie.split('; ');for(var i=0;i<m.length;i++){if(m[i]==='seedpress_cookie_ok=1'){return;}}var el=document.getElementById('cookie-notice');if(!el){return;}el.hidden=false;var b=document.getElementById('cookie-notice-ok');if(!b){return;}b.addEventListener('click',function(){var s=location.protocol==='https:'?'; Secure':'';document.cookie='seedpress_cookie_ok=1; path=/; max-age=15552000; SameSite=Lax'+s;el.hidden=true;});}catch(e){}})();\n";
+  return cms_reply(200, "OK", "application/javascript; charset=utf-8", js);
 }
 
 fn cms_public_sitemap(conn: int) -> CmsReply {
@@ -3308,6 +3476,11 @@ fn cms_admin_settings(conn: int, csrf: string, error_text: string) -> CmsReply {
   cms_set_ctx(ref keys, ref values, "comments_on_selected", "0");
   if ce == "1" { cms_set_ctx(ref keys, ref values, "comments_on_selected", "1"); }
   else { cms_set_ctx(ref keys, ref values, "comments_off_selected", "1"); }
+  let cne = cms_get_value(keys, values, "cookie_notice_enabled");
+  cms_set_ctx(ref keys, ref values, "cookie_notice_off_selected", "0");
+  cms_set_ctx(ref keys, ref values, "cookie_notice_on_selected", "0");
+  if cne == "1" { cms_set_ctx(ref keys, ref values, "cookie_notice_on_selected", "1"); }
+  else { cms_set_ctx(ref keys, ref values, "cookie_notice_off_selected", "1"); }
   let aloc = cms_get_value(keys, values, "admin_locale");
   cms_set_ctx(ref keys, ref values, "admin_locale_pt_selected", "0");
   cms_set_ctx(ref keys, ref values, "admin_locale_en_selected", "0");
@@ -3718,6 +3891,8 @@ fn cms_admin_settings_save(context: WebRequestContext, conn: int,
   let comments_enabled_raw = ""; let notify_email_raw = "";
   let hook_url_raw = ""; let hook_secret_raw = ""; let hook_events_raw = "";
   let plugins_enabled_raw = "";
+  let privacy_text_raw = ""; let cookie_notice_enabled_raw = "";
+  let cookie_notice_text_raw = "";
   let contact_notify_raw = ""; let moderation_url_raw = ""; let moderation_secret_raw = "";
   if !cms_required_field(form, "csrf", ref submitted) ||
      !cms_required_field(form, "site_name", ref site_name) ||
@@ -3743,6 +3918,9 @@ fn cms_admin_settings_save(context: WebRequestContext, conn: int,
      !cms_optional_field(form, "hook_secret", ref hook_secret_raw) ||
      !cms_optional_field(form, "hook_events", ref hook_events_raw) ||
      !cms_optional_field(form, "plugins_enabled", ref plugins_enabled_raw) ||
+     !cms_optional_field(form, "privacy_text", ref privacy_text_raw) ||
+     !cms_optional_field(form, "cookie_notice_enabled", ref cookie_notice_enabled_raw) ||
+     !cms_optional_field(form, "cookie_notice_text", ref cookie_notice_text_raw) ||
      !cms_optional_field(form, "contact_notify_email", ref contact_notify_raw) ||
      !cms_optional_field(form, "comment_moderation_url", ref moderation_url_raw) ||
      !cms_optional_field(form, "comment_moderation_secret", ref moderation_secret_raw) {
@@ -3871,6 +4049,28 @@ fn cms_admin_settings_save(context: WebRequestContext, conn: int,
     }
     plugins_enabled = candidate_plugins;
   }
+  let privacy_text = cms_setting_get(conn, "privacy_text", "");
+  if cms_find_sub(form, "privacy_text=", 0) >= 0 {
+    if len(privacy_text_raw) > 20000 {
+      return cms_admin_settings(conn, csrf, cms_admin_t(conn, "admin_err_privacy"));
+    }
+    privacy_text = privacy_text_raw;
+  }
+  let cookie_notice_enabled = cms_setting_get(conn, "cookie_notice_enabled", "0");
+  if cookie_notice_enabled != "1" { cookie_notice_enabled = "0"; }
+  if len(cookie_notice_enabled_raw) > 0 {
+    if cookie_notice_enabled_raw != "0" && cookie_notice_enabled_raw != "1" {
+      return cms_admin_settings(conn, csrf, cms_admin_t(conn, "admin_err_privacy"));
+    }
+    cookie_notice_enabled = cookie_notice_enabled_raw;
+  }
+  let cookie_notice_text = cms_setting_get(conn, "cookie_notice_text", "");
+  if cms_find_sub(form, "cookie_notice_text=", 0) >= 0 {
+    if len(cookie_notice_text_raw) > 500 {
+      return cms_admin_settings(conn, csrf, cms_admin_t(conn, "admin_err_privacy"));
+    }
+    cookie_notice_text = cookie_notice_text_raw;
+  }
   let admin_locale = cms_admin_locale(conn);
   if len(admin_locale_raw) > 0 {
     if !cms_admin_locale_valid(admin_locale_raw) {
@@ -3901,6 +4101,9 @@ fn cms_admin_settings_save(context: WebRequestContext, conn: int,
      !cms_setting_set(conn, "hook_secret", hook_secret) ||
      !cms_setting_set(conn, "hook_events", hook_events) ||
      !cms_setting_set(conn, "plugins_enabled", plugins_enabled) ||
+     !cms_setting_set(conn, "privacy_text", privacy_text) ||
+     !cms_setting_set(conn, "cookie_notice_enabled", cookie_notice_enabled) ||
+     !cms_setting_set(conn, "cookie_notice_text", cookie_notice_text) ||
      !cms_setting_set(conn, "contact_notify_email", contact_notify_email) ||
      !cms_setting_set(conn, "comment_moderation_url", moderation_url) ||
      !cms_setting_set(conn, "comment_moderation_secret", moderation_secret) {
@@ -7643,6 +7846,8 @@ pub fn cms_handler_known(handler: string) -> bool {
       handler == "cms.admin.media.js" ||
       handler == "cms.media" || handler == "cms.favicon" ||
       handler == "cms.sitemap" || handler == "cms.robots" ||
+      handler == "cms.feed" || handler == "cms.privacy" ||
+      handler == "cms.cookie.js" ||
       handler == "cms.search" || handler == "cms.category" ||
       handler == "cms.tag" || handler == "cms.reset" ||
       handler == "cms.forgot" || handler == "cms.forgot.submit" ||
@@ -7704,6 +7909,9 @@ pub fn cms_handle(handler: string, context: WebRequestContext, conn: int,
   if handler == "cms.favicon" { return cms_public_favicon(); }
   if handler == "cms.sitemap" { return cms_public_sitemap(conn); }
   if handler == "cms.robots" { return cms_public_robots(conn); }
+  if handler == "cms.feed" { return cms_public_feed(conn, context); }
+  if handler == "cms.privacy" { return cms_public_privacy(conn, context); }
+  if handler == "cms.cookie.js" { return cms_public_cookie_js(); }
   if handler == "cms.search" { return cms_public_search(conn, context); }
   if handler == "cms.reset" { return cms_public_reset(conn, context); }
   if handler == "cms.forgot" { return cms_public_forgot(conn, context); }

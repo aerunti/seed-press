@@ -101,3 +101,8 @@ Read this file before working on SeedPress.
   `/admin/settings`; no dynamic plugin loading/upload. Hook points: content
   filter before page/post save, public HTML filter before send/cache, audit
   event detail hook.
+- Privacy/RSS: `/privacy` renders `privacy_text` through escaped Markdown and
+  falls back to localized catalog copy; `/feed.xml` (+locale prefixes) emits
+  escaped RSS 2.0 for published posts; `cookie_notice_*` settings drive an
+  optional local-script banner that only hides on the first-party preference
+  cookie. Keep admin/login/reset free of the banner.

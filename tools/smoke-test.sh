@@ -842,11 +842,50 @@ expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/pages
   --data-urlencode 'meta_title=' --data-urlencode 'meta_description=' --data-urlencode 'og_image=' \
   --data-urlencode $'body=## Off\n\nMarker [SAMPLE_PLUGIN] here.'
 sql "select body from seedpress_pages where slug='plugin-off'" | grep -q '\[SAMPLE_PLUGIN\]' || fail "disabled plugin still filtered content"
+# ---- RSS feed + privacy/cookie/LGPD helpers --------------------------------
+expect_code 200 "http://127.0.0.1:$PORT/feed.xml"
+grep -q '<?xml' "$WORK/body" && grep -q '<rss version="2.0"' "$WORK/body" && grep -q '<item>' "$WORK/body" && grep -q '/blog/welcome-to-seedpress' "$WORK/body" && grep -q 'Welcome to SeedPress' "$WORK/body" || fail "default RSS feed missing"
+expect_code 200 "http://127.0.0.1:$PORT/pt-br/feed.xml"
+grep -q '<language>pt-BR</language>' "$WORK/body" && grep -q '<title>Bem-vindo ao SeedPress</title>' "$WORK/body" && grep -q '/pt-br/blog/welcome-to-seedpress' "$WORK/body" || fail "pt-BR RSS feed missing"
+expect_code 200 "http://127.0.0.1:$PORT/es/feed.xml"
+grep -q '<language>es</language>' "$WORK/body" && grep -q '/es/blog/welcome-to-seedpress' "$WORK/body" || fail "es RSS feed missing"
+expect_code 200 "http://127.0.0.1:$PORT/"
+grep -q 'rel="alternate" type="application/rss+xml"' "$WORK/body" && grep -q 'href="/privacy"' "$WORK/body" || fail "feed/privacy links missing in layout"
+grep -q 'id="cookie-notice"' "$WORK/body" && fail "cookie notice shown while disabled"
+expect_code 200 "http://127.0.0.1:$PORT/privacy"
+grep -q 'Privacy policy' "$WORK/body" && grep -q 'Internal analytics are aggregate' "$WORK/body" && grep -q "rel=\"canonical\" href=\"http://127.0.0.1:$PORT/privacy\"" "$WORK/body" || fail "default privacy page missing"
+expect_code 200 "http://127.0.0.1:$PORT/pt-br/privacy"
+grep -q 'Política de privacidade' "$WORK/body" && grep -q 'As análises internas são agregadas' "$WORK/body" || fail "pt-BR privacy page missing"
+expect_code 200 "http://127.0.0.1:$PORT/es/privacy"
+grep -q 'Política de privacidad' "$WORK/body" && grep -q 'Las analíticas internas son agregadas' "$WORK/body" || fail "es privacy page missing"
+expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/settings" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'site_name=SeedPress Teste' \
+  --data-urlencode 'tagline=Modelo' --data-urlencode "site_url=http://127.0.0.1:$PORT" \
+  --data-urlencode 'theme_color=#0f766e' --data-urlencode 'font_family=serif' \
+  --data-urlencode 'default_locale=en' --data-urlencode 'supported_locales=en,pt-BR,es' \
+  --data-urlencode 'logo_url=' --data-urlencode 'favicon_url=' --data-urlencode 'social_image=' \
+  --data-urlencode 'hero_title=Hero' --data-urlencode 'hero_text=Texto' \
+  --data-urlencode 'footer_text=Rodape' --data-urlencode 'blog_title=Noticias' \
+  --data-urlencode 'analytics_provider=ga4' --data-urlencode 'analytics_provider_id=G-SMOKE123' \
+  --data-urlencode 'comments_enabled=1' --data-urlencode 'comment_notify_email=' \
+  --data-urlencode 'admin_locale=en' --data-urlencode 'plugins_enabled=' \
+  --data-urlencode $'privacy_text=## Custom privacy\n\nWe **respect** privacy and use essential cookies only.' \
+  --data-urlencode 'cookie_notice_enabled=1' --data-urlencode 'cookie_notice_text=Custom cookie notice text'
+[ "$(sql "select value from seedpress_settings where key='cookie_notice_enabled'")" = 1 ] || fail "cookie notice not enabled"
+expect_code 200 "http://127.0.0.1:$PORT/privacy"
+if ! grep -q '<h2>Custom privacy</h2>' "$WORK/body" || ! grep -q '<strong>respect</strong>' "$WORK/body" || grep -q 'Internal analytics are aggregate' "$WORK/body"; then fail "custom privacy text missing"; fi
+expect_code 200 "http://127.0.0.1:$PORT/"
+grep -q 'id="cookie-notice"' "$WORK/body" && grep -q 'Custom cookie notice text' "$WORK/body" && grep -q '/cookie-notice.js' "$WORK/body" || fail "cookie notice banner missing"
+expect_code 200 "http://127.0.0.1:$PORT/cookie-notice.js"
+grep -q 'seedpress_cookie_ok=1' "$WORK/body" || fail "cookie notice script missing"
+expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/settings"
+grep -q 'Privacy policy text (Markdown)' "$WORK/body" && grep -q 'Cookie notice text' "$WORK/body" || fail "privacy admin fields not translated"
+grep -q 'id="cookie-notice"' "$WORK/body" && fail "cookie notice shown inside admin"
 rows=$(sql "select count(*) from seedpress_pages where slug='equipe-renomeada'")
 [ "$rows" = 1 ] || fail "page not persisted in database"
 stored_body=$(sql "select body from seedpress_pages where slug='equipe-renomeada'")
 printf '%s' "$stored_body" | grep -q '\*\*dedicada\*\*' || fail "markdown not stored in database"
 {
   echo "seedpress-smoke-test $(date -Is) ok"
-  echo "public + i18n(content/UI/routing/pt-BR/en) + SEO/sitemap/robots + settings/theme + lifecycle(markdown/preview/revisions/trash/schedule/301) + taxonomies/search/menu + media + RBAC(users/reset) + XSS/CSRF + analytics(filters/export/retention/utm)/audit(retention)/2fa(recovery/reset) + import(json/wxr/markdown) + contact(csrf/antispam/moderation) + comments(moderated/antispam/external-api) + themes(activate/override/upload) + hooks(webhook) + admin_i18n(en/es/errors) + i18n(es) + ga4(snippet/csp) + plugins(content/html/event/toggle) + cache(html/template/i18n)/prune + export + DB persistence"
+  echo "public + i18n(content/UI/routing/pt-BR/en) + SEO/sitemap/robots + settings/theme + lifecycle(markdown/preview/revisions/trash/schedule/301) + taxonomies/search/menu + media + RBAC(users/reset) + XSS/CSRF + analytics(filters/export/retention/utm)/audit(retention)/2fa(recovery/reset) + import(json/wxr/markdown) + contact(csrf/antispam/moderation) + comments(moderated/antispam/external-api) + themes(activate/override/upload) + hooks(webhook) + admin_i18n(en/es/errors) + i18n(es) + ga4(snippet/csp) + plugins(content/html/event/toggle) + feed(rss/localized) + privacy(cookie/lgpd) + cache(html/template/i18n)/prune + export + DB persistence"
 } | tee "$ROOT/build/smoke-latest.txt"

@@ -259,3 +259,8 @@ body.font-serif .brand-logo, body.font-serif .feature-icon { font-family: ui-san
 .lang-link.active { background: #e2e8f0; color: var(--ink); }
 
 /* Forgot password */
+
+.cookie-notice { position: fixed; left: 0; right: 0; bottom: 0; z-index: 100; background: #fff; border-top: 1px solid var(--line); box-shadow: 0 -8px 24px rgba(15,23,42,.12); }
+.cookie-notice[hidden] { display: none; }
+.cookie-notice-inner { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; padding: .9rem 0; }
+.cookie-notice-inner p { margin: 0; }

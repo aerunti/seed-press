@@ -418,3 +418,18 @@ admin_ui_lang_es	Espanhol (es)
 admin_ui_plugins_enabled	Plugins locais habilitados
 admin_ui_plugins_hint	Nomes de plugins compilados separados por vírgula (sample)
 admin_err_plugins	Configuração de plugins inválida
+footer_privacy	Privacidade
+footer_rss	RSS
+privacy_eyebrow	Privacidade
+privacy_title	Política de privacidade
+privacy_default_text	O SeedPress armazena apenas os dados necessários para publicar conteúdo e operar este site. As análises internas são agregadas e respeitam a privacidade. Nenhum script de análise ou rastreamento de terceiros é executado sem configuração do administrador do site. Os cookies são limitados a funções essenciais de segurança e sessão e à sua preferência de idioma. Mensagens de contato e comentários ficam no PostgreSQL; use a página de contato para solicitar acesso, correção ou exclusão dos seus dados.
+cookie_notice_default	Este site usa cookies essenciais para segurança, sessões e preferência de idioma.
+cookie_notice_ok	Entendi
+admin_ui_privacy_text	Texto da política de privacidade (Markdown)
+admin_ui_privacy_hint	Deixe vazio para usar o aviso padrão traduzido
+admin_ui_cookie_notice	Aviso de cookies
+admin_ui_cookie_notice_text	Texto do aviso de cookies
+admin_ui_cookie_notice_hint	Deixe vazio para usar o padrão traduzido
+admin_ui_toggle_off	Off
+admin_ui_toggle_on	On
+admin_err_privacy	Configuração de privacidade ou aviso de cookies inválida

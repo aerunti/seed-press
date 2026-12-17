@@ -29,7 +29,7 @@
   - Public HTML cache with `SEEDPRESS_CACHE_DIR` override and full `.html`
     prune on `cms_cache_bump()`.
   - Shared-memory template/i18n cache (`cms_shared_cache_init/read/bump`,
-    fixed 32 × 16 KiB slots, generation invalidation) with
+    fixed 32 × 24 KiB slots, generation invalidation) with
     `SEEDPRESS_TEMPLATE_DIR`/`SEEDPRESS_I18N_DIR` overrides.
   - Local theme packages (`theme_slug` setting, `themes/<slug>/theme.toml` +
     `templates/` overrides, `SEEDPRESS_THEMES_DIR` override, `/admin/themes`).

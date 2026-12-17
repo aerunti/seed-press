@@ -97,7 +97,8 @@ catalog. Public locales are en/pt-BR/es with admin templates and validation
 errors translated in all three. Local in-process plugin API (compiled-in hooks,
 allowlisted `plugins_enabled` setting) is implemented. Still pending from this
 PRD: additional locales beyond en/pt-BR/es, public theme marketplace, external
-security audit and production validation.
+security audit and production validation. RSS feed and privacy/cookie/LGPD
+helpers (localized `/privacy` page, optional cookie notice) are implemented.
 
 ## 4. Competitive comparison (qualitative)
 

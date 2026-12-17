@@ -305,7 +305,7 @@ Implemented deviations/details from the target above:
   all `.html` files in `SEEDPRESS_CACHE_DIR` (default `data/cache`).
 - Shared template/i18n cache: `cms_shared_cache_init()` allocates a 1 MiB
   shared page via vendored `src/sync` and publishes its address to request
-  tasks; 32 fixed slots of 16 KiB cache templates and `i18n/*.tsv` with
+  tasks; 32 fixed slots of 24 KiB cache templates and `i18n/*.tsv` with
   length/generation metadata and a lock for writes. Reads copy slot bytes into
   a string; generation mismatch or missing slot reloads from disk
   (`SEEDPRESS_TEMPLATE_DIR`/`SEEDPRESS_I18N_DIR` overrides allow isolated
@@ -453,6 +453,35 @@ Implemented deviations/details from the target above:
   HTML `<head>`, appends ` [plugin-sample]` to audit details. Smoke verifies
   enable/toggle-off, invalid config rejection, content rewrite, public HTML
   injection, audit event hook and cache invalidation.
+
+### RSS feed + privacy/cookie/LGPD helpers (v18, implemented 2026-12-17)
+
+- Migration `cms-privacy-feed-v18` inserts settings `privacy_text=''`,
+  `cookie_notice_enabled='0'`, `cookie_notice_text=''`.
+- `GET /feed.xml` and locale paths `/en/feed.xml`, `/pt-br/feed.xml`,
+  `/es/feed.xml` (`cms.feed`) return `application/rss+xml; charset=utf-8`
+  RSS 2.0 with channel title/description from settings, localized link,
+  language, lastBuildDate, atom self link, and up to 20 published posts
+  (translated title/excerpt fallback, localized item links/guid, RFC-822 UTC
+  dates). All dynamic XML values pass HTML/XML escaping. Layout head exposes
+  `<link rel="alternate" type="application/rss+xml">`. Feed responses are
+  dynamic (not HTML-cached).
+- `GET /privacy` and locale paths (`cms.privacy`) render `privacy.html` with
+  Markdown from `privacy_text` (escaped/no raw HTML, same renderer as pages);
+  when empty, localized default `privacy_default_text` catalog copy is used.
+  Canonical/OG/meta are localized; `/privacy` is public HTML-cache eligible.
+- Optional cookie notice: when `cookie_notice_enabled=1`, the public layout
+  (not admin/login/reset) renders a hidden banner with `cookie_notice_text`
+  (or localized default `cookie_notice_default`) and loads local
+  `/cookie-notice.js` (`cms.cookie.js`); the script shows the banner unless
+  the non-HttpOnly preference cookie `seedpress_cookie_ok=1` exists and sets it
+  for 180 days with `SameSite=Lax` (plus `Secure` under HTTPS). No third-party
+  script or server-side tracking depends on it.
+- `/admin/settings` edits `privacy_text` (≤20000), `cookie_notice_enabled`
+  (`0|1`) and `cookie_notice_text` (≤500) with validation
+  (`admin_err_privacy`); labels/hints localized in en/pt-BR/es. Smoke verifies
+  default/localized/custom privacy pages, feeds, layout links, cookie banner
+  and script, admin field translation and absence of the banner in admin.
 
 ### GA4 snippet + comment notification (v12, implemented 2026-12-17)
 

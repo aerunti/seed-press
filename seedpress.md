@@ -142,7 +142,7 @@ tokens secret/short-lived. Login has persistent per-IP throttling.
    path. The accept loop pools up to 32 PostgreSQL connections across request
    tasks (liveness probe/reconnect, closed on shutdown); dynamic search improved
    497→1338 req/s. Templates and `i18n/*.tsv` are cached in a 1 MiB shared
-   memory page (`src/sync`, fixed 32×16 KiB slots, generation bumped by
+   memory page (`src/sync`, fixed 32×24 KiB slots, generation bumped by
    `cms_cache_bump()`, overflow falls back to disk; `SEEDPRESS_TEMPLATE_DIR`/
    `SEEDPRESS_I18N_DIR` override sources). `/admin/import` also accepts
    Markdown with optional front matter; `tools/smtp-test.sh` verifies SMTP reset
@@ -152,8 +152,9 @@ tokens secret/short-lived. Login has persistent per-IP throttling.
    optional HMAC-SHA256 signature, 3 s timeout, failures logged only. Local
    in-process plugins (v17): `plugins_enabled` allowlist setting; compiled-in
    hooks in `src/modules/plugins.sd` for content filter, public HTML filter
-   and audit event detail; `sample` plugin verified by smoke. Public theme
-   marketplace remains pending.
+   and audit event detail; `sample` plugin verified by smoke. RSS feed
+   (`/feed.xml` + locale prefixes) and localized `/privacy`/cookie-notice
+   helpers (v18) added; public theme marketplace remains pending.
 9. Comments (v11): optional moderated comments (`comments_enabled=0` default);
    post form CSRF cookie/proof/honeypot/rate limit; pending rows approved/
    deleted at `/admin/comments` (`cms.write`, audited).
@@ -268,9 +269,9 @@ delta/earlier runs documented in `docs/LOAD_TEST.md`).
 
 ## Known limitations / pending roadmap
 
-Additional locales beyond en/pt-BR/es, RSS/privacy helpers, public theme
-marketplace, media post-processing/malware scan, external security audit and
-production validation. Markdown subset has no raw HTML, tables, footnotes or image
+Additional locales beyond en/pt-BR/es, public theme marketplace, media
+post-processing/malware scan, external security audit and production
+validation. RSS feed and privacy/cookie/LGPD helpers are implemented. Markdown subset has no raw HTML, tables, footnotes or image
 resizing. SMTP reset delivery is wired via env (`SEEDPRESS_SMTP_*`, implicit
 TLS only, CA file) and verified end-to-end by `tools/smtp-test.sh`;
 `/admin/import` supports JSON/WXR/Markdown front matter; reset links remain

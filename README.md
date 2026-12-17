@@ -49,7 +49,7 @@ x86-64, PostgreSQL, loopback HTTP behind a TLS reverse proxy.
   `contact_notify_email` too. Optional external comment moderation webhook
   (`comment_moderation_url/secret`, JSON `{"action":"approve|spam|pending"}`).
 - **Contact form**: public `/contact` (localized `/en/contact`, `/pt-br/contact`)
-  with double-submit CSRF cookie, honeypot, signed minimum fill time (≥1 s),
+  with double-submit CSRF cookie, honeypot, signed minimum fill time (≥2 s),
   length/email validation, per-IP hash rate limit (5/hour, no raw IP stored) and
   stored messages moderated at `/admin/messages` (`cms.write`, mark read/unread/
   delete). Optional e-mail notification via `contact_notify_email` (SMTP).
@@ -67,7 +67,12 @@ x86-64, PostgreSQL, loopback HTTP behind a TLS reverse proxy.
   checks magic bytes; all writes are CSRF-protected and parameterized SQL.
 - **SEO**: per-content meta title/description/OG image, canonical, Open
   Graph/Twitter tags, favicon/site logo/social defaults, JSON-LD for pages and
-  articles, sitemap and robots.
+  articles, sitemap, robots and localized RSS 2.0 feed (`/feed.xml`,
+  `/pt-br/feed.xml`, `/es/feed.xml`).
+- **Privacy/cookie/LGPD helpers**: localized `/privacy` page rendered from
+  editable Markdown (`privacy_text`, localized default notice) and an optional
+  cookie notice banner (`cookie_notice_enabled`/`cookie_notice_text`, local
+  `/cookie-notice.js`, client-side preference cookie).
 - **i18n**: English is the default original language (`default_locale=en`,
   `admin_locale=en`); catalogs `i18n/en.tsv`, `i18n/pt-BR.tsv` and
   `i18n/es.tsv` are complete for public + admin, selectable in
@@ -252,8 +257,8 @@ while running need an admin action or restart).
   no external media download, 500 KB per import, dry-run + explicit
   confirmation. Full database restore is via `tools/restore.sh`/`pg_dump`.
 - No public theme marketplace/remote registry yet (local theme packages with
-  template overrides, ZIP upload/validation, compiled-in local plugin hooks and
-  outbound event webhooks exist); RSS/privacy helpers remain pending. Public
+  template overrides, ZIP upload/validation, compiled-in local plugin hooks,
+  RSS feed, privacy/cookie helpers and outbound event webhooks exist). Public
   locales
   are pt-BR/en/es with admin templates and validation errors translated in all
   three; contact/comments are moderated in

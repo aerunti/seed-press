@@ -7,6 +7,7 @@
   <meta name="description" content="{{meta_description}}">
   {{#if noindex}}<meta name="robots" content="noindex, nofollow">{{/if}}
   <link rel="canonical" href="{{canonical}}">
+  <link rel="alternate" type="application/rss+xml" title="{{site_name}} RSS" href="{{feed_url}}">
   <meta property="og:title" content="{{og_title}}">
   <meta property="og:description" content="{{og_description}}">
   <meta property="og:url" content="{{og_url}}">
@@ -44,9 +45,10 @@
   <footer class="site-footer">
     <div class="wrap footer-inner">
       <p><strong>{{site_name}}</strong> · {{footer_text}}</p>
-      <p class="footer-links"><a href="{{home_url}}">{{t_footer_home}}</a> · <a href="{{blog_url}}">{{t_footer_blog}}</a> · <a href="{{contact_url}}">{{t_footer_contact}}</a> · <a href="/sitemap.xml">{{t_footer_sitemap}}</a> · <a href="/login">{{t_footer_login}}</a></p>
+      <p class="footer-links"><a href="{{home_url}}">{{t_footer_home}}</a> · <a href="{{blog_url}}">{{t_footer_blog}}</a> · <a href="{{contact_url}}">{{t_footer_contact}}</a> · <a href="{{privacy_url}}">{{t_footer_privacy}}</a> · <a href="{{feed_url}}">{{t_footer_rss}}</a> · <a href="/sitemap.xml">{{t_footer_sitemap}}</a> · <a href="/login">{{t_footer_login}}</a></p>
     </div>
   </footer>
+  {{#if cookie_notice_flag}}<div id="cookie-notice" class="cookie-notice" hidden><div class="wrap cookie-notice-inner"><p>{{cookie_notice_text_display}}</p><button type="button" id="cookie-notice-ok" class="btn ghost">{{t_cookie_notice_ok}}</button></div></div><script src="/cookie-notice.js" defer></script>{{/if}}
   {{#if analytics_plausible}}<script defer data-domain="{{analytics_provider_id}}" src="https://plausible.io/js/script.js"></script>{{/if}}
   {{#if analytics_umami}}<script defer data-website-id="{{analytics_provider_id}}" src="https://cloud.umami.is/script.js"></script>{{/if}}
   {{#if analytics_ga4}}<script async src="https://www.googletagmanager.com/gtag/js?id={{analytics_provider_id}}"></script>
