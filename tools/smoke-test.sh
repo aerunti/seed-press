@@ -478,7 +478,7 @@ PY
 readarray -t CT < <(contact_get "http://127.0.0.1:$PORT/contact")
 CCSRF="${CT[0]}"; CSTARTED="${CT[1]}"; CPROOF="${CT[2]}"
 [ -n "$CCSRF" ] && [ -n "$CSTARTED" ] && [ -n "$CPROOF" ] || fail "contact hidden fields missing"
-sleep 1.2
+sleep 2.2
 expect_code 303 -b "$CONTACT_JAR" -c "$CONTACT_JAR" -X POST "http://127.0.0.1:$PORT/contact" \
   --data-urlencode "csrf=$CCSRF" --data-urlencode 'name=Visitante Teste' \
   --data-urlencode 'email=visitante@example.test' --data-urlencode 'subject=Assunto teste' \
@@ -509,7 +509,7 @@ expect_code 422 -b "$CONTACT_JAR" -X POST "http://127.0.0.1:$PORT/contact" \
 # validation: bad email
 readarray -t CT < <(contact_get "http://127.0.0.1:$PORT/en/contact")
 CCSRF="${CT[0]}"; CSTARTED="${CT[1]}"; CPROOF="${CT[2]}"
-sleep 1.2
+sleep 2.2
 expect_code 422 -b "$CONTACT_JAR" -X POST "http://127.0.0.1:$PORT/en/contact" \
   --data-urlencode "csrf=$CCSRF" --data-urlencode 'name=Bad Email' \
   --data-urlencode 'email=not-an-email' --data-urlencode 'subject=Bad' \
@@ -521,7 +521,7 @@ IPHASH=$(python3 -c 'import hashlib; print(hashlib.sha256(b"127.0.0.1").hexdiges
 sql "insert into seedpress_contact_messages (name,email,subject,body,ip_hash,created_at) select 'Rate','r@example.test','r','r','$IPHASH', cast(extract(epoch from clock_timestamp()) as bigint) from generate_series(1,5)" >/dev/null
 readarray -t CT < <(contact_get "http://127.0.0.1:$PORT/contact")
 CCSRF="${CT[0]}"; CSTARTED="${CT[1]}"; CPROOF="${CT[2]}"
-sleep 1.2
+sleep 2.2
 expect_code 422 -b "$CONTACT_JAR" -X POST "http://127.0.0.1:$PORT/contact" \
   --data-urlencode "csrf=$CCSRF" --data-urlencode 'name=Rate Test' \
   --data-urlencode 'email=rate@example.test' --data-urlencode 'subject=Rate' \
@@ -580,7 +580,7 @@ PY
 readarray -t CM < <(comment_page "http://127.0.0.1:$PORT/blog/bem-vindo-ao-seedpress")
 CCSRF="${CM[0]}"; CSTARTED="${CM[1]}"; CPROOF="${CM[2]}"; CPOSTID="${CM[3]}"
 [ -n "$CCSRF" ] && [ -n "$CPROOF" ] && [ -n "$CPOSTID" ] || fail "comment hidden fields missing"
-sleep 1.2
+sleep 2.2
 expect_code 303 -b "$CJAR" -c "$CJAR" -X POST "http://127.0.0.1:$PORT/blog/bem-vindo-ao-seedpress/comments" \
   --data-urlencode "csrf=$CCSRF" --data-urlencode 'name=Leitor Teste' \
   --data-urlencode 'email=leitor@example.test' --data-urlencode 'body=Comentário pendente <script>alert(1)</script>' \
@@ -624,7 +624,7 @@ expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/comme
 # external comment moderation API: responds spam -> stored hidden
 readarray -t CM < <(comment_page "http://127.0.0.1:$PORT/blog/bem-vindo-ao-seedpress")
 CCSRF="${CM[0]}"; CSTARTED="${CM[1]}"; CPROOF="${CM[2]}"; CPOSTID="${CM[3]}"
-sleep 1.2
+sleep 2.2
 expect_code 303 -b "$CJAR" -X POST "http://127.0.0.1:$PORT/blog/bem-vindo-ao-seedpress/comments" \
   --data-urlencode "csrf=$CCSRF" --data-urlencode 'name=Spammer Externo' \
   --data-urlencode 'email=spam@example.test' --data-urlencode 'body=SPAM externo moderado' \
@@ -725,6 +725,7 @@ curl -s -D "$WORK/headers.txt" -o "$WORK/body" "http://127.0.0.1:$PORT/"
 grep -qi 'Content-Security-Policy:.*googletagmanager.com' "$WORK/headers.txt" || fail "GA4 CSP origin missing"
 expect_code 200 "http://127.0.0.1:$PORT/ga4-init.js?id=G-SMOKE123"
 grep -q "gtag('config','G-SMOKE123')" "$WORK/body" || fail "GA4 init JS missing"
+# admin UI Spanish catalog
 expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin"
 grep -q 'SeedPress Dashboard' "$WORK/body" && grep -q 'Pages' "$WORK/body" && grep -q '+ New page' "$WORK/body" || fail "admin dashboard not translated"
 expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/settings"
@@ -746,6 +747,24 @@ expect_code 422 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/audit
 grep -q 'Invalid retention (use 1..3650 days)' "$WORK/body" || fail "admin validation error not translated"
 expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/pages/new"
 grep -q 'Save page' "$WORK/body" || fail "admin page form not translated"
+expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/settings" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'site_name=SeedPress Teste' \
+  --data-urlencode 'tagline=Modelo' --data-urlencode "site_url=http://127.0.0.1:$PORT" \
+  --data-urlencode 'theme_color=#0f766e' --data-urlencode 'font_family=serif' \
+  --data-urlencode 'default_locale=pt-BR' --data-urlencode 'supported_locales=pt-BR,en,es' \
+  --data-urlencode 'logo_url=' --data-urlencode 'favicon_url=' --data-urlencode 'social_image=' \
+  --data-urlencode 'hero_title=Hero' --data-urlencode 'hero_text=Texto' \
+  --data-urlencode 'footer_text=Rodape' --data-urlencode 'blog_title=Noticias' \
+  --data-urlencode 'analytics_provider=ga4' --data-urlencode 'analytics_provider_id=G-SMOKE123' \
+  --data-urlencode 'comments_enabled=1' --data-urlencode 'comment_notify_email=' --data-urlencode 'admin_locale=es'
+[ "$(sql "select value from seedpress_settings where key='admin_locale'")" = es ] || fail "admin_locale es not saved"
+expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin"
+grep -q 'Panel de SeedPress' "$WORK/body" && grep -q 'Páginas' "$WORK/body" || fail "admin dashboard es not translated"
+expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/settings"
+grep -q 'Configuración del sitio' "$WORK/body" || fail "admin settings es not translated"
+expect_code 422 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/audit" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'action=save_retention' --data-urlencode 'retention_days=0'
+grep -qi 'Retención inválida' "$WORK/body" || fail "admin validation error es not translated"
 # ---- third locale es: public UI, routes and content translation -------------
 expect_code 200 "http://127.0.0.1:$PORT/es"
 grep -q '<html lang="es">' "$WORK/body" && grep -q 'Sitio institucional' "$WORK/body" && grep -q 'Inicio' "$WORK/body" && grep -q 'hreflang="es"' "$WORK/body" || fail "es home locale missing"
@@ -769,5 +788,5 @@ stored_body=$(sql "select body from seedpress_pages where slug='equipe-renomeada
 printf '%s' "$stored_body" | grep -q '\*\*dedicada\*\*' || fail "markdown not stored in database"
 {
   echo "seedpress-smoke-test $(date -Is) ok"
-  echo "public + i18n(content/UI/routing/pt-BR/en) + SEO/sitemap/robots + settings/theme + lifecycle(markdown/preview/revisions/trash/schedule/301) + taxonomies/search/menu + media + RBAC(users/reset) + XSS/CSRF + analytics(filters/export/retention/utm)/audit(retention)/2fa(recovery/reset) + import(json/wxr/markdown) + contact(csrf/antispam/moderation) + comments(moderated/antispam/external-api) + themes(activate/override/upload) + hooks(webhook) + admin_i18n(en/errors) + i18n(es) + ga4(snippet/csp) + cache(html/template/i18n)/prune + export + DB persistence"
+  echo "public + i18n(content/UI/routing/pt-BR/en) + SEO/sitemap/robots + settings/theme + lifecycle(markdown/preview/revisions/trash/schedule/301) + taxonomies/search/menu + media + RBAC(users/reset) + XSS/CSRF + analytics(filters/export/retention/utm)/audit(retention)/2fa(recovery/reset) + import(json/wxr/markdown) + contact(csrf/antispam/moderation) + comments(moderated/antispam/external-api) + themes(activate/override/upload) + hooks(webhook) + admin_i18n(en/es/errors) + i18n(es) + ga4(snippet/csp) + cache(html/template/i18n)/prune + export + DB persistence"
 } | tee "$ROOT/build/smoke-latest.txt"

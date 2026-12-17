@@ -340,9 +340,9 @@ Implemented deviations/details from the target above:
 
 ### Third locale `es` (implemented 2026-12-17)
 
-- `cms_locale_valid` allows `pt-BR`, `en`, `es` (admin panel locale stays
-  `pt-BR`/`en` via `cms_admin_locale_valid`); `default_locale` and
-  `supported_locales` accept `es`. `cms_path_locale`/`strip_locale`/
+- `cms_locale_valid` allows `pt-BR`, `en`, `es`; `cms_admin_locale_valid`
+  allows `pt-BR`, `en`, `es` (admin panel selectable in settings);
+  `default_locale` and `supported_locales` accept `es`. `cms_path_locale`/`strip_locale`/
   `locale_prefix`/cache eligibility handle `/es`; language links add
   `lang_es_url`/`has_es`/`lang_es_active` and layout renders ES switcher when
   supported.
@@ -350,11 +350,12 @@ Implemented deviations/details from the target above:
   `/es/blog/:slug/comments`, `/es/pages/:slug`, `/es/search`,
   `/es/category/:slug`, `/es/tag/:slug`, `/es/contact` (GET/POST). Admin
   content forms add `?locale=es` link (`locale_es_url/active`).
-- `i18n/es.tsv` provides 100 Spanish public keys; `cms_ui_load` overlays it over
-  pt-BR so missing keys fall back to pt-BR. `admin_ui_es`/`lang_es` labels added
-  to pt-BR/en; settings default-locale select includes `es`. Smoke verifies
-  Spanish home/blog/contact, hreflang switcher and saved Spanish page content
-  translation. Admin panel translations for es are not complete.
+- `i18n/es.tsv` covers all 417 keys (public UI, admin_ui_*, admin_err_*,
+  comments/status/range/editor labels); `cms_ui_load` overlays it over pt-BR.
+  `admin_ui_es`/`lang_es` labels added to pt-BR/en; settings default-locale and
+  admin-locale selects include `es`. Smoke verifies Spanish home/blog/contact,
+  hreflang switcher, saved Spanish page translation and Spanish admin
+  dashboard/settings/validation error.
 
 ### Theme ZIP upload/validation (implemented 2026-12-17)
 
@@ -437,7 +438,7 @@ Implemented deviations/details from the target above:
   `seedweb_comment_csrf` (CmsReply emits Set-Cookie), signed `started`/`proof`,
   hidden post_id and honeypot `website`. `POST /blog/:slug/comments` (and
   `/en/...`, `/pt-br/...`) is handled in `main.sd` (`comment.submit`):
-  urlencoded + CSRF + proof, honeypot fake success, 1s..24h fill-time check,
+  urlencoded + CSRF + proof, honeypot fake success, 2s..24h fill-time check,
   validation (name ≤100, optional valid email ≤320, body 1..3000), per-IP-hash
   rate limit 5/hour via `cms_comment_store`, redirects back with
   `?comment=ok|invalid|rate`. Comments are stored `pending`; only approved

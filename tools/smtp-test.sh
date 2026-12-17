@@ -94,7 +94,7 @@ C_STARTED=$(sed -n -e 's/.*name="started" value="\([^"]*\)".*/\1/p' "$WORK/post.
 C_PROOF=$(sed -n -e 's/.*name="proof" value="\([^"]*\)".*/\1/p' "$WORK/post.html" | head -1)
 C_POST=$(sed -n -e 's/.*name="post_id" value="\([^"]*\)".*/\1/p' "$WORK/post.html" | head -1)
 [ -n "$C_CSRF" ] && [ -n "$C_POST" ] || fail "comment form missing in SMTP test"
-sleep 1.2
+sleep 2.2
 COMMENT_CODE=$(curl -s -b "$WORK/comment.jar" -D "$WORK/comment.headers" -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:$PORT/blog/bem-vindo-ao-seedpress/comments" \
   --data-urlencode "csrf=$C_CSRF" --data-urlencode 'name=Visitante SMTP' --data-urlencode 'email=visitante@example.test' \
   --data-urlencode 'body=Comentário SMTP teste' --data-urlencode 'website=' \
@@ -131,7 +131,7 @@ curl -s -c "$WORK/contact.jar" -b "$WORK/contact.jar" "http://127.0.0.1:$PORT/co
 K_CSRF=$(sed -n -e 's/.*name="csrf" value="\([^"]*\)".*/\1/p' "$WORK/contact.html" | head -1)
 K_STARTED=$(sed -n -e 's/.*name="started" value="\([^"]*\)".*/\1/p' "$WORK/contact.html" | head -1)
 K_PROOF=$(sed -n -e 's/.*name="proof" value="\([^"]*\)".*/\1/p' "$WORK/contact.html" | head -1)
-sleep 1.2
+sleep 2.2
 [ "$(curl -s -b "$WORK/contact.jar" -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:$PORT/contact" \
   --data-urlencode "csrf=$K_CSRF" --data-urlencode 'name=Visitante Contato' --data-urlencode 'email=contato@example.test' \
   --data-urlencode 'subject=Assunto SMTP' --data-urlencode 'body=Mensagem de contato SMTP' \

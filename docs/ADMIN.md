@@ -92,11 +92,11 @@ rejected after use, expiry or account deactivation.
 - `POST /logout` requires CSRF and ends the session; it then redirects to `/`.
 - **i18n**: settings `default_locale` and `supported_locales` (currently
   `pt-BR`, `en`) select the unprefixed default language and available locales;
-  `admin_locale` selects the admin panel language (`pt-BR` or `en`, catalog
-  `i18n/<locale>.tsv`, all `admin_*.html` templates and admin validation/error
-  messages via `admin_err_*` keys). Public locales now include `es` (Spanish
-  catalog, `/es/...` routes, ES content-translation tab, language switcher
-  when `es` is listed in `supported_locales`); admin panel remains pt-BR/en.
+  `admin_locale` selects the admin panel language (`pt-BR`, `en` or `es`;
+  catalog `i18n/<locale>.tsv`, all `admin_*.html` templates and admin
+  validation/error messages via `admin_err_*` keys). Public locales include
+  `es` (Spanish catalog, `/es/...` routes, ES content-translation tab,
+  language switcher when `es` is listed in `supported_locales`).
   Public routes are also available under `/pt-br/...` and `/en/...`; the content
   edit form exposes PT-BR/EN links to edit translations (stored in translation
   tables) and preview them. UI catalogs live in `i18n/<locale>.tsv` and are

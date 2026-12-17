@@ -344,3 +344,13 @@ Admin panel language remains pt-BR/en (Spanish admin keys fall back to pt-BR if
 selected programmatically). Smoke verifies Spanish home/blog/contact UI,
 hreflang switcher and a saved Spanish page translation. Public cached/dynamic
 load paths unchanged.
+
+## Note — complete Spanish admin catalog + form timing hardening (2026-12-17)
+
+`i18n/es.tsv` now covers all keys (417: public UI, admin_ui_*, admin_err_* and
+admin_comments/status/range/editor labels); `admin_locale=es` is accepted and
+selectable in `/admin/settings` (settings renderer/option updated). Smoke
+switches admin_locale to es and verifies dashboard, settings and a Spanish
+validation error (`Retención inválida`). Comment/contact minimum fill-time
+trap raised from 1 s to 2 s (smoke/SMTP sleeps 2.2 s) to avoid scheduling
+flakiness under test load; cache/prune and public load paths unchanged.

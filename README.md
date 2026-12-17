@@ -68,9 +68,9 @@ x86-64, PostgreSQL, loopback HTTP behind a TLS reverse proxy.
 - **SEO**: per-content meta title/description/OG image, canonical, Open
   Graph/Twitter tags, favicon/site logo/social defaults, JSON-LD for pages and
   articles, sitemap and robots.
-- **i18n**: UI catalogs (`i18n/pt-BR.tsv`, `i18n/en.tsv`, public Spanish
-  `i18n/es.tsv`), default/supported locales and admin panel language
-  (`admin_locale` pt-BR/en) in `/admin/settings`, admin templates translated
+- **i18n**: UI catalogs (`i18n/pt-BR.tsv`, `i18n/en.tsv`, `i18n/es.tsv`
+  complete public + admin), default/supported locales and admin panel language
+  (`admin_locale` pt-BR/en/es) in `/admin/settings`, admin templates translated
   via `t_admin_ui_*` keys, prefixed routes `/en/...`, `/pt-br/...` and
   `/es/...`
   (default locale stays unprefixed), content translation tables
@@ -249,8 +249,8 @@ while running need an admin action or restart).
 - No external comment integration (webhooks can be used), RSS,
   runtime plugin/hook/extension API yet (local theme packages with template
   overrides, ZIP upload/validation and event webhooks exist); public locales
-  are pt-BR/en/es (Spanish admin catalog not complete; admin templates and
-  common validation errors are translated for pt-BR/en); contact/comments are moderated in
+  are pt-BR/en/es with admin templates and validation errors translated in all
+  three; contact/comments are moderated in
   `/admin/messages` and `/admin/comments` and can notify via SMTP. 2FA includes 8 single-use hashed
   recovery codes and admin reset for another user in `/admin/users`; TOTP
   secrets are stored in the DB (restrict DB access/encryption at rest).

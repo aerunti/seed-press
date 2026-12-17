@@ -640,7 +640,7 @@ fn handle(db: int, secure: bool, trusted_proxy: string,
           let time_ok = web_framework_parse_positive_integer(started,
               ref started_epoch);
           let elapsed = time_now_seconds() - started_epoch;
-          if !time_ok || elapsed < 1 || elapsed > 86400 {
+          if !time_ok || elapsed < 2 || elapsed > 86400 {
             auth_server_contact_page(db, context, secure, "", "fast",
                 ref headers, ref status, ref reason, ref content_type, ref body);
           } else {
@@ -702,7 +702,7 @@ fn handle(db: int, secure: bool, trusted_proxy: string,
             let time_ok = web_framework_parse_positive_integer(started,
                 ref started_epoch);
             let elapsed = time_now_seconds() - started_epoch;
-            if !time_ok || elapsed < 1 || elapsed > 86400 {
+            if !time_ok || elapsed < 2 || elapsed > 86400 {
               outcome = "invalid";
             } else {
               let post_id = 0;
