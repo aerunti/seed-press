@@ -286,7 +286,7 @@ a JSON event (`{"event","time","data"}`) with `X-SeedPress-Event` and optional
 IPv4, 3 s timeout); failures are logged and never block the user operation.
 This is the outbound hook/extension surface (external integrations can consume
 it); in-process local plugin API, theme upload and outbound hooks are now
-implemented; the public theme marketplace remains pending.
+implemented; the PR-based theme marketplace registry is implemented too.
 Smoke runs a local webhook receiver and verifies contact/comment events,
 payload contents and HMAC signature. Public cached/dynamic load paths are
 unchanged.
@@ -396,3 +396,13 @@ feeds (`/feed.xml` and locale prefixes) stay dynamic and run one bounded query
 for up to 20 posts. Shared-memory template/i18n slots were raised from 16 KiB
 to 24 KiB (32 slots, 1 MiB page) so the larger public+admin catalogs
 (en/pt-BR/es, plus `es.tsv` slot 24) stay cached in shared memory.
+
+## Note — PR-based theme marketplace (2026-12-17)
+
+Migration v19 adds `theme_registry_url` (default raw registry of
+`aerunti/seedpress-themes`). Registry fetches happen only for authenticated
+`cms.settings` requests (`/admin/themes?marketplace=1` and
+`install_remote`), with 3 s timeout and bounded response size (100000 bytes
+registry, 524288 hex chars package); public routes, cache paths and load
+characteristics are unchanged. Installed themes are validated and written
+before redirect, same as local upload.

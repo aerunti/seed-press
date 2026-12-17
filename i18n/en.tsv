@@ -433,3 +433,15 @@ admin_ui_cookie_notice_hint	Leave empty to use the localized default
 admin_ui_toggle_off	Off
 admin_ui_toggle_on	On
 admin_err_privacy	Invalid privacy or cookie notice configuration
+admin_ui_theme_registry_url	Theme marketplace registry URL
+admin_ui_theme_registry_hint	HTTPS JSON registry URL (empty disables the marketplace; http only for 127.0.0.1/localhost)
+admin_err_theme_registry	Could not load theme registry
+admin_err_theme_registry_url	Invalid theme registry URL (use https, or http only for loopback)
+admin_ui_marketplace_open	Theme marketplace
+admin_ui_marketplace_title	Theme marketplace
+admin_ui_marketplace_intro	Themes published in the seedpress-themes repository (submitted by pull request). Registry:
+admin_ui_marketplace_repo	Repository
+admin_ui_marketplace_back	Back to themes
+admin_ui_marketplace_install	Install
+admin_ui_marketplace_empty	No themes published yet. Submit a theme via pull request in the seedpress-themes repository.
+admin_ui_marketplace_disabled	Theme marketplace registry URL is not configured.

@@ -13,12 +13,14 @@ PG="seedpress-smoke-pg-$$"
 PG_PORT=$((40000 + ($$ % 15000)))
 PORT=$((20000 + ($$ % 15000)))
 WORK="$(mktemp -d /tmp/opencode/seedpress-smoke.XXXXXX)"
-SERVER_PID=""; HOOK_PID=""
+SERVER_PID=""; HOOK_PID=""; REG_PID=""
 HOOK_PORT=$((27000 + ($$ % 5000)))
+REG_PORT=$((55000 + ($$ % 5000)))
 CONN="host=127.0.0.1 port=$PG_PORT dbname=seedpress user=seedpress password=seed sslmode=disable connect_timeout=3"
 cleanup() {
   [ -n "$SERVER_PID" ] && kill -9 "$SERVER_PID" 2>/dev/null || true
   [ -n "$HOOK_PID" ] && kill -9 "$HOOK_PID" 2>/dev/null || true
+  [ -n "$REG_PID" ] && kill -9 "$REG_PID" 2>/dev/null || true
   podman rm -f "$PG" >/dev/null 2>&1 || true
   rm -rf "$WORK"
   rm -f "$ROOT/data/media/smoke-*.txt" 2>/dev/null || true
@@ -74,9 +76,10 @@ cp -a i18n/. "$WORK/i18n/"
 cp "$WORK/templates/home.html" "$WORK/themes/dark/templates/home.html"
 printf '\n<p id="theme-marker">Dark theme active</p>\n' >> "$WORK/themes/dark/templates/home.html"
 printf 'name = "Tema Escuro Teste"\nversion = "1.2.3"\ndescription = "Tema local de teste"\n' > "$WORK/themes/dark/theme.toml"
-python3 - "$WORK" << 'PY'
-import sys, zipfile, pathlib
+python3 - "$WORK" "$REG_PORT" << 'PY'
+import sys, zipfile, pathlib, json
 w = pathlib.Path(sys.argv[1])
+reg_port = sys.argv[2]
 home = (w / "templates" / "home.html").read_text(encoding="utf-8")
 with zipfile.ZipFile(w / "upload.zip", "w", zipfile.ZIP_STORED) as z:
     z.writestr("theme.toml", 'name = "Uploaded Theme"\nversion = "1.0.0"\ndescription = "Upload test"\n')
@@ -86,7 +89,27 @@ with zipfile.ZipFile(w / "evil.zip", "w", zipfile.ZIP_STORED) as z:
     z.writestr("../evil.txt", "nope")
 with zipfile.ZipFile(w / "compressed.zip", "w", zipfile.ZIP_DEFLATED) as z:
     z.writestr("theme.toml", 'name = "Compressed"\nversion = "1.0.0"\n')
+reg = w / "registry"
+reg.mkdir()
+import io
+buf = io.BytesIO()
+with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
+    z.writestr("theme.toml", 'name = "Remote Theme"\nversion = "2.0.0"\ndescription = "Remote marketplace test"\n')
+    z.writestr("templates/home.html", home + '\n<p id="remote-theme">Remote theme active</p>\n')
+(reg / "remote.zip.hex").write_text(buf.getvalue().hex(), encoding="utf-8")
+(reg / "registry.json").write_text(json.dumps({
+    "version": 1,
+    "themes": [{
+        "slug": "remote-theme",
+        "name": "Remote Theme",
+        "version": "2.0.0",
+        "description": "Remote marketplace test",
+        "zip": f"http://127.0.0.1:{reg_port}/remote.zip.hex"
+    }]
+}), encoding="utf-8")
 PY
+python3 -m http.server "$REG_PORT" --bind 127.0.0.1 --directory "$WORK/registry" >/dev/null 2>&1 &
+REG_PID=$!
 ./build/seedpress migrate "$CONN" >/dev/null || fail "migrate failed"
 printf 'seedpress-smoke-pass\n' | ./build/auth-bootstrap "$CONN" admin@example.test Admin admin >/dev/null || fail "bootstrap admin failed"
 printf 'seedpress-smoke-pass\n' | ./build/auth-bootstrap "$CONN" editor@example.test Editor editor >/dev/null || fail "bootstrap editor failed"
@@ -881,11 +904,53 @@ grep -q 'seedpress_cookie_ok=1' "$WORK/body" || fail "cookie notice script missi
 expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/settings"
 grep -q 'Privacy policy text (Markdown)' "$WORK/body" && grep -q 'Cookie notice text' "$WORK/body" || fail "privacy admin fields not translated"
 grep -q 'id="cookie-notice"' "$WORK/body" && fail "cookie notice shown inside admin"
+# ---- public theme marketplace (seedpress-themes registry + remote install) --
+expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/settings" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'site_name=SeedPress Teste' \
+  --data-urlencode 'tagline=Modelo' --data-urlencode "site_url=http://127.0.0.1:$PORT" \
+  --data-urlencode 'theme_color=#0f766e' --data-urlencode 'font_family=serif' \
+  --data-urlencode 'default_locale=en' --data-urlencode 'supported_locales=en,pt-BR,es' \
+  --data-urlencode 'logo_url=' --data-urlencode 'favicon_url=' --data-urlencode 'social_image=' \
+  --data-urlencode 'hero_title=Hero' --data-urlencode 'hero_text=Texto' \
+  --data-urlencode 'footer_text=Rodape' --data-urlencode 'blog_title=Noticias' \
+  --data-urlencode 'analytics_provider=ga4' --data-urlencode 'analytics_provider_id=G-SMOKE123' \
+  --data-urlencode 'comments_enabled=1' --data-urlencode 'comment_notify_email=' \
+  --data-urlencode 'admin_locale=en' --data-urlencode 'plugins_enabled=' \
+  --data-urlencode "theme_registry_url=http://127.0.0.1:$REG_PORT/registry.json"
+[ "$(sql "select value from seedpress_settings where key='theme_registry_url'")" = "http://127.0.0.1:$REG_PORT/registry.json" ] || fail "theme_registry_url not saved"
+expect_code 422 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/settings" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'site_name=SeedPress Teste' \
+  --data-urlencode 'tagline=Modelo' --data-urlencode "site_url=http://127.0.0.1:$PORT" \
+  --data-urlencode 'theme_color=#0f766e' --data-urlencode 'font_family=serif' \
+  --data-urlencode 'default_locale=en' --data-urlencode 'supported_locales=en,pt-BR,es' \
+  --data-urlencode 'logo_url=' --data-urlencode 'favicon_url=' --data-urlencode 'social_image=' \
+  --data-urlencode 'hero_title=Hero' --data-urlencode 'hero_text=Texto' \
+  --data-urlencode 'footer_text=Rodape' --data-urlencode 'blog_title=Noticias' \
+  --data-urlencode 'analytics_provider=ga4' --data-urlencode 'analytics_provider_id=G-SMOKE123' \
+  --data-urlencode 'comments_enabled=1' --data-urlencode 'comment_notify_email=' \
+  --data-urlencode 'admin_locale=en' --data-urlencode 'plugins_enabled=' \
+  --data-urlencode 'theme_registry_url=http://example.com/registry.json'
+grep -q 'Invalid theme registry URL' "$WORK/body" || fail "non-loopback http registry URL not rejected"
+expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/themes?marketplace=1"
+grep -q 'Remote Theme' "$WORK/body" && grep -q 'remote-theme' "$WORK/body" && grep -q '2.0.0' "$WORK/body" && grep -q 'seedpress-themes' "$WORK/body" || fail "theme marketplace listing missing"
+expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/themes" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'action=install_remote' --data-urlencode 'slug=remote-theme'
+[ -f "$WORK/themes/remote-theme/theme.toml" ] || fail "remote theme not installed"
+grep -q 'Remote Theme' "$WORK/themes/remote-theme/theme.toml" || fail "remote theme manifest wrong"
+[ "$(sql "select count(*) from seedpress_audit_log where action='theme.install_remote' and detail='remote-theme'")" -ge 1 ] || fail "remote theme install not audited"
+expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/themes"
+grep -q 'Remote Theme' "$WORK/body" || fail "remote theme not listed locally"
+expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/themes" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'action=activate' --data-urlencode 'slug=remote-theme'
+expect_code 200 "http://127.0.0.1:$PORT/"
+grep -q 'Remote theme active' "$WORK/body" || fail "remote theme not rendered after activation"
+expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/themes" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'action=activate' --data-urlencode 'slug=default'
 rows=$(sql "select count(*) from seedpress_pages where slug='equipe-renomeada'")
 [ "$rows" = 1 ] || fail "page not persisted in database"
 stored_body=$(sql "select body from seedpress_pages where slug='equipe-renomeada'")
 printf '%s' "$stored_body" | grep -q '\*\*dedicada\*\*' || fail "markdown not stored in database"
 {
   echo "seedpress-smoke-test $(date -Is) ok"
-  echo "public + i18n(content/UI/routing/pt-BR/en) + SEO/sitemap/robots + settings/theme + lifecycle(markdown/preview/revisions/trash/schedule/301) + taxonomies/search/menu + media + RBAC(users/reset) + XSS/CSRF + analytics(filters/export/retention/utm)/audit(retention)/2fa(recovery/reset) + import(json/wxr/markdown) + contact(csrf/antispam/moderation) + comments(moderated/antispam/external-api) + themes(activate/override/upload) + hooks(webhook) + admin_i18n(en/es/errors) + i18n(es) + ga4(snippet/csp) + plugins(content/html/event/toggle) + feed(rss/localized) + privacy(cookie/lgpd) + cache(html/template/i18n)/prune + export + DB persistence"
+  echo "public + i18n(content/UI/routing/pt-BR/en) + SEO/sitemap/robots + settings/theme + lifecycle(markdown/preview/revisions/trash/schedule/301) + taxonomies/search/menu + media + RBAC(users/reset) + XSS/CSRF + analytics(filters/export/retention/utm)/audit(retention)/2fa(recovery/reset) + import(json/wxr/markdown) + contact(csrf/antispam/moderation) + comments(moderated/antispam/external-api) + themes(activate/override/upload) + hooks(webhook) + admin_i18n(en/es/errors) + i18n(es) + ga4(snippet/csp) + plugins(content/html/event/toggle) + feed(rss/localized) + privacy(cookie/lgpd) + themes(marketplace/install) + cache(html/template/i18n)/prune + export + DB persistence"
 } | tee "$ROOT/build/smoke-latest.txt"

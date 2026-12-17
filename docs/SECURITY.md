@@ -299,13 +299,36 @@ are excluded from the public HTML cache to avoid caching CSRF tokens.
 
 ## Local theme security note (2026-12-17)
 
-Only trusted local operator files under `SEEDPRESS_THEMES_DIR` are loaded;
-there is no theme upload, archive extraction, network fetch or marketplace,
-and theme slugs are allowlisted `[a-z0-9-]{1,64}` with fixed plugin file names
-(no user path input). Theme templates are escaped by `web_template` and
-`style.css`/editor JS are served as app assets; activating a theme requires
-`cms.settings` + CSRF and is audited (`theme.activate`). Restrict filesystem
-write access to the themes directory to administrators.
+Only files under `SEEDPRESS_THEMES_DIR` are loaded: built-in defaults, locally
+uploaded packages, or packages installed from the configured theme registry.
+Local upload and registry install both parse the package in memory with strict
+limits (256 KB total, ≤16 entries, stored method only, no
+encryption/descriptors/NUL/duplicates, bounded manifest fields) and the
+`theme.toml` + fixed `templates/` name allowlist; files are written only after
+the whole archive validates and existing slugs cannot be overwritten. No
+archive extraction API/zip-slip is used. Theme slugs are allowlisted
+`[a-z0-9-]{1,64}` with fixed plugin file names (no user path input). Theme
+templates are escaped by `web_template` and `style.css`/editor JS are served
+as app assets; upload/install/activation require `cms.settings` + CSRF and are
+audited (`theme.upload`/`theme.install_remote`/`theme.activate`). Restrict
+filesystem write access to the themes directory to administrators.
+
+## Theme marketplace security note (2026-12-17)
+
+The registry is the `aerunti/seedpress-themes` repository; themes are reviewed
+and merged by pull request (validator `tools/validate.py` checks package
+format/allowlist/limits and registry URL/manifest consistency). Network fetch
+only happens for signed-in `cms.settings` requests (`GET
+/admin/themes?marketplace=1` and `POST action=install_remote`), not on public
+requests. `theme_registry_url` must be HTTPS except loopback
+`127.0.0.1`/`localhost` (for local testing); JSON responses are bounded
+(100000 bytes, 3 s timeout) with a maximum of 50 entries. Each entry's package
+URL must use the **same host and scheme** as the registry URL (limiting SSRF
+redirection) and is fetched as bounded UTF-8 hex; the decoded ZIP still goes
+through the full stored-ZIP allowlist/limits before any file is written.
+Registry errors show an on-page error and never install or overwrite anything.
+Registry content is untrusted input: slugs, manifest fields, template/URL
+allowlists and size caps are validated server-side before writing.
 
 ## 2FA and audit retention security note (2026-12-17)
 

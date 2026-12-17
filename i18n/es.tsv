@@ -433,3 +433,15 @@ admin_ui_cookie_notice_hint	Déjelo vacío para usar el valor predeterminado tra
 admin_ui_toggle_off	Off
 admin_ui_toggle_on	On
 admin_err_privacy	Configuración de privacidad o aviso de cookies inválida
+admin_ui_theme_registry_url	URL del registro del marketplace de temas
+admin_ui_theme_registry_hint	URL JSON HTTPS del registro (vacío desactiva el marketplace; http solo para 127.0.0.1/localhost)
+admin_err_theme_registry	No se pudo cargar el registro de temas
+admin_err_theme_registry_url	URL del registro de temas inválida (use https, o http solo en loopback)
+admin_ui_marketplace_open	Marketplace de temas
+admin_ui_marketplace_title	Marketplace de temas
+admin_ui_marketplace_intro	Temas publicados en el repositorio seedpress-themes (enviados por pull request). Registro:
+admin_ui_marketplace_repo	Repositorio
+admin_ui_marketplace_back	Volver a temas
+admin_ui_marketplace_install	Instalar
+admin_ui_marketplace_empty	Aún no hay temas publicados. Envíe un tema mediante pull request en el repositorio seedpress-themes.
+admin_ui_marketplace_disabled	La URL del registro del marketplace de temas no está configurada.

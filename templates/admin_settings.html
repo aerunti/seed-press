@@ -23,6 +23,7 @@
       <label>{{t_admin_ui_privacy_text}} <small>{{t_admin_ui_privacy_hint}}</small><textarea name="privacy_text" rows="5" maxlength="20000">{{privacy_text}}</textarea></label>
       <label>{{t_admin_ui_cookie_notice}} <select name="cookie_notice_enabled"><option value="0" {{#if cookie_notice_off_selected}}selected{{/if}}>{{t_admin_ui_toggle_off}}</option><option value="1" {{#if cookie_notice_on_selected}}selected{{/if}}>{{t_admin_ui_toggle_on}}</option></select></label>
       <label>{{t_admin_ui_cookie_notice_text}} <small>{{t_admin_ui_cookie_notice_hint}}</small><input name="cookie_notice_text" value="{{cookie_notice_text}}" maxlength="500"></label>
+      <label>{{t_admin_ui_theme_registry_url}} <small>{{t_admin_ui_theme_registry_hint}}</small><input name="theme_registry_url" value="{{theme_registry_url}}" maxlength="500"></label>
       <label>Webhook URL (opcional; http/https) <input name="hook_url" value="{{hook_url}}" maxlength="500" placeholder="https://exemplo.com/hook"></label>
       <label>Webhook secret (opcional; HMAC-SHA256) <input name="hook_secret" value="{{hook_secret}}" maxlength="200"></label>
       <label>Eventos do webhook <small>separados por vírgula: contact.received,comment.pending,comment.approved</small><input name="hook_events" value="{{hook_events}}" maxlength="300"></label>

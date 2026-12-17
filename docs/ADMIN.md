@@ -138,7 +138,11 @@ rejected after use, expiry or account deactivation.
   invalidated). Restart also reloads `theme_slug` from settings. Upload a new
   theme as an uncompressed ZIP (≤256 KB: `theme.toml` + allowlisted
   `templates/` files) with a new slug; traversal/compressed/duplicate packages
-  are rejected before writing.
+  are rejected before writing. `/admin/themes?marketplace=1` lists themes from
+  the PR-based registry repository `aerunti/seedpress-themes`
+  (`theme_registry_url` in settings; HTTPS or loopback HTTP); `Instalar`
+  downloads the same-host `.zip.hex` package, validates and writes it, and
+  audits `theme.install_remote`. Empty setting disables the marketplace.
 - **Audit retention**: `/admin/audit` (`cms.users`) lists the last 100 actions
   and lets administrators save `audit_retention_days` (1..3650) and prune older
   rows with CSRF; both actions are audited.

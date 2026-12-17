@@ -106,3 +106,8 @@ Read this file before working on SeedPress.
   escaped RSS 2.0 for published posts; `cookie_notice_*` settings drive an
   optional local-script banner that only hides on the first-party preference
   cookie. Keep admin/login/reset free of the banner.
+- Theme marketplace: registry repo `aerunti/seedpress-themes` (PR-based,
+  `registry.json` + `themes/<slug>.zip.hex`); SeedPress admin uses
+  `theme_registry_url` (HTTPS or loopback HTTP only), same-host package fetch,
+  stored-ZIP allowlist validation and `theme.install_remote` audit. Keep
+  registry/package fetches admin-only and bounded; never skip ZIP validation.

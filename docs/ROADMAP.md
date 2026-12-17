@@ -17,7 +17,7 @@ analytics/audit are implemented and verified by
 referrer, external snippet, moderated comments, 2FA TOTP/recovery/admin reset,
 audit retention, local theme package activation/upload, admin UI
 pt-BR/en/es catalog, in-process local plugin API, RSS feed, privacy/cookie
-helpers and outbound event webhooks verified. Items below left unchecked remain
+helpers, PR-based theme marketplace and outbound event webhooks verified. Items below left unchecked remain
 future work (notably public theme marketplace, additional locales beyond
 en/pt-BR/es, external audit/production validation).
 
@@ -282,9 +282,17 @@ tooling/documentation validated; external audit complete before stable tag.
   sample plugin (`sample`) registered in all three hooks. Smoke verifies
   settings validation, content rewrite, HTML injection, audit event hook,
   toggle-off and cache invalidation.
-- [ ] Public theme distribution registry/marketplace (local theme packages +
-  upload are implemented and verified; remote registry/marketplace remains an
-  open product/distribution decision).
+- [x] Public theme registry/marketplace (PR-based): repository
+  `aerunti/seedpress-themes` with `registry.json`, `themes/<slug>.zip.hex`
+  stored-ZIP packages, `tools/package_theme.py`, `tools/validate.py` and PR
+  template; submissions arrive by pull request. SeedPress setting
+  `theme_registry_url` (default raw registry URL, HTTPS or loopback HTTP only)
+  and `/admin/themes?marketplace=1` list validated entries; `install_remote`
+  downloads the same-host package (≤524,288 hex chars = 256 KB zip), reuses
+  the stored-ZIP allowlist validation, writes `themes/<slug>/` and audits
+  `theme.install_remote`. Smoke runs a local registry server and verifies
+  listing, invalid non-loopback HTTP rejection, install/audit/activation and
+  local rendering.
 - [x] Operational docs: systemd unit example, Caddy/nginx TLS proxy examples,
   health/metrics/logs guidance, backup retention policy and restore drill
   procedures in `docs/DEPLOYMENT.md` (`tools/backup-drill.sh` verified).
@@ -299,7 +307,6 @@ tooling/documentation validated; external audit complete before stable tag.
 
 ## 0.5 "Platform" (P2 — only with validated demand)
 
-- [ ] Theme packaging/distribution and public extension registry.
 - [ ] Page builder visual / block editor advanced.
 - [ ] Multisite, e-commerce, memberships/subscriptions, advanced newsletter.
 - [ ] Full multilingual workflow, advanced content analytics, A/B testing.

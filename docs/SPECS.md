@@ -483,6 +483,39 @@ Implemented deviations/details from the target above:
   default/localized/custom privacy pages, feeds, layout links, cookie banner
   and script, admin field translation and absence of the banner in admin.
 
+### Theme marketplace registry (v19, implemented 2026-12-17)
+
+- Registry repository: `https://github.com/aerunti/seedpress-themes`
+  (themes submitted by pull request). Layout: `registry.json` (`version: 1`,
+  `themes: [{slug,name,version,description,zip}]`),
+  `themes/<slug>.zip.hex` (lowercase hex of a stored/uncompressed ZIP; the
+  `.zip.hex` text transport avoids binary HTTP in SeedPress), contributor
+  tools `tools/package_theme.py` (builds a compliant stored ZIP from a source
+  directory) and `tools/validate.py` (manifest/allowlist/size/URL/duplicate
+  validation), plus PR template. `registry.json` starts empty; first theme is
+  added by PR.
+- Migration `cms-theme-registry-v19` inserts setting `theme_registry_url`
+  default `https://raw.githubusercontent.com/aerunti/seedpress-themes/main/registry.json`.
+  `/admin/settings` edits it (`admin_err_theme_registry_url`); empty disables
+  the marketplace; HTTPS required except loopback (`127.0.0.1`/`localhost`)
+  HTTP for local tests.
+- `GET /admin/themes?marketplace=1` (`cms.settings`) fetches the JSON registry
+  (GET, 3 s timeout, ≤100000 bytes, system CA roots), validates up to 50
+  entries (slug `[a-z0-9-]{1,64}` not `default`, name ≤120, version ≤40,
+  description ≤500, zip URL HTTPS/loopback and **same host+scheme** as
+  registry), deduplicates slugs and renders `admin_themes_marketplace.html`
+  (localized en/pt-BR/es labels; registry errors shown on-page, page status
+  422 on error).
+- `POST /admin/themes` `action=install_remote` requires CSRF + `cms.settings`;
+  it re-fetches the registry, looks up the slug, downloads the package (hex,
+  ≤524288 chars), validates it through the same `cms_theme_zip_read` +
+  manifest/allowlist path as local upload, refuses existing slugs, writes
+  `themes/<slug>/`, audits `theme.install_remote` and redirects. Activation is
+  the existing separate `action=activate`. Smoke starts a local HTTP registry,
+  verifies rejection of non-loopback HTTP registry URL, marketplace listing,
+  remote install/audit/list/activation/rendering and restores default theme.
+- RSS feed and privacy/cookie/LGPD helpers are implemented as v18 above.
+
 ### GA4 snippet + comment notification (v12, implemented 2026-12-17)
 
 - Migration `cms-ga4-notify-v12` inserts setting `comment_notify_email=''`.
@@ -590,7 +623,7 @@ Implemented deviations/details from the target above:
 - `/admin/themes` (`cms.settings`) lists `default` plus valid local packages and
   activates one (`action=activate`, CSRF, audit `theme.activate`, cache bump).
   Invalid/nonexistent slugs return 422. ZIP upload/validation is implemented
-  below; no public theme marketplace (remote distribution registry).
+  below; PR-based marketplace registry installs in v19 above.
 
 ### 2FA + audit retention addition (v6, implemented 2026-12-17)
 

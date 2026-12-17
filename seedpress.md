@@ -154,7 +154,8 @@ tokens secret/short-lived. Login has persistent per-IP throttling.
    hooks in `src/modules/plugins.sd` for content filter, public HTML filter
    and audit event detail; `sample` plugin verified by smoke. RSS feed
    (`/feed.xml` + locale prefixes) and localized `/privacy`/cookie-notice
-   helpers (v18) added; public theme marketplace remains pending.
+   helpers (v18) and PR-based theme marketplace (v19, `aerunti/seedpress-themes`
+   registry + `/admin/themes?marketplace=1`) added.
 9. Comments (v11): optional moderated comments (`comments_enabled=0` default);
    post form CSRF cookie/proof/honeypot/rate limit; pending rows approved/
    deleted at `/admin/comments` (`cms.write`, audited).
@@ -269,9 +270,9 @@ delta/earlier runs documented in `docs/LOAD_TEST.md`).
 
 ## Known limitations / pending roadmap
 
-Additional locales beyond en/pt-BR/es, public theme marketplace, media
-post-processing/malware scan, external security audit and production
-validation. RSS feed and privacy/cookie/LGPD helpers are implemented. Markdown subset has no raw HTML, tables, footnotes or image
+Additional locales beyond en/pt-BR/es, media post-processing/malware scan,
+external security audit and production validation. RSS feed,
+privacy/cookie/LGPD helpers and the PR-based theme marketplace are implemented. Markdown subset has no raw HTML, tables, footnotes or image
 resizing. SMTP reset delivery is wired via env (`SEEDPRESS_SMTP_*`, implicit
 TLS only, CA file) and verified end-to-end by `tools/smtp-test.sh`;
 `/admin/import` supports JSON/WXR/Markdown front matter; reset links remain
