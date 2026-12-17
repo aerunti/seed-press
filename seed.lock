@@ -67,8 +67,8 @@
     },
     "fs": {
       "files": {
-        "src/fs.sd": "bbf857e21716f2fce1cad6ae71c40574a121789f6f742d54fd1ee0a94ac23395",
-        "tests/fs_test.sd": "ae42a59727669632f734fb3b73f92af81c69beee0167cffb7d02f285eabc21b8",
+        "src/fs.sd": "005a01fd878554cc7a964c2c42398d3cbcb4c9168f52cf76b8f3ccebfac46553",
+        "tests/fs_test.sd": "3e7f338a1199c7986003bf56b064baee4e020bb924f5dca6f532e1c00534b51d",
         "tests/macos_arm64_atomic_smoke.sd": "3c6b11bfda4f82d2568be8504155bf46920ae7b6dc987ab90dcb31d673d9250b",
         "tests/macos_arm64_bufmap_drop_smoke.sd": "c60fc45771d937a0605c2a3566e59c4ae36384ecb8920e9054862e3686e3b0b7",
         "tests/macos_arm64_enum_drop_smoke.sd": "82b55e61024ca5a5addbc8173071a862bb4c1ae70b8af0b970bc5d219f1fee8c",
@@ -260,7 +260,7 @@
     },
     "testkit": {
       "files": {
-        "src/testkit.sd": "bd26afb846c5ca9e9c21c30e9d1a30fda9acecf3c4cc2ed74feb8c5a76a2580a",
+        "src/testkit.sd": "e926a9890aea6ad06610255033f0f326daea332ccb45707e194ce706e65fc150",
         "tests/testkit_test.sd": "e6f7c15312194f3e6242fe45f986d9ea05673656516353cd50fa6ae5062fb46c"
       },
       "path": "src/testkit",
@@ -268,8 +268,8 @@
     },
     "text": {
       "files": {
-        "src/text.sd": "4bd2a744a356db3adc64fe1647a3cec600f6c531dea18c994af950f2d7f56e6f",
-        "tests/text_test.sd": "dc8a21085c8e6403dc906f9fac63a06ff6af7b4dfd5330ec34cae99a3864f351"
+        "src/text.sd": "b7e2680b44722826b5f7c4267cd934d1d8d3a40e2616d2fda438c2f3a5ab9662",
+        "tests/text_test.sd": "e7b2e1f0080870ab91e4bf28bc4a5ea5f248eec0d6022cbfb03ccc0b139f66d0"
       },
       "path": "src/text",
       "version": "0.1.0"
