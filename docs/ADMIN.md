@@ -118,7 +118,12 @@ rejected after use, expiry or account deactivation.
   Messages are stored in PostgreSQL; no e-mail notification is sent.
 - Internal analytics lives at `/admin/analytics` (`cms.read`), reading
   `data/analytics.log` (`SEEDPRESS_ANALYTICS_LOG` override): total/today
-  views, anonymous daily visitors, errors, top paths and per-day counts.
+  views, anonymous daily visitors, errors, top paths and per-day counts, with
+  `7 dias` / `30 dias` / `Tudo` filters and JSON/CSV export links
+  (`/admin/analytics/export?format=json|csv&range=...`). Administrators
+  (`cms.settings`) can set `analytics_retention_days` (1..365) and click
+  “Compactar log bruto agora”; summaries `.days`/`.paths` are preserved while
+  old raw events are removed.
 - Password reset email env: `SEEDPRESS_SMTP_HOST`, `SEEDPRESS_SMTP_PORT`
   (default 465), `SEEDPRESS_SMTP_USER` (optional), `SEEDPRESS_SMTP_PASSWORD`,
   `SEEDPRESS_SMTP_FROM`, `SEEDPRESS_SMTP_CA_FILE` (default `data/mail-ca.pem`);

@@ -96,6 +96,32 @@ expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin"
 expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/analytics"
 grep -q 'Analytics interno' "$WORK/body" || fail "analytics dashboard missing"
 [ -s "$WORK/analytics.log" ] || fail "analytics events not recorded"
+expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/analytics?range=7"
+grep -q '7 dias' "$WORK/body" || fail "analytics 7d filter missing"
+expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/analytics?range=30"
+grep -q '30 dias' "$WORK/body" || fail "analytics 30d filter missing"
+expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/analytics/export?format=json&range=7"
+grep -q '"range":"7"' "$WORK/body" && grep -q '"paths"' "$WORK/body" || fail "analytics JSON export missing"
+expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/analytics/export?format=csv&range=30"
+grep -q '^day,views,errors,visitors' "$WORK/body" || fail "analytics CSV export missing"
+expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/analytics" \
+  --data-urlencode "csrf=$(csrf_of "$WORK/admin.jar")" --data-urlencode 'action=save_retention' --data-urlencode 'retention_days=7'
+[ "$(sql "select value from seedpress_settings where key='analytics_retention_days'")" = 7 ] || fail "analytics retention not saved"
+expect_code 422 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/analytics" \
+  --data-urlencode "csrf=$(csrf_of "$WORK/admin.jar")" --data-urlencode 'action=save_retention' --data-urlencode 'retention_days=999'
+OLD_DAY=$(( $(date +%s) / 86400 - 100 ))
+printf '%s\t200\toldvisitor\t/pages/old\n' "$OLD_DAY" >> "$WORK/analytics.log"
+expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/analytics" \
+  --data-urlencode "csrf=$(csrf_of "$WORK/admin.jar")" --data-urlencode 'action=compact'
+grep -q "^$OLD_DAY" "$WORK/analytics.log" && fail "analytics compact kept old raw line"
+grep -q "^$OLD_DAY" "$WORK/analytics.log.days" || fail "analytics compact lost day summary"
+CLI_OLD=$(( $(date +%s) / 86400 - 50 ))
+CLI_TODAY=$(( $(date +%s) / 86400 ))
+printf '%s\t200\tv1\t/\n%s\t200\tv2\t/blog\n' "$CLI_OLD" "$CLI_TODAY" > "$WORK/cli-analytics.log"
+SEEDPRESS_ANALYTICS_LOG="$WORK/cli-analytics.log" ./build/seedpress analytics-compact 7 > "$WORK/cli-compact.out" 2>&1 || fail "analytics-compact CLI failed"
+grep -q 'analytics-compact ok' "$WORK/cli-compact.out" || fail "analytics-compact CLI output missing"
+grep -q "^$CLI_OLD" "$WORK/cli-analytics.log" && fail "analytics-compact CLI kept old raw line"
+grep -q "^$CLI_OLD" "$WORK/cli-analytics.log.days" || fail "analytics-compact CLI lost summary"
 csrf=$(csrf_of "$WORK/admin.jar")
 expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/settings" \
   --data-urlencode "csrf=$csrf" --data-urlencode 'site_name=SeedPress Teste' \
@@ -444,5 +470,5 @@ stored_body=$(sql "select body from seedpress_pages where slug='equipe-renomeada
 printf '%s' "$stored_body" | grep -q '\*\*dedicada\*\*' || fail "markdown not stored in database"
 {
   echo "seedpress-smoke-test $(date -Is) ok"
-  echo "public + i18n(content/UI/routing/pt-BR/en) + SEO/sitemap/robots + settings/theme + lifecycle(markdown/preview/revisions/trash/schedule/301) + taxonomies/search/menu + media + RBAC(users/reset) + XSS/CSRF + analytics/audit + import(json/wxr/markdown) + contact(csrf/antispam/moderation) + cache(html/template/i18n)/prune + export + DB persistence"
+  echo "public + i18n(content/UI/routing/pt-BR/en) + SEO/sitemap/robots + settings/theme + lifecycle(markdown/preview/revisions/trash/schedule/301) + taxonomies/search/menu + media + RBAC(users/reset) + XSS/CSRF + analytics(filters/export/retention)/audit + import(json/wxr/markdown) + contact(csrf/antispam/moderation) + cache(html/template/i18n)/prune + export + DB persistence"
 } | tee "$ROOT/build/smoke-latest.txt"

@@ -7,25 +7,54 @@
       <p class="muted">Coleta server-side sem cookies de terceiros. Visitantes são um hash diário anônimo (sem IP bruto); admin, login, health, assets e bots conhecidos são ignorados.</p>
     </div>
   </div>
+  {{#if error}}<p class="alert error">{{error}}</p>{{/if}}
+  <div class="admin-actions">
+    <span class="muted small">Período:</span>
+    <a class="btn {{#if range_7_active}}ghost{{/if}}" href="/admin/analytics?range=7">7 dias</a>
+    <a class="btn {{#if range_30_active}}ghost{{/if}}" href="/admin/analytics?range=30">30 dias</a>
+    <a class="btn {{#if range_all_active}}ghost{{/if}}" href="/admin/analytics?range=all">Tudo</a>
+    <a class="btn ghost" href="/admin/analytics/export?format=json&range={{range_value}}">Exportar JSON</a>
+    <a class="btn ghost" href="/admin/analytics/export?format=csv&range={{range_value}}">Exportar CSV</a>
+  </div>
   <div class="stats-grid">
-    <div class="surface stat-card"><span class="muted small">Views totais</span><strong>{{metric_total}}</strong></div>
+    <div class="surface stat-card"><span class="muted small">Views totais (histórico)</span><strong>{{metric_total}}</strong></div>
     <div class="surface stat-card"><span class="muted small">Views hoje</span><strong>{{metric_today_views}}</strong></div>
     <div class="surface stat-card"><span class="muted small">Visitantes hoje</span><strong>{{metric_today_visitors}}</strong></div>
-    <div class="surface stat-card"><span class="muted small">Erros 4xx/5xx</span><strong>{{metric_errors}}</strong></div>
+    <div class="surface stat-card"><span class="muted small">Erros históricos</span><strong>{{metric_errors}}</strong></div>
+  </div>
+  <div class="stats-grid" style="margin-top:1rem">
+    <div class="surface stat-card"><span class="muted small">Views · {{range_label}}</span><strong>{{metric_range_views}}</strong></div>
+    <div class="surface stat-card"><span class="muted small">Erros · {{range_label}}</span><strong>{{metric_range_errors}}</strong></div>
+    <div class="surface stat-card"><span class="muted small">Visitantes/dia somados · {{range_label}}</span><strong>{{metric_range_visitors}}</strong></div>
   </div>
   <div class="split" style="margin-top:1.2rem">
     <div class="surface panel">
-      <div class="section-head"><h2>Páginas mais vistas</h2></div>
+      <div class="section-head"><h2>Páginas mais vistas (histórico)</h2></div>
       <ul class="admin-list">
         {{#each path}}<li><div><code>{{path.path}}</code></div><span class="badge">{{path.views}} views</span></li>{{/each}}
       </ul>
     </div>
     <div class="surface panel">
-      <div class="section-head"><h2>Por dia</h2></div>
+      <div class="section-head"><h2>Por dia · {{range_label}}</h2></div>
       <ul class="admin-list">
-        {{#each day}}<li><div><code>dia {{day.day}}</code></div><span class="muted small">{{day.views}} views · {{day.visitors}} visitantes</span></li>{{/each}}
+        {{#each day}}<li><div><code>dia {{day.day}}</code></div><span class="muted small">{{day.views}} views · {{day.errors}} erros · {{day.visitors}} visitantes</span></li>{{/each}}
       </ul>
     </div>
   </div>
-  <p class="muted small" style="margin-top:1rem">Arquivo local: <code>data/analytics.log</code> (retenção/compactação operacional; integração externa opcional ainda não configurada).</p>
+  <div class="surface form-card" style="margin-top:1.2rem">
+    <h2>Retenção do log bruto</h2>
+    <p class="muted small">Os resumos diários são mantidos no histórico; a compactação remove do log bruto apenas os eventos mais antigos que a retenção. Configure também um cron/systemd timer com <code>tools/analytics-compact.sh</code>.</p>
+    <form method="post" action="/admin/analytics">
+      <input type="hidden" name="csrf" value="{{csrf}}">
+      <input type="hidden" name="action" value="save_retention">
+      <label>Dias de retenção (1..365) <input type="number" name="retention_days" min="1" max="365" value="{{retention_days}}" required></label>
+      <div class="form-actions"><button class="btn" type="submit">Salvar retenção</button></div>
+    </form>
+    <form method="post" action="/admin/analytics" style="margin-top:.8rem">
+      <input type="hidden" name="csrf" value="{{csrf}}">
+      <input type="hidden" name="action" value="compact">
+      <div class="form-actions"><button class="btn ghost" type="submit">Compactar log bruto agora</button></div>
+    </form>
+  </div>
+  <p class="muted small" style="margin-top:1rem">Arquivo local: <code>data/analytics.log</code> (+ <code>.days</code>/<code>.paths</code>); integração externa opcional ainda não configurada.</p>
 </section>

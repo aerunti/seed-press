@@ -1067,6 +1067,20 @@ fn auth_server_serve(ref l4: file, ref l6: file, use_v4: bool,
 
 fn main() {
   let a = args();
+  if len(a) >= 1 && get(ref a, 0) == "analytics-compact" {
+    let days = 30;
+    if len(a) >= 2 {
+      days = int(get(ref a, 1));
+    }
+    if days < 1 || days > 365 {
+      die("analytics-compact: keep days must be 1..365");
+    }
+    if !cms_analytics_compact_cli(days) {
+      die("analytics-compact: failed to compact analytics log");
+    }
+    print("analytics-compact ok: keep_days=" + str(days));
+    return;
+  }
   if len(a) == 2 && get(ref a, 0) == "migrate" {
     let db = pgf_open(get(ref a, 1));
     if db == 0 { die("migrate: PostgreSQL connection failed: " + pgf_open_error()); }

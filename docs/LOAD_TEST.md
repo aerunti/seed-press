@@ -164,3 +164,16 @@ and never `/en/contact` or `/en/search`; `cms_cache_version()` now reads
 `SEEDPRESS_CACHE_DIR/version` (previously a hardcoded `data/cache/version`).
 These changes do not affect the cached `/` or dynamic `/search` numbers above;
 smoke covers CSRF/honeypot/time-trap/validation/rate-limit/moderation paths.
+
+## Note — analytics filters/export/retention (2026-12-17)
+
+`/admin/analytics` now supports `range=7|30|all` (default 30) for range
+metrics/day rows, JSON/CSV export at `/admin/analytics/export`, a
+`analytics_retention_days` setting (1..365, migration `cms-settings-v5`) and
+compaction via the dashboard or `tools/analytics-compact.sh` /
+`build/seedpress analytics-compact [days]`; `analytics_rollup` rewrites
+deduplicated daily summaries and compacts raw lines older than the cutoff.
+These are admin/CLI paths and do not change public cached (`/`) or dynamic
+(`/search`) request paths; previous load numbers remain representative. Smoke
+covers 7d/30d filters, JSON/CSV exports, retention validation/save, dashboard
+compaction preserving `.days` summaries, and the CLI compaction path.

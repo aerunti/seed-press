@@ -215,6 +215,10 @@ pub fn cms_module_register(ref registry: WebModuleRegistry) -> bool {
       "/admin/users", "cms.admin.users.save", "cms.users") ||
      !web_framework_registry_route_add(ref registry, "cms", "GET",
       "/admin/analytics", "cms.admin.analytics", "cms.read") ||
+     !web_framework_registry_route_add(ref registry, "cms", "POST",
+      "/admin/analytics", "cms.admin.analytics.save", "cms.settings") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/admin/analytics/export", "cms.admin.analytics.export", "cms.read") ||
      !web_framework_registry_route_add(ref registry, "cms", "GET",
       "/admin/audit", "cms.admin.audit", "cms.users") ||
      !web_framework_registry_route_add(ref registry, "cms", "GET",
@@ -309,9 +313,17 @@ pub fn cms_migrations_register(ref module_names: List[string],
       "CREATE INDEX seedpress_contact_messages_created_idx ON seedpress_contact_messages (created_at DESC, id DESC)");
   push(ref v4,
       "CREATE INDEX seedpress_contact_messages_ip_idx ON seedpress_contact_messages (ip_hash, created_at DESC)");
+  if !web_modules_postgres_libpq_migration_register(ref module_names,
+      ref versions, ref migration_keys, ref statement_starts,
+      ref statement_counts, ref statements, "cms", 4, "cms-contact-v4", v4) {
+    return false;
+  }
+  let v5 = List[string]();
+  push(ref v5,
+      "INSERT INTO seedpress_settings (key, value) VALUES ('analytics_retention_days', '30') ON CONFLICT (key) DO NOTHING");
   return web_modules_postgres_libpq_migration_register(ref module_names,
       ref versions, ref migration_keys, ref statement_starts,
-      ref statement_counts, ref statements, "cms", 4, "cms-contact-v4", v4);
+      ref statement_counts, ref statements, "cms", 5, "cms-settings-v5", v5);
 }
 
 // ---- validation and persistence -------------------------------------------
@@ -751,6 +763,7 @@ fn cms_base_context_locale(conn: int, locale: string, path: string,
   cms_ensure(ref keys, ref values, "font_family", "system");
   cms_ensure(ref keys, ref values, "default_locale", "pt-BR");
   cms_ensure(ref keys, ref values, "supported_locales", "pt-BR,en");
+  cms_ensure(ref keys, ref values, "analytics_retention_days", "30");
   let default_locale = cms_default_locale(conn);
   if !cms_locale_valid(locale) { locale = default_locale; }
   let supported = List[string]();
@@ -5114,29 +5127,96 @@ pub fn cms_analytics_record(request: HttpRequest, status: int) {
   let _rc = analytics_append_event(log_path, day, status, visitor, path);
 }
 
-fn cms_admin_analytics(conn: int, csrf: string) -> CmsReply {
+fn cms_analytics_range(context: WebRequestContext) -> string {
+  let raw = "";
+  if web_framework_request_query_parameter(context, "range", ref raw) == 1 &&
+     (raw == "7" || raw == "30" || raw == "all") {
+    return raw;
+  }
+  return "30";
+}
+
+fn cms_analytics_cutoff(range: string, today: int) -> int {
+  if range == "7" { return today - 6; }
+  if range == "30" { return today - 29; }
+  return 0 - 1;
+}
+
+fn cms_analytics_retention(conn: int) -> int {
+  let raw = cms_setting_get(conn, "analytics_retention_days", "30");
+  let days = 30;
+  let parsed = web_framework_parse_positive_integer(raw, ref days);
+  if !parsed || days < 1 || days > 365 { return 30; }
+  return days;
+}
+
+fn cms_analytics_window(ref stats: Analytics, cutoff: int, today: int,
+    ref views: int, ref errors: int, ref visitors: int) -> bool {
+  views = 0; errors = 0; visitors = 0;
+  let i = 0;
+  while i < analytics_day_count(ref stats) {
+    let day = analytics_day_at(ref stats, i);
+    if day >= cutoff && day <= today {
+      views = views + analytics_day_views_at(ref stats, i);
+      errors = errors + analytics_day_errors_at(ref stats, i);
+      visitors = visitors + analytics_day_visitors_at(ref stats, i);
+    }
+    i = i + 1;
+  }
+  return true;
+}
+
+fn cms_admin_analytics(conn: int, context: WebRequestContext, csrf: string,
+    error_text: string) -> CmsReply {
   let keys = List[string](); let values = List[string]();
   if !cms_base_context(conn, ref keys, ref values) {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
   }
+  let range = cms_analytics_range(context);
   let stats = analytics_new();
   let log_path = cms_analytics_path();
   let _open = analytics_open(ref stats, log_path);
   analytics_paths_sort(ref stats);
   let today = time_now_seconds() / 86400;
+  let cutoff = cms_analytics_cutoff(range, today);
+  let range_views = 0; let range_errors = 0; let range_visitors = 0;
+  let _w = cms_analytics_window(ref stats, cutoff, today, ref range_views,
+      ref range_errors, ref range_visitors);
   cms_set_ctx(ref keys, ref values, "metric_total", str(analytics_total(ref stats)));
   cms_set_ctx(ref keys, ref values, "metric_errors", str(analytics_errors(ref stats)));
   cms_set_ctx(ref keys, ref values, "metric_today_views", str(analytics_day_views(ref stats, today)));
   cms_set_ctx(ref keys, ref values, "metric_today_visitors", str(analytics_visitors(ref stats, today)));
+  cms_set_ctx(ref keys, ref values, "metric_range_views", str(range_views));
+  cms_set_ctx(ref keys, ref values, "metric_range_errors", str(range_errors));
+  cms_set_ctx(ref keys, ref values, "metric_range_visitors", str(range_visitors));
+  cms_set_ctx(ref keys, ref values, "range_value", range);
+  let range_label = "30 dias";
+  if range == "7" { range_label = "7 dias"; }
+  else if range == "all" { range_label = "todo o histórico"; }
+  cms_set_ctx(ref keys, ref values, "range_label", range_label);
+  cms_set_ctx(ref keys, ref values, "range_7_active", "0");
+  cms_set_ctx(ref keys, ref values, "range_30_active", "0");
+  cms_set_ctx(ref keys, ref values, "range_all_active", "0");
+  if range == "7" { cms_set_ctx(ref keys, ref values, "range_7_active", "1"); }
+  else if range == "all" { cms_set_ctx(ref keys, ref values, "range_all_active", "1"); }
+  else { cms_set_ctx(ref keys, ref values, "range_30_active", "1"); }
+  cms_set_ctx(ref keys, ref values, "retention_days", str(cms_analytics_retention(conn)));
   let i = 0;
-  while i < analytics_day_count(ref stats) && i < 30 {
-    let prefix = "day_" + str(i);
-    push(ref keys, prefix + ".day");
-    push(ref values, str(analytics_day_at(ref stats, i)));
-    push(ref keys, prefix + ".views");
-    push(ref values, str(analytics_day_views_at(ref stats, i)));
-    push(ref keys, prefix + ".visitors");
-    push(ref values, str(analytics_day_visitors_at(ref stats, i)));
+  let shown = 0;
+  while i < analytics_day_count(ref stats) && shown < 366 {
+    let day = analytics_day_at(ref stats, i);
+    if day >= cutoff && day <= today {
+      let prefix = "day_" + str(shown);
+      push(ref keys, prefix + ".day");
+      push(ref values, str(day));
+      push(ref keys, prefix + ".views");
+      push(ref values, str(analytics_day_views_at(ref stats, i)));
+      push(ref keys, prefix + ".errors");
+      push(ref values, str(analytics_day_errors_at(ref stats, i)));
+      push(ref keys, prefix + ".visitors");
+      push(ref values, str(analytics_day_visitors_at(ref stats, i)));
+      shown = shown + 1;
+    }
     i = i + 1;
   }
   i = 0;
@@ -5150,7 +5230,8 @@ fn cms_admin_analytics(conn: int, csrf: string) -> CmsReply {
   }
   cms_set_ctx(ref keys, ref values, "meta_title", "Analytics — " + cms_get_value(keys, values, "site_name"));
   cms_set_ctx(ref keys, ref values, "og_title", cms_get_value(keys, values, "meta_title"));
-  push(ref keys, "csrf"); push(ref values, csrf);
+  cms_set_ctx(ref keys, ref values, "csrf", csrf);
+  cms_set_ctx(ref keys, ref values, "error", error_text);
   let content = "";
   if !cms_render_template("admin_analytics.html", keys, values, ref content) {
     return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar");
@@ -5159,7 +5240,121 @@ fn cms_admin_analytics(conn: int, csrf: string) -> CmsReply {
   if !cms_layout_render(content, keys, values, ref html) {
     return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
   }
-  return cms_reply(200, "OK", "text/html; charset=utf-8", html);
+  let status = 200; let reason = "OK";
+  if len(error_text) > 0 { status = 422; reason = "Unprocessable Entity"; }
+  return cms_reply(status, reason, "text/html; charset=utf-8", html);
+}
+
+fn cms_admin_analytics_save(context: WebRequestContext, conn: int,
+    have_csrf: bool, csrf: string, csrf_hash: string) -> CmsReply {
+  let form = context.request.body;
+  let submitted = ""; let action = ""; let retention_raw = "";
+  if !cms_required_field(form, "csrf", ref submitted) ||
+     !cms_required_field(form, "action", ref action) ||
+     !cms_optional_field(form, "retention_days", ref retention_raw) {
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Campos inválidos");
+  }
+  if !cms_csrf_ok(context, have_csrf, csrf, csrf_hash, submitted) {
+    return cms_reply(403, "Forbidden", "text/plain; charset=utf-8", "Invalid request");
+  }
+  let days = cms_analytics_retention(conn);
+  if action == "save_retention" {
+    let parsed_days = 0;
+    let ok = web_framework_parse_positive_integer(retention_raw, ref parsed_days);
+    if !ok || parsed_days < 1 || parsed_days > 365 {
+      return cms_admin_analytics(conn, context, csrf, "Retenção inválida (use 1..365 dias)");
+    }
+    days = parsed_days;
+    if !cms_setting_set(conn, "analytics_retention_days", str(days)) {
+      return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Falha ao salvar retenção");
+    }
+    let _a = cms_audit(conn, context.user_id, "analytics.retention", "setting", 0, str(days));
+    return cms_redirect("/admin/analytics");
+  }
+  if action != "compact" {
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Ação inválida");
+  }
+  let stats = analytics_new();
+  let _open = analytics_open(ref stats, cms_analytics_path());
+  let today = time_now_seconds() / 86400;
+  let cutoff = today - days + 1;
+  let rc = analytics_rollup(ref stats, cutoff);
+  if rc != 0 {
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Falha ao compactar analytics");
+  }
+  let _a = cms_audit(conn, context.user_id, "analytics.compact", "setting", 0, str(days));
+  return cms_redirect("/admin/analytics");
+}
+
+fn cms_admin_analytics_export(conn: int, context: WebRequestContext) -> CmsReply {
+  let format = "";
+  if web_framework_request_query_parameter(context, "format", ref format) != 1 { format = "json"; }
+  if format != "csv" && format != "json" {
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Formato inválido");
+  }
+  let range = cms_analytics_range(context);
+  let stats = analytics_new();
+  let _open = analytics_open(ref stats, cms_analytics_path());
+  let today = time_now_seconds() / 86400;
+  let cutoff = cms_analytics_cutoff(range, today);
+  let range_views = 0; let range_errors = 0; let range_visitors = 0;
+  let _w = cms_analytics_window(ref stats, cutoff, today, ref range_views,
+      ref range_errors, ref range_visitors);
+  if format == "csv" {
+    let csv = "day,views,errors,visitors\n";
+    let i = 0;
+    while i < analytics_day_count(ref stats) {
+      let day = analytics_day_at(ref stats, i);
+      if day >= cutoff && day <= today {
+        csv = csv + str(day) + "," + str(analytics_day_views_at(ref stats, i)) +
+            "," + str(analytics_day_errors_at(ref stats, i)) + "," +
+            str(analytics_day_visitors_at(ref stats, i)) + "\n";
+      }
+      i = i + 1;
+    }
+    return cms_reply(200, "OK", "text/csv; charset=utf-8", csv);
+  }
+  let json = "{\"generated_at\":" + str(time_now_seconds()) +
+      ",\"range\":" + cms_json_str(range) +
+      ",\"from_day\":" + str(cutoff) + ",\"to_day\":" + str(today) +
+      ",\"views\":" + str(range_views) + ",\"errors\":" + str(range_errors) +
+      ",\"visitors\":" + str(range_visitors) +
+      ",\"total\":" + str(analytics_total(ref stats)) +
+      ",\"total_errors\":" + str(analytics_errors(ref stats)) +
+      ",\"retention_days\":" + str(cms_analytics_retention(conn)) +
+      ",\"days\":[";
+  let i = 0;
+  let first = true;
+  while i < analytics_day_count(ref stats) {
+    let day = analytics_day_at(ref stats, i);
+    if day >= cutoff && day <= today {
+      if !first { json = json + ","; }
+      first = false;
+      json = json + "{\"day\":" + str(day) + ",\"views\":" +
+          str(analytics_day_views_at(ref stats, i)) + ",\"errors\":" +
+          str(analytics_day_errors_at(ref stats, i)) + ",\"visitors\":" +
+          str(analytics_day_visitors_at(ref stats, i)) + "}";
+    }
+    i = i + 1;
+  }
+  json = json + "],\"paths\":[";
+  i = 0;
+  while i < analytics_path_count(ref stats) {
+    if i > 0 { json = json + ","; }
+    json = json + "{\"path\":" + cms_json_str(analytics_path_at(ref stats, i)) +
+        ",\"views\":" + str(analytics_path_views(ref stats, i)) + "}";
+    i = i + 1;
+  }
+  json = json + "]}";
+  return cms_reply(200, "OK", "application/json; charset=utf-8", json);
+}
+
+pub fn cms_analytics_compact_cli(days: int) -> bool {
+  if days < 1 || days > 365 { return false; }
+  let stats = analytics_new();
+  let _open = analytics_open(ref stats, cms_analytics_path());
+  let today = time_now_seconds() / 86400;
+  return analytics_rollup(ref stats, today - days + 1) == 0;
 }
 
 fn cms_admin_audit(conn: int, csrf: string) -> CmsReply {
@@ -5407,6 +5602,8 @@ pub fn cms_handler_known(handler: string) -> bool {
       handler == "cms.admin.users" ||
       handler == "cms.admin.users.save" ||
       handler == "cms.admin.analytics" ||
+      handler == "cms.admin.analytics.save" ||
+      handler == "cms.admin.analytics.export" ||
       handler == "cms.admin.audit" ||
       handler == "cms.admin.messages" ||
       handler == "cms.admin.messages.save" ||
@@ -5523,7 +5720,15 @@ pub fn cms_handle(handler: string, context: WebRequestContext, conn: int,
   if handler == "cms.admin.users.save" {
     return cms_admin_users_save(context, conn, have_csrf, csrf, csrf_hash);
   }
-  if handler == "cms.admin.analytics" { return cms_admin_analytics(conn, csrf); }
+  if handler == "cms.admin.analytics" {
+    return cms_admin_analytics(conn, context, csrf, "");
+  }
+  if handler == "cms.admin.analytics.save" {
+    return cms_admin_analytics_save(context, conn, have_csrf, csrf, csrf_hash);
+  }
+  if handler == "cms.admin.analytics.export" {
+    return cms_admin_analytics_export(conn, context);
+  }
   if handler == "cms.admin.audit" { return cms_admin_audit(conn, csrf); }
   if handler == "cms.admin.messages" { return cms_admin_messages(conn, csrf, ""); }
   if handler == "cms.admin.messages.save" {

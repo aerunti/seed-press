@@ -152,8 +152,12 @@ tokens secret/short-lived. Login has persistent per-IP throttling.
    `SEEDPRESS_ANALYTICS_LOG` (default `data/analytics.log`); excludes
    admin/login/health/assets and common bot UAs; visitor key is a truncated
    SHA-256 of day + user-agent (no raw IP). Dashboard `/admin/analytics` reads
-   via `analytics_open`/`analytics_paths_sort`. External snippets and
-   retention/compaction scheduling are not implemented yet.
+   via `analytics_open`/`analytics_paths_sort`, supports `range=7|30|all`,
+   JSON/CSV export at `/admin/analytics/export`, retention setting
+   (`analytics_retention_days`, migration `cms-settings-v5`), dashboard
+   compaction and `build/seedpress analytics-compact [days]` /
+   `tools/analytics-compact.sh` (`analytics_rollup` preserves `.days` summaries
+   and drops old raw lines). Referrer/UTM/external snippets are not implemented.
 
 ## Build, run, test
 
@@ -174,8 +178,9 @@ bash tools/restore.sh BACKUP_DIR [CONNINFO]
 Password must be 12..1024 bytes from stdin. Set `site_url` in `/admin/settings`
 to the public origin so canonical/OG/sitemap/reset links are correct. Current
 verified baseline: smoke passes full P0/i18n/import/cache flow including
-contact form (CSRF/honeypot/time trap/rate limit/moderation) and template/i18n
-cache invalidation; SMTP E2E (`tools/smtp-test.sh`) passes; backup drill ok;
+contact form (CSRF/honeypot/time trap/rate limit/moderation), analytics
+filters/export/retention/compaction and template/i18n cache invalidation;
+SMTP E2E (`tools/smtp-test.sh`) passes; backup drill ok;
 load with the public HTML cache + DB connection pool is **3822.3 req/s p95
 11 ms** (0 errors, 18 MiB peak RSS) and dynamic search **1333.3 req/s p95
 13 ms** (template/i18n shared cache neutral because DB/route work dominates;
@@ -228,9 +233,9 @@ delta/earlier runs documented in `docs/LOAD_TEST.md`).
 ## Known limitations / pending roadmap
 
 Comments, admin UI catalog translation, 2FA/audit retention, RSS/privacy
-helpers, extension/theme API, media post-processing/malware scan, analytics
-retention/7d-30d/UTM/export, contact e-mail notifications, external security
-audit and production validation. Markdown subset has no raw HTML, tables, footnotes or image
+helpers, extension/theme API, media post-processing/malware scan, referrer/UTM
+and external analytics snippet, contact e-mail notifications, external
+security audit and production validation. Markdown subset has no raw HTML, tables, footnotes or image
 resizing. SMTP reset delivery is wired via env (`SEEDPRESS_SMTP_*`, implicit
 TLS only, CA file) and verified end-to-end by `tools/smtp-test.sh`;
 `/admin/import` supports JSON/WXR/Markdown front matter; reset links remain

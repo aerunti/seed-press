@@ -1,6 +1,7 @@
 # SeedPress code map
 
-- `src/main.sd` — server entry point: applies identity + CMS migrations,
+- `src/main.sd` — server entry point: `analytics-compact [days]` CLI mode,
+  applies identity + CMS migrations,
   validates the module registry (identity, operations, cms), accepts
   connections in the main loop and spawns per-request tasks (max 32) that
   borrow a PostgreSQL connection from the idle pool (`auth_server_request_child`,
@@ -35,8 +36,9 @@
 - `src/modules/identity.sd` — `/login` GET/POST, `/logout` POST, optional OIDC
   routes when configured.
 - `src/modules/operations.sd` — `/health/live`, `/health/ready`.
-- `src/analytics/` — vendored `seed-libs/analytics` package (raw log format +
-  `analytics_append_event` used by the worker/server analytics hook).
+- `src/analytics/` — vendored `seed-libs/analytics` package (raw log format,
+  `analytics_append_event`, `analytics_rollup` retention compaction,
+  `analytics_day_errors*`).
 - `templates/` — customizable application source:
   - `i18n/pt-BR.tsv`, `i18n/en.tsv` — UI message catalogs loaded as `t_*` keys.
   - public: `layout.html` (`<!--CONTENT-->`), `home.html`, `page.html`/`post.html`
@@ -61,9 +63,9 @@
   token + hashed HTML entries (old `.html` entries pruned on bump).
 - `tools/` — `build.sh`, `migrate.sh`, `auth-bootstrap.sh`,
   `auth-server.sh`, `smoke-test.sh`, `load-test.sh`, `load_client.sd`,
-  `smtp-test.sh`, `smtp_test_server.py`, `backup.sh`, `restore.sh`,
-  `backup-drill.sh`, `identity-config.sh`, `auth-link-identity.sh`,
-  `load-test.sh`.
+  `smtp-test.sh`, `smtp_test_server.py`, `analytics-compact.sh`, `backup.sh`,
+  `restore.sh`, `backup-drill.sh`, `identity-config.sh`,
+  `auth-link-identity.sh`, `load-test.sh`.
 - `src/<package>/` — vendored SeedWeb/seed-libs snapshot (`seed.lock`,
   `VENDORED`); do not edit application logic there.
 
@@ -101,7 +103,8 @@
 | `GET /admin/media`, `POST /admin/media*` (upload/alt/delete) | media | `cms.write` |
 | `GET/POST /admin/taxonomies`, `/admin/menus` | organization/navigation | `cms.write` |
 | `GET/POST /admin/settings` | brand/theme/SEO settings | `cms.settings` |
-| `GET /admin/analytics`, `/admin/export` | stats/export | `cms.read` |
+| `GET /admin/analytics`, `/admin/analytics/export`, `/admin/export` | stats/range views/JSON-CSV export | `cms.read` |
+| `POST /admin/analytics` | save retention days / compact raw log | `cms.settings` (CSRF) |
 | `GET/POST /admin/import` | JSON/WXR/Markdown content import (dry-run + confirm) | `cms.write` |
 | `GET/POST /admin/messages` | contact messages inbox (read/unread/delete) | `cms.write` |
 | `GET/POST /admin/users` | users, roles, status, sessions, reset links | `cms.users` |

@@ -2,7 +2,7 @@
   "dependencies": {
     "analytics": {
       "files": {
-        "src/analytics.sd": "11a35fc1e76ec287591c7efc8a4c7565d6e4620eb6ab25cdb668df386d40f5e9",
+        "src/analytics.sd": "124253d8b69b9bbfecde2c26fc3f036aa15c3c94fd8d2d0e28b27122765e7f35",
         "tests/analytics_test.sd": "e6a477e5e8e082c19fdbbf3932dd300fb17d2189a6de61b4b329442293fdf9ab"
       },
       "path": "src/analytics",

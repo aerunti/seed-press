@@ -16,6 +16,12 @@ and outside version control. Wrappers read:
 - Optional `OIDC_CONFIG_FILE` pointing to a private OIDC config file.
 - Media storage: `MEDIA_DIR` (default `data/media`).
 - Analytics log: `SEEDPRESS_ANALYTICS_LOG` (default `data/analytics.log`).
+  Retention setting lives at `/admin/analytics` (`analytics_retention_days`,
+  default 30). Schedule raw-log compaction with cron/systemd, e.g.
+  `SEEDPRESS_ANALYTICS_LOG=/var/lib/seedpress/analytics.log
+  /opt/seedpress/tools/analytics-compact.sh 30` (or
+  `build/seedpress analytics-compact 30`); daily summaries stay in
+  `analytics.log.days` and are never dropped by compaction.
 - Password-reset SMTP (optional): `SEEDPRESS_SMTP_HOST`,
   `SEEDPRESS_SMTP_PORT` (default 465, implicit TLS only), optional
   `SEEDPRESS_SMTP_USER`, `SEEDPRESS_SMTP_PASSWORD`, `SEEDPRESS_SMTP_FROM`, and

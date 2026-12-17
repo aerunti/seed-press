@@ -182,6 +182,16 @@ do not open a connection. Cache pruning removes only `.html` files in
 `SEEDPRESS_CACHE_DIR` on admin mutation redirects (`cms_cache_bump`); keep that
 directory writable only by the service account and gitignored.
 
+## Analytics export/retention note (2026-12-17)
+
+`/admin/analytics` view and JSON/CSV export require `cms.read`; export includes
+only aggregated days/paths (no visitor IDs or raw events). Saving retention or
+compacting requires `cms.settings` + CSRF and is audited
+(`analytics.retention`, `analytics.compact`). Compaction rewrites `.days` from
+loaded aggregates and removes raw lines older than the cutoff; the CLI
+`analytics-compact` only touches the configured analytics log path. Referrer/
+UTM fields are not collected.
+
 ## Contact form security note (2026-12-17)
 
 Public `/contact` uses a per-form double-submit CSRF cookie

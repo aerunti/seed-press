@@ -10,9 +10,10 @@ SMTP, SEO, theme, backup/restore/export, JSON/WXR/Markdown import, smoke
 tests), i18n (public UI/content, pt-BR/en, locale routing) and internal
 analytics/audit are implemented and verified by
 `tools/smoke-test.sh`, `tools/smtp-test.sh`, `tools/backup-drill.sh` and
-`tools/load-test.sh`; items below left unchecked remain future work (notably
-comments, admin UI catalog translation/additional locales, extension API and
-external audit/production validation).
+`tools/load-test.sh`; analytics filters/export/retention/compaction also
+verified. Items below left unchecked remain future work (notably comments, admin
+UI catalog translation/additional locales, referrer/UTM/external analytics
+snippet, extension API and external audit/production validation).
 
 Product requirements: `docs/PRD.md`. Technical
 contracts: `docs/SPECS.md`. Security state: `docs/SECURITY.md`.
@@ -141,8 +142,12 @@ tooling/documentation validated; external audit complete before stable tag.
 - [x] Extended `seed-libs/analytics` with `analytics_append_event` (stateless
   concurrent worker append), added independent test coverage and vendored the
   package into SeedPress (`VENDORED`, `seed.lock`).
-- [ ] Complete retention/compaction scheduling, JSON/CSV export and add the
-  package to SeedWeb vendor list.
+- [x] Retention/compaction rollup (`analytics_rollup`), day-error readers,
+  JSON/CSV export, dashboard retention setting and CLI/wrapper compaction
+  (`tools/analytics-compact.sh`). Local `seed-libs` commits `bf78aff`/follow-up
+  include tests; push to `seed-libs` remote awaits user approval.
+- [ ] Add the analytics package to the separate SeedWeb vendor list (outside
+  this repository).
 - [ ] Consolidate safe Markdown renderer in `seed-libs/markdown` (escape +
   URL allowlist parity + tests); replace `cms_markdown_html` duplication in
   SeedPress.
@@ -155,7 +160,12 @@ tooling/documentation validated; external audit complete before stable tag.
   hash, no raw IP/UA storage.
 - [x] Admin `/admin/analytics` dashboard: total/today views, visitors, errors,
   top paths and per-day counts.
-- [ ] 7d/30d filters, referrer/UTM, retention setting and analytics export.
+- [x] 7d/30d/all dashboard filters, range metrics/day rows, JSON/CSV export,
+  `analytics_retention_days` setting (1..365), dashboard compaction and
+  `tools/analytics-compact.sh` / `analytics-compact` CLI preserving `.days`
+  summaries; smoke covers filters/export/retention/compaction.
+- [ ] Referrer/UTM capture and reporting (raw log format currently stores only
+  day/status/visitor/path).
 - [ ] Optional external snippet setting (Plausible/Umami/GA4), disabled by
   default, with consent/LGPD docs and CSP note.
 - [x] Load gate measured after analytics: 725.8 req/s, p95 56 ms vs baseline

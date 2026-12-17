@@ -72,8 +72,11 @@ x86-64, PostgreSQL, loopback HTTP behind a TLS reverse proxy.
 - **Internal analytics** (`/admin/analytics`): server-side privacy-friendly
   view/visitor/error counters and top paths, aggregated from
   `data/analytics.log` (override `SEEDPRESS_ANALYTICS_LOG`) using the
-  `seed-libs/analytics` raw log format; excludes admin/login/health/assets and
-  known bots; visitor hash is derived from day + user-agent, never raw IP.
+  `seed-libs/analytics` raw log format; 7d/30d/all range filters, JSON/CSV
+  export, `analytics_retention_days` setting and raw-log compaction
+  (`analytics_rollup`, dashboard button or `tools/analytics-compact.sh` for
+  cron/systemd); excludes admin/login/health/assets and known bots; visitor
+  hash is derived from day + user-agent, never raw IP.
 - **Public HTML cache**: anonymous GET requests for public content routes are
   served from `data/cache/<hash>.html` without opening a PostgreSQL connection;
   the cache key includes a generation token bumped on every admin mutation
@@ -213,9 +216,10 @@ while running need an admin action or restart).
   `excerpt`, `meta_title`, `meta_description`, `date`, `categories`, `tags`);
   no external media download, 500 KB per import, dry-run + explicit
   confirmation. Full database restore is via `tools/restore.sh`/`pg_dump`.
-- No comments (native moderated or external), 2FA, RSS or extension/theme API
-  yet; contact form messages are stored in PostgreSQL and must be checked in
-  `/admin/messages` (no e-mail notification).
+- No comments (native moderated or external), 2FA, RSS, referrer/UTM analytics,
+  external analytics snippet or extension/theme API yet; contact form messages
+  are stored in PostgreSQL and must be checked in `/admin/messages` (no e-mail
+  notification).
 - Public HTML cache is file-backed (`data/cache/`); old `.html` files are
   pruned on admin mutations. Template/i18n files are cached in a process-local
   shared page that is invalidated on admin mutations/restart; template edits

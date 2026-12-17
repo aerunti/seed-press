@@ -338,6 +338,25 @@ Implemented deviations/details from the target above:
   Public templates use `{{t_*}}` keys from the TSV catalogs; admin UI remains
   pt-BR for now.
 
+### Analytics filters/export/retention addition (v5, implemented 2026-12-17)
+
+- Migration `cms-settings-v5` inserts setting `analytics_retention_days=30`
+  (validated 1..365).
+- `seed-libs/analytics` adds `analytics_day_errors_at`,
+  `analytics_day_errors`, and `analytics_rollup(a, keep_from_day)` which
+  rewrites deduplicated `.days` summaries for all non-newest days, saves
+  `.paths`, and compacts raw lines older than `keep_from_day` (summaries kept
+  forever).
+- `/admin/analytics?range=7|30|all` (default 30) computes range views/errors/
+  summed day-visitors and filtered day rows; top paths remain cumulative
+  history. `/admin/analytics/export?format=json|csv&range=...` returns range
+  JSON (days + paths) or CSV (`day,views,errors,visitors`).
+- `POST /admin/analytics` (`cms.settings` + CSRF) saves retention days or
+  compacts now; audited (`analytics.retention`, `analytics.compact`).
+  `build/seedpress analytics-compact [days]` and `tools/analytics-compact.sh`
+  run the same rollup for cron/systemd.
+- Not implemented: referrer/UTM fields, external snippet setting.
+
 ### Contact form addition (v4, implemented 2026-12-17)
 
 - Migration `cms-contact-v4` adds `seedpress_contact_messages(id, name,
