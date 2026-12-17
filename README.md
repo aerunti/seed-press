@@ -228,9 +228,9 @@ while running need an admin action or restart).
   external analytics snippet, admin UI TSV translation or runtime
   plugin/hook/extension API yet (local theme packages with template overrides
   exist); contact form messages are stored in PostgreSQL and must be checked in
-  `/admin/messages` (no e-mail notification). 2FA has no backup/recovery codes
-  or admin-side reset for another user yet; TOTP secrets are stored in the DB
-  (restrict DB access/encryption at rest).
+  `/admin/messages` (no e-mail notification). 2FA includes 8 single-use hashed
+  recovery codes and admin reset for another user in `/admin/users`; TOTP
+  secrets are stored in the DB (restrict DB access/encryption at rest).
 - Public HTML cache is file-backed (`data/cache/`); old `.html` files are
   pruned on admin mutations. Template/i18n files are cached in a process-local
   shared page that is invalidated on admin mutations/restart; template edits

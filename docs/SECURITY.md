@@ -203,8 +203,12 @@ challenges store only a SHA-256 hash of a 256-bit random cookie token, expire
 in 5 minutes, allow at most 5 attempts, require an active user and confirmed
 TOTP row, and are single-use; the session cookie is issued only after TOTP
 verification. The 2FA form uses double-submit CSRF over the HttpOnly challenge
-cookie. There are no recovery codes or admin reset flow yet — losing the device
-currently requires DB intervention. Audit prune deletes rows older than the
+cookie. Recovery codes (8 per enrollment, 10 hex chars formatted `XXXXX-XXXXX`) are
+stored only as per-user SHA-256 hashes, shown once, single-use (`used_at`), and
+accepted as an alternative login factor; regenerating them or disabling 2FA
+requires a current TOTP code. Admins can reset another user's 2FA in
+`/admin/users` (`cms.users` + CSRF, audited `totp.admin_reset`), removing TOTP
+secret, challenges and recovery codes; self-reset via user admin is refused. Audit prune deletes rows older than the
 configured retention (`cms.users` + CSRF, itself audited) and cannot remove
 secrets because audit details avoid passwords/TOTP secrets.
 

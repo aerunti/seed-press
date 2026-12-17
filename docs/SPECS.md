@@ -338,6 +338,21 @@ Implemented deviations/details from the target above:
   Public templates use `{{t_*}}` keys from the TSV catalogs; admin UI remains
   pt-BR for now.
 
+### 2FA recovery codes + admin reset addition (v8, implemented 2026-12-17)
+
+- Migration `cms-recovery-v8` adds `seedpress_user_recovery_codes(user_id,
+  code_hash PK(user_id, code_hash), used_at, created_at)`.
+- Confirming 2FA generates 8 random codes (`XXXXX-XXXXX`, 10 hex chars),
+  stores only `sha256(user_id|recovery|normalized)`, and renders them once.
+  `action=regenerate` requires a valid current TOTP code and replaces them;
+  disable deletes TOTP/challenges/recovery codes.
+- Login challenge verification accepts TOTP or an unused recovery code; a
+  valid recovery code is marked `used_at`, audited `totp.recovery_used`, and
+  consumes the challenge; same attempt limit applies.
+- `/admin/users` adds `action=reset_2fa` for another user (`cms.users` + CSRF,
+  audited `totp.admin_reset`), deleting TOTP/challenges/recovery codes; resetting
+  one's own user must go through `/admin/security` with a current code.
+
 ### Local themes addition (v7, implemented 2026-12-17)
 
 - Migration `cms-theme-v7` inserts setting `theme_slug=default`.

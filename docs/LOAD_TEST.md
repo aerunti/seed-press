@@ -205,3 +205,15 @@ log and bumps the HTML/template caches. Smoke verifies activation, rendered
 override, invalid slug rejection and rollback to default. This affects only
 admin/theme switching and template reads; public cached/dynamic load numbers
 from the previous run remain representative.
+
+## Note — 2FA recovery codes and admin reset (2026-12-17)
+
+Migration `cms-recovery-v8` adds `seedpress_user_recovery_codes` (per-user
+hashed single-use codes). Confirming 2FA or regenerating (requires current
+TOTP code) shows 8 codes (`XXXXX-XXXXX`) once; login accepts a TOTP code or an
+unused recovery code (marks `used_at`, audits `totp.recovery_used`). Admins can
+reset another user's 2FA from `/admin/users` (`action=reset_2fa`, `cms.users` +
+CSRF, audited `totp.admin_reset`; self reset must use `/admin/security` with a
+current code). Smoke covers code generation, recovery-code login, single-use
+consumption, disable cleanup and admin reset. Public cached/dynamic load paths
+are unchanged.

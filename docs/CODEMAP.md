@@ -91,6 +91,7 @@
 | `seedpress_contact_messages` | public contact form messages (name/email/subject/body, status new/read, hashed client key, timestamps; migration `cms-contact-v4`) |
 | `seedpress_user_totp` | per-user TOTP secret + confirmed flag (migration `cms-security-v6`) |
 | `seedpress_login_challenges` | hashed short-lived 2FA login challenges with attempt counter (5 min, max 5) |
+| `seedpress_user_recovery_codes` | hashed single-use 2FA recovery codes (migration `cms-recovery-v8`) |
 | `seedpress_page_translations` / `seedpress_post_translations` | per-locale translated title/body/excerpt/meta rows (migration `cms-i18n-v3`) |
 
 ## Routes and permissions

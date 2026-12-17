@@ -8,9 +8,21 @@
     </div>
   </div>
   {{#if error}}<p class="alert error">{{error}}</p>{{/if}}
+  {{#if has_codes}}
+  <div class="surface panel" style="margin-bottom:1.2rem">
+    <p class="alert">Guarde estes códigos de recuperação em local seguro. Cada um pode ser usado uma única vez e eles não serão mostrados novamente.</p>
+    <p>{{#each recovery}}<code>{{recovery.code}}</code> {{/each}}</p>
+  </div>
+  {{/if}}
   {{#if totp_enabled}}
   <div class="surface panel">
-    <p class="alert">2FA está ativado nesta conta. Para entrar, será pedido o código de 6 dígitos após a senha.</p>
+    <p class="alert">2FA está ativado nesta conta. Para entrar, será pedido o código de 6 dígitos (ou um código de recuperação) após a senha. Códigos de recuperação restantes: {{recovery_remaining}}.</p>
+    <form method="post" action="/admin/security" style="margin-bottom:.8rem">
+      <input type="hidden" name="csrf" value="{{csrf}}">
+      <input type="hidden" name="action" value="regenerate">
+      <label>Código TOTP atual para gerar novos códigos de recuperação <input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></label>
+      <div class="form-actions"><button class="btn ghost" type="submit">Gerar novos códigos</button></div>
+    </form>
     <form method="post" action="/admin/security">
       <input type="hidden" name="csrf" value="{{csrf}}">
       <input type="hidden" name="action" value="disable">

@@ -116,7 +116,11 @@ rejected after use, expiry or account deactivation.
   (`cms.read`): “Configurar 2FA” shows a Base32 secret and `otpauth://` URI;
   confirm with a 6-digit code to enable. When enabled, login asks for the code
   at `/login/2fa` after the password (5-minute challenge, max 5 attempts).
-  Disabling requires a valid current code. No backup codes/admin reset yet.
+  Confirming 2FA shows 8 single-use recovery codes (`XXXXX-XXXXX`) once;
+  login accepts a TOTP code or a recovery code. Regenerating codes or disabling
+  requires a valid current TOTP code. Administrators can reset another user's
+  2FA from `/admin/users` (“Resetar 2FA”, audited); self-reset uses a current
+  TOTP code on `/admin/security`.
 - **Local themes**: `/admin/themes` (`cms.settings`) lists `default` plus
   directories under `themes/<slug>/` containing `theme.toml` and optional
   `templates/` overrides; activate with the button (CSRF, audited, caches

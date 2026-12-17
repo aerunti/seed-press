@@ -330,9 +330,12 @@ code=$(totp_code "$secret")
 wrong="000000"; [ "$code" = "$wrong" ] && wrong="111111"
 expect_code 422 -b "$WORK/new.jar" -X POST "http://127.0.0.1:$PORT/admin/security" \
   --data-urlencode "csrf=$rcsrf" --data-urlencode 'action=confirm' --data-urlencode "code=$wrong"
-expect_code 303 -b "$WORK/new.jar" -X POST "http://127.0.0.1:$PORT/admin/security" \
+expect_code 200 -b "$WORK/new.jar" -X POST "http://127.0.0.1:$PORT/admin/security" \
   --data-urlencode "csrf=$rcsrf" --data-urlencode 'action=confirm' --data-urlencode "code=$code"
 [ "$(sql "select confirmed from seedpress_user_totp where user_id=$new_uid")" = 1 ] || fail "2FA not confirmed"
+[ "$(sql "select count(*) from seedpress_user_recovery_codes where user_id=$new_uid")" = 8 ] || fail "recovery codes not generated"
+RCODE=$(grep -oE '[A-F0-9]{5}-[A-F0-9]{5}' "$WORK/body" | head -1)
+[ -n "$RCODE" ] || fail "recovery codes not shown once after confirm"
 login "$WORK/2fa.jar" reset-target@example.test seedpress-new-pass
 expect_code 200 -b "$WORK/2fa.jar" "http://127.0.0.1:$PORT/login/2fa"
 grep -q 'name="code"' "$WORK/body" || fail "2FA login form missing"
@@ -346,11 +349,30 @@ expect_code 303 -b "$WORK/2fa.jar" -c "$WORK/2fa.jar" -X POST "http://127.0.0.1:
   --data-urlencode "csrf=$T2CSRF" --data-urlencode "code=$code2"
 grep -q 'seedweb_session' "$WORK/2fa.jar" || fail "2FA did not create session"
 expect_code 200 -b "$WORK/2fa.jar" "http://127.0.0.1:$PORT/admin"
+# recovery code login consumes the code
+login "$WORK/2farec.jar" reset-target@example.test seedpress-new-pass
+expect_code 200 -b "$WORK/2farec.jar" "http://127.0.0.1:$PORT/login/2fa"
+RCSRF=$(sed -n -e "s/.*name=\"csrf\" value=\"\([^\"]*\)\".*/\1/p" "$WORK/body" | head -1)
+expect_code 303 -b "$WORK/2farec.jar" -c "$WORK/2farec.jar" -X POST "http://127.0.0.1:$PORT/login/2fa" \
+  --data-urlencode "csrf=$RCSRF" --data-urlencode "code=$RCODE"
+grep -q 'seedweb_session' "$WORK/2farec.jar" || fail "recovery code did not create session"
+[ "$(sql "select count(*) from seedpress_user_recovery_codes where user_id=$new_uid and used_at is not null")" = 1 ] || fail "recovery code not marked used"
+# disable requires current TOTP code and removes recovery codes
 rcsrf=$(csrf_of "$WORK/2fa.jar")
 code3=$(totp_code "$secret")
 expect_code 303 -b "$WORK/2fa.jar" -X POST "http://127.0.0.1:$PORT/admin/security" \
   --data-urlencode "csrf=$rcsrf" --data-urlencode 'action=disable' --data-urlencode "code=$code3"
 [ "$(sql "select count(*) from seedpress_user_totp where user_id=$new_uid")" = 0 ] || fail "2FA not disabled"
+[ "$(sql "select count(*) from seedpress_user_recovery_codes where user_id=$new_uid")" = 0 ] || fail "recovery codes not removed on disable"
+# admin reset clears another user's pending 2FA
+rcsrf=$(csrf_of "$WORK/new.jar")
+expect_code 303 -b "$WORK/new.jar" -X POST "http://127.0.0.1:$PORT/admin/security" \
+  --data-urlencode "csrf=$rcsrf" --data-urlencode 'action=begin'
+[ "$(sql "select count(*) from seedpress_user_totp where user_id=$new_uid")" = 1 ] || fail "2FA begin failed"
+expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/users" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'action=reset_2fa' --data-urlencode "id=$new_uid"
+[ "$(sql "select count(*) from seedpress_user_totp where user_id=$new_uid")" = 0 ] || fail "admin 2FA reset failed"
+[ "$(sql "select count(*) from seedpress_user_recovery_codes where user_id=$new_uid")" = 0 ] || fail "admin 2FA reset left recovery codes"
 admin_id=$(sql "select id from seedweb_users where email='admin@example.test'")
 expect_code 422 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/users" \
   --data-urlencode "csrf=$csrf" --data-urlencode 'action=status' --data-urlencode "id=$admin_id" --data-urlencode 'active=0'
@@ -541,5 +563,5 @@ stored_body=$(sql "select body from seedpress_pages where slug='equipe-renomeada
 printf '%s' "$stored_body" | grep -q '\*\*dedicada\*\*' || fail "markdown not stored in database"
 {
   echo "seedpress-smoke-test $(date -Is) ok"
-  echo "public + i18n(content/UI/routing/pt-BR/en) + SEO/sitemap/robots + settings/theme + lifecycle(markdown/preview/revisions/trash/schedule/301) + taxonomies/search/menu + media + RBAC(users/reset) + XSS/CSRF + analytics(filters/export/retention)/audit(retention)/2fa + import(json/wxr/markdown) + contact(csrf/antispam/moderation) + themes(activate/override) + cache(html/template/i18n)/prune + export + DB persistence"
+  echo "public + i18n(content/UI/routing/pt-BR/en) + SEO/sitemap/robots + settings/theme + lifecycle(markdown/preview/revisions/trash/schedule/301) + taxonomies/search/menu + media + RBAC(users/reset) + XSS/CSRF + analytics(filters/export/retention)/audit(retention)/2fa(recovery/reset) + import(json/wxr/markdown) + contact(csrf/antispam/moderation) + themes(activate/override) + cache(html/template/i18n)/prune + export + DB persistence"
 } | tee "$ROOT/build/smoke-latest.txt"

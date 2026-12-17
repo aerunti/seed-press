@@ -85,7 +85,7 @@ contact_error_rate	Too many messages from this address. Try again later.
 footer_contact	Contact
 login_2fa_eyebrow	Two-factor verification
 login_2fa_title	Authenticator code
-login_2fa_intro	Enter the 6-digit code from your authenticator app.
+login_2fa_intro	Enter the 6-digit authenticator code or a recovery code.
 login_2fa_code	Code
 login_2fa_submit	Verify
 login_2fa_invalid	Invalid code or expired session.

@@ -85,7 +85,7 @@ contact_error_rate	Muitas mensagens deste endereço. Tente novamente mais tarde.
 footer_contact	Contato
 login_2fa_eyebrow	Verificação em duas etapas
 login_2fa_title	Código do autenticador
-login_2fa_intro	Informe o código de 6 dígitos do seu aplicativo autenticador.
+login_2fa_intro	Informe o código de 6 dígitos do autenticador ou um código de recuperação.
 login_2fa_code	Código
 login_2fa_submit	Verificar
 login_2fa_invalid	Código inválido ou sessão expirada.

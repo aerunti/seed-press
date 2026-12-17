@@ -31,6 +31,7 @@
           <form method="post" action="/admin/users"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="action" value="status"><input type="hidden" name="id" value="{{user.id}}"><input type="hidden" name="active" value="{{#if user.active}}0{{else}}1{{/if}}"><button class="btn ghost" type="submit">{{#if user.active}}Desativar{{else}}Ativar{{/if}}</button></form>
           <form method="post" action="/admin/users"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="action" value="sessions"><input type="hidden" name="id" value="{{user.id}}"><button class="btn ghost" type="submit">Revogar sessões</button></form>
           <form method="post" action="/admin/users"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="action" value="reset_link"><input type="hidden" name="id" value="{{user.id}}"><button class="btn ghost" type="submit">Gerar link de redefinição</button></form>
+          <form method="post" action="/admin/users"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="action" value="reset_2fa"><input type="hidden" name="id" value="{{user.id}}"><button class="btn ghost danger" type="submit">Resetar 2FA</button></form>
         </div>
       </li>{{/each}}
     </ul>

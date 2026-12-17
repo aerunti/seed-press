@@ -11,10 +11,11 @@ tests), i18n (public UI/content, pt-BR/en, locale routing) and internal
 analytics/audit are implemented and verified by
 `tools/smoke-test.sh`, `tools/smtp-test.sh`, `tools/backup-drill.sh` and
 `tools/load-test.sh`; analytics filters/export/retention/compaction, 2FA TOTP,
-audit retention and local theme package activation verified. Items below left
-unchecked remain future work (notably comments, admin UI catalog translation/
-additional locales, referrer/UTM/external analytics snippet, runtime
-plugin/hook API and external audit/production validation).
+audit retention, local theme package activation and 2FA recovery/admin reset
+verified. Items below left unchecked remain future work (notably comments,
+admin UI catalog translation/additional locales, referrer/UTM/external
+analytics snippet, runtime plugin/hook API and external audit/production
+validation).
 
 Product requirements: `docs/PRD.md`. Technical
 contracts: `docs/SPECS.md`. Security state: `docs/SECURITY.md`.
@@ -198,7 +199,10 @@ tooling/documentation validated; external audit complete before stable tag.
 - [x] Optional TOTP 2FA for CMS users (`/admin/security`): RFC 6238 6-digit/
   30 s/±1-step, secret enrollment/confirm/disable; login challenge stored
   hashed (5 min, max 5 attempts) with session only after code verification.
-- [ ] 2FA backup/recovery codes and admin reset for a user who lost the device.
+- [x] 2FA recovery codes (8 hashed single-use `XXXXX-XXXXX` codes shown once
+  at confirm/regenerate; login accepts TOTP or recovery code) and admin reset
+  of another user's 2FA in `/admin/users` (`cms.users` + CSRF, audited;
+  self-service disable/regenerate requires current TOTP code).
 - [ ] RSS/feed, privacy/cookie/LGPD helpers, basic analytics export.
 - [x] Local theme package format + activation API: `themes/<slug>/theme.toml`
   manifest + optional `templates/` overrides, `/admin/themes` activate
