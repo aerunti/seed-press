@@ -141,7 +141,9 @@ rejected after use, expiry or account deactivation.
 - Contact messages arrive via public `/contact` and are moderated at
   `/admin/messages` (`cms.write`): the list shows name/e-mail/subject/body/time
   and status `new`/`read`, with mark read/unread/delete actions (CSRF + audit).
-  Messages are stored in PostgreSQL; no e-mail notification is sent.
+  Messages are stored in PostgreSQL; optional “E-mail para notificar mensagens
+  de contato” in `/admin/settings` sends a notification via configured SMTP
+  (failures logged, storage still succeeds).
 - Internal analytics lives at `/admin/analytics` (`cms.read`), reading
   `data/analytics.log` (`SEEDPRESS_ANALYTICS_LOG` override): total/today
   views, anonymous daily visitors, errors, top paths and per-day counts, with

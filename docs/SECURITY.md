@@ -195,6 +195,14 @@ details through the configured SMTP/CA to `comment_notify_email` (validated
 e-mail); HTML is escaped and subject is base64-encoded; failures are logged
 without exposing secrets or blocking storage. No external comment integration.
 
+## Contact notification + SMTP security note (2026-12-17)
+
+Contact notification (`contact_notify_email`, validated e-mail, `cms.settings`
++ CSRF) uses the same implicit-TLS SMTP env/CA as password reset via
+`cms_send_mail`; message content is escaped in the HTML part and base64-encoded
+in transit; failures are logged without secrets and never block storage. No
+retry queue; treat SMTP credentials/CA as secrets.
+
 ## Webhook hook security note (2026-12-17)
 
 Outbound webhooks are configured only by `cms.settings` + CSRF. Operators must
