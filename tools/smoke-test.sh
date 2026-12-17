@@ -319,6 +319,96 @@ grep -q '<h1>Plain Markdown Page</h1>' "$WORK/body" || fail "plain Markdown page
 expect_code 403 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/import" \
   --data-urlencode 'csrf=bad' --data-urlencode 'content=x' 
 
+# ---- contact form: CSRF, antispam, persistence and admin moderation --------
+expect_code 200 "http://127.0.0.1:$PORT/contact"
+grep -q 'Enviar mensagem' "$WORK/body" && grep -q 'name="website"' "$WORK/body" || fail "contact form missing"
+expect_code 200 "http://127.0.0.1:$PORT/en/contact"
+grep -q 'Talk to the team' "$WORK/body" || fail "contact form en i18n missing"
+CONTACT_JAR="$WORK/contact.jar"
+contact_get() {
+  local url="$1"
+  curl -s -c "$CONTACT_JAR" -b "$CONTACT_JAR" "$url" -o "$WORK/contact.html"
+  python3 - "$WORK/contact.html" << 'PY'
+import re, sys
+s = open(sys.argv[1], encoding="utf-8").read()
+for name in ("csrf", "started", "proof"):
+    m = re.search(r'name="' + name + r'" value="([^"]*)"', s)
+    print(m.group(1) if m else "")
+PY
+}
+readarray -t CT < <(contact_get "http://127.0.0.1:$PORT/contact")
+CCSRF="${CT[0]}"; CSTARTED="${CT[1]}"; CPROOF="${CT[2]}"
+[ -n "$CCSRF" ] && [ -n "$CSTARTED" ] && [ -n "$CPROOF" ] || fail "contact hidden fields missing"
+sleep 1.2
+expect_code 303 -b "$CONTACT_JAR" -c "$CONTACT_JAR" -X POST "http://127.0.0.1:$PORT/contact" \
+  --data-urlencode "csrf=$CCSRF" --data-urlencode 'name=Visitante Teste' \
+  --data-urlencode 'email=visitante@example.test' --data-urlencode 'subject=Assunto teste' \
+  --data-urlencode $'body=Mensagem de **contato**\nsegunda linha' \
+  --data-urlencode 'website=' --data-urlencode "started=$CSTARTED" --data-urlencode "proof=$CPROOF"
+[ "$(sql "select count(*) from seedpress_contact_messages")" = 1 ] || fail "contact message not stored"
+[ "$(sql "select status from seedpress_contact_messages order by id desc limit 1")" = "new" ] || fail "contact status not new"
+expect_code 200 "http://127.0.0.1:$PORT/contact?sent=1"
+grep -q 'Mensagem recebida' "$WORK/body" || fail "contact success message missing"
+# honeypot: same-looking redirect, no new row
+readarray -t CT < <(contact_get "http://127.0.0.1:$PORT/contact")
+CCSRF="${CT[0]}"; CSTARTED="${CT[1]}"; CPROOF="${CT[2]}"
+expect_code 303 -b "$CONTACT_JAR" -X POST "http://127.0.0.1:$PORT/contact" \
+  --data-urlencode "csrf=$CCSRF" --data-urlencode 'name=Bot' \
+  --data-urlencode 'email=bot@example.test' --data-urlencode 'subject=Spam' \
+  --data-urlencode 'body=Compra agora' --data-urlencode 'website=http://spam.test' \
+  --data-urlencode "started=$CSTARTED" --data-urlencode "proof=$CPROOF"
+[ "$(sql "select count(*) from seedpress_contact_messages")" = 1 ] || fail "honeypot message stored"
+# time trap: submit immediately
+readarray -t CT < <(contact_get "http://127.0.0.1:$PORT/contact")
+CCSRF="${CT[0]}"; CSTARTED="${CT[1]}"; CPROOF="${CT[2]}"
+expect_code 422 -b "$CONTACT_JAR" -X POST "http://127.0.0.1:$PORT/contact" \
+  --data-urlencode "csrf=$CCSRF" --data-urlencode 'name=Fast Bot' \
+  --data-urlencode 'email=fast@example.test' --data-urlencode 'subject=Fast' \
+  --data-urlencode 'body=too fast' --data-urlencode 'website=' \
+  --data-urlencode "started=$CSTARTED" --data-urlencode "proof=$CPROOF"
+[ "$(sql "select count(*) from seedpress_contact_messages")" = 1 ] || fail "fast contact message stored"
+# validation: bad email
+readarray -t CT < <(contact_get "http://127.0.0.1:$PORT/en/contact")
+CCSRF="${CT[0]}"; CSTARTED="${CT[1]}"; CPROOF="${CT[2]}"
+sleep 1.2
+expect_code 422 -b "$CONTACT_JAR" -X POST "http://127.0.0.1:$PORT/en/contact" \
+  --data-urlencode "csrf=$CCSRF" --data-urlencode 'name=Bad Email' \
+  --data-urlencode 'email=not-an-email' --data-urlencode 'subject=Bad' \
+  --data-urlencode 'body=invalid email' --data-urlencode 'website=' \
+  --data-urlencode "started=$CSTARTED" --data-urlencode "proof=$CPROOF"
+[ "$(sql "select count(*) from seedpress_contact_messages")" = 1 ] || fail "invalid contact message stored"
+# per-IP rate limit (5 messages/hour)
+IPHASH=$(python3 -c 'import hashlib; print(hashlib.sha256(b"127.0.0.1").hexdigest())')
+sql "insert into seedpress_contact_messages (name,email,subject,body,ip_hash,created_at) select 'Rate','r@example.test','r','r','$IPHASH', cast(extract(epoch from clock_timestamp()) as bigint) from generate_series(1,5)" >/dev/null
+readarray -t CT < <(contact_get "http://127.0.0.1:$PORT/contact")
+CCSRF="${CT[0]}"; CSTARTED="${CT[1]}"; CPROOF="${CT[2]}"
+sleep 1.2
+expect_code 422 -b "$CONTACT_JAR" -X POST "http://127.0.0.1:$PORT/contact" \
+  --data-urlencode "csrf=$CCSRF" --data-urlencode 'name=Rate Test' \
+  --data-urlencode 'email=rate@example.test' --data-urlencode 'subject=Rate' \
+  --data-urlencode 'body=rate limited' --data-urlencode 'website=' \
+  --data-urlencode "started=$CSTARTED" --data-urlencode "proof=$CPROOF"
+grep -q 'Muitas mensagens' "$WORK/body" || fail "contact rate limit message missing"
+[ "$(sql "select count(*) from seedpress_contact_messages")" = 6 ] || fail "rate-limited message stored"
+sql "delete from seedpress_contact_messages where name='Rate'" >/dev/null
+# CSRF failure
+expect_code 403 -b "$CONTACT_JAR" -X POST "http://127.0.0.1:$PORT/contact" \
+  --data-urlencode 'csrf=bad' --data-urlencode 'name=X' --data-urlencode 'email=x@example.test' \
+  --data-urlencode 'subject=X' --data-urlencode 'body=X' --data-urlencode 'website=' \
+  --data-urlencode 'started=1' --data-urlencode 'proof=bad'
+# admin moderation
+expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/messages"
+grep -q 'Assunto teste' "$WORK/body" && grep -q 'Visitante Teste' "$WORK/body" || fail "admin messages list missing contact"
+mid=$(sql "select id from seedpress_contact_messages order by id desc limit 1")
+expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/messages" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'action=read' --data-urlencode "id=$mid"
+[ "$(sql "select status from seedpress_contact_messages where id=$mid")" = "read" ] || fail "contact mark read failed"
+expect_code 403 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/messages" \
+  --data-urlencode 'csrf=bad' --data-urlencode 'action=delete' --data-urlencode "id=$mid"
+expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/messages" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'action=delete' --data-urlencode "id=$mid"
+[ "$(sql "select count(*) from seedpress_contact_messages")" = 0 ] || fail "contact delete failed"
+
 # ---- template/i18n shared cache + public cache store/bump/prune -----------
 expect_code 200 "http://127.0.0.1:$PORT/en/search?q=SeedPress"
 grep -q 'Sitemap' "$WORK/body" || fail "english template/i18n not rendered"
@@ -354,5 +444,5 @@ stored_body=$(sql "select body from seedpress_pages where slug='equipe-renomeada
 printf '%s' "$stored_body" | grep -q '\*\*dedicada\*\*' || fail "markdown not stored in database"
 {
   echo "seedpress-smoke-test $(date -Is) ok"
-  echo "public + i18n(content/UI/routing/pt-BR/en) + SEO/sitemap/robots + settings/theme + lifecycle(markdown/preview/revisions/trash/schedule/301) + taxonomies/search/menu + media + RBAC(users/reset) + XSS/CSRF + analytics/audit + import(json/wxr/markdown) + cache(html/template/i18n)/prune + export + DB persistence"
+  echo "public + i18n(content/UI/routing/pt-BR/en) + SEO/sitemap/robots + settings/theme + lifecycle(markdown/preview/revisions/trash/schedule/301) + taxonomies/search/menu + media + RBAC(users/reset) + XSS/CSRF + analytics/audit + import(json/wxr/markdown) + contact(csrf/antispam/moderation) + cache(html/template/i18n)/prune + export + DB persistence"
 } | tee "$ROOT/build/smoke-latest.txt"

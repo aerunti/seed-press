@@ -41,12 +41,14 @@
   - `i18n/pt-BR.tsv`, `i18n/en.tsv` — UI message catalogs loaded as `t_*` keys.
   - public: `layout.html` (`<!--CONTENT-->`), `home.html`, `page.html`/`post.html`
     (`<!--BODY-->`), `blog.html`, `archive.html`, `search.html`, `login.html`,
-    `forgot_password.html`, `reset_password.html`, `favicon.svg`, `style.css`.
+    `forgot_password.html`, `reset_password.html`, `contact.html`,
+    `favicon.svg`, `style.css`.
   - admin: `admin_dashboard.html`, `admin_page_form.html`,
     `admin_post_form.html`, `admin_settings.html`, `admin_media.html`,
     `admin_taxonomies.html`, `admin_menus.html`, `admin_users.html`,
     `admin_revisions.html`, `admin_analytics.html`, `admin_audit.html`,
-    `admin_import.html`, `admin_editor.js`, `admin_media.js`.
+    `admin_import.html`, `admin_messages.html`, `admin_editor.js`,
+    `admin_media.js`.
 - `src/smtp/`, `src/tls/`, `src/x509/`, `src/mlkem/`, `src/mem/`, `src/ecdsa/`
   — vendored `seed-libs` TLS/SMTP dependencies used for reset email delivery.
 - `src/sync/` — vendored `seed-libs/sync` shared memory/atomics used by the
@@ -79,6 +81,7 @@
 | `seedpress_menu_items` | main navigation items (label, path, position) |
 | `seedpress_audit_log` | admin action audit rows (user, action, target, time) |
 | `seedpress_password_resets` | one-time hashed password reset tokens (30 min) |
+| `seedpress_contact_messages` | public contact form messages (name/email/subject/body, status new/read, hashed client key, timestamps; migration `cms-contact-v4`) |
 | `seedpress_page_translations` / `seedpress_post_translations` | per-locale translated title/body/excerpt/meta rows (migration `cms-i18n-v3`) |
 
 ## Routes and permissions
@@ -90,6 +93,7 @@
 | `GET /media/:name`, `/style.css`, `/admin-editor.js`, `/admin-media.js`, `/favicon.svg`, `/sitemap.xml`, `/robots.txt` | public assets | none |
 | `GET/POST /login`, `POST /logout` | identity | public / signed-in + CSRF |
 | `GET/POST /forgot-password` | request reset email (generic response) | public |
+| `GET/POST /contact`, `/en/contact`, `/pt-br/contact` | public contact form + CSRF/antispam (handled in `main.sd` with `cms_contact_*`) | public (CSRF cookie) |
 | `GET/POST /reset-password` | one-time token reset | public (capability token) |
 | `GET /health/live`, `/health/ready` | operations | none |
 | `GET /admin` | dashboard | `cms.read` |
@@ -98,5 +102,6 @@
 | `GET/POST /admin/taxonomies`, `/admin/menus` | organization/navigation | `cms.write` |
 | `GET/POST /admin/settings` | brand/theme/SEO settings | `cms.settings` |
 | `GET /admin/analytics`, `/admin/export` | stats/export | `cms.read` |
-| `GET/POST /admin/import` | JSON/WXR content import (dry-run + confirm) | `cms.write` |
+| `GET/POST /admin/import` | JSON/WXR/Markdown content import (dry-run + confirm) | `cms.write` |
+| `GET/POST /admin/messages` | contact messages inbox (read/unread/delete) | `cms.write` |
 | `GET/POST /admin/users` | users, roles, status, sessions, reset links | `cms.users` |

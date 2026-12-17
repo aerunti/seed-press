@@ -112,6 +112,10 @@ rejected after use, expiry or account deactivation.
   SVG/executables rejected), stored under `data/media` (`MEDIA_DIR` override)
   and served at `/media/<stored-name>`; the admin form uses `admin_media.js`
   to hex-encode the file for the urlencoded POST.
+- Contact messages arrive via public `/contact` and are moderated at
+  `/admin/messages` (`cms.write`): the list shows name/e-mail/subject/body/time
+  and status `new`/`read`, with mark read/unread/delete actions (CSRF + audit).
+  Messages are stored in PostgreSQL; no e-mail notification is sent.
 - Internal analytics lives at `/admin/analytics` (`cms.read`), reading
   `data/analytics.log` (`SEEDPRESS_ANALYTICS_LOG` override): total/today
   views, anonymous daily visitors, errors, top paths and per-day counts.

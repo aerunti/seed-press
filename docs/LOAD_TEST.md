@@ -153,3 +153,14 @@ Load on the same lab host:
 - cached public `/` (32 x 250): **3822.3 req/s**, p50/p95/p99 **7/11/14 ms**,
   peak RSS 18 MiB, `wrk -c20` 3731.32 req/s, 0 errors (unchanged; public HTML
   cache hits do not touch templates).
+
+## Note — contact form + cache eligibility hardening (2026-12-17)
+
+Contact form routes (`/contact`, `/en/contact`, `/pt-br/contact`) are dynamic
+and excluded from the public HTML cache (CSRF token per GET; per-IP rate limit
+and DB insert on POST). Cache eligibility was also tightened so locale-prefixed
+cache hits only cover public content routes (`/en/blog`, `/en/pages/...`, etc.)
+and never `/en/contact` or `/en/search`; `cms_cache_version()` now reads
+`SEEDPRESS_CACHE_DIR/version` (previously a hardcoded `data/cache/version`).
+These changes do not affect the cached `/` or dynamic `/search` numbers above;
+smoke covers CSRF/honeypot/time-trap/validation/rate-limit/moderation paths.

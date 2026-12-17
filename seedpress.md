@@ -129,7 +129,12 @@ tokens secret/short-lived. Login has persistent per-IP throttling.
    `/forgot-password` creates a hashed 30-min token and sends via
    `cms_send_reset_email` (SMTP implicit TLS, env `SEEDPRESS_SMTP_*` + PEM CA,
    default `data/mail-ca.pem`); generic response always.
-6. Public HTML cache + pool: `cms_public_cache_serve` runs before DB access in
+6. Contact: `GET/POST /contact` (+ `/en/contact`, `/pt-br/contact`) handled in
+   `main.sd`; double-submit `seedweb_contact_csrf` cookie + signed `started`/
+   `proof`, honeypot `website`, per-IP-hash rate limit (5/hour, no raw IP),
+   validation, stored in `seedpress_contact_messages`; admin `/admin/messages`
+   (`cms.write`) marks read/unread/deletes with audit. Excluded from HTML cache.
+7. Public HTML cache + pool: `cms_public_cache_serve` runs before DB access in
    the request task for anonymous public GETs (no cookie/query) and serves
    `data/cache/<sha256(target|version)>.html` (`SEEDPRESS_CACHE_DIR` override);
    `cms_redirect` calls `cms_cache_bump()` on every admin mutation and prunes
@@ -142,7 +147,7 @@ tokens secret/short-lived. Login has persistent per-IP throttling.
    `SEEDPRESS_I18N_DIR` override sources). `/admin/import` also accepts
    Markdown with optional front matter; `tools/smtp-test.sh` verifies SMTP reset
    over implicit TLS end-to-end.
-7. Internal analytics: `cms_analytics_record` records public GET content views
+8. Internal analytics: `cms_analytics_record` records public GET content views
    by appending one line via `analytics_append_event` to
    `SEEDPRESS_ANALYTICS_LOG` (default `data/analytics.log`); excludes
    admin/login/health/assets and common bot UAs; visitor key is a truncated
@@ -169,11 +174,12 @@ bash tools/restore.sh BACKUP_DIR [CONNINFO]
 Password must be 12..1024 bytes from stdin. Set `site_url` in `/admin/settings`
 to the public origin so canonical/OG/sitemap/reset links are correct. Current
 verified baseline: smoke passes full P0/i18n/import/cache flow including
-template/i18n cache invalidation; SMTP E2E (`tools/smtp-test.sh`) passes;
-backup drill ok; load with the public HTML cache + DB connection pool is
-**3822.3 req/s p95 11 ms** (0 errors, 18 MiB peak RSS) and dynamic search
-**1333.3 req/s p95 13 ms** (template/i18n shared cache neutral because DB/route
-work dominates; delta/earlier runs documented in `docs/LOAD_TEST.md`).
+contact form (CSRF/honeypot/time trap/rate limit/moderation) and template/i18n
+cache invalidation; SMTP E2E (`tools/smtp-test.sh`) passes; backup drill ok;
+load with the public HTML cache + DB connection pool is **3822.3 req/s p95
+11 ms** (0 errors, 18 MiB peak RSS) and dynamic search **1333.3 req/s p95
+13 ms** (template/i18n shared cache neutral because DB/route work dominates;
+delta/earlier runs documented in `docs/LOAD_TEST.md`).
 
 ## i18n
 
@@ -221,10 +227,10 @@ work dominates; delta/earlier runs documented in `docs/LOAD_TEST.md`).
 
 ## Known limitations / pending roadmap
 
-Comments/contact form, admin UI catalog translation, 2FA/audit retention,
-RSS/privacy helpers, extension/theme API, media post-processing/malware scan,
-analytics retention/7d-30d/UTM/export, external security audit and production
-validation. Markdown subset has no raw HTML, tables, footnotes or image
+Comments, admin UI catalog translation, 2FA/audit retention, RSS/privacy
+helpers, extension/theme API, media post-processing/malware scan, analytics
+retention/7d-30d/UTM/export, contact e-mail notifications, external security
+audit and production validation. Markdown subset has no raw HTML, tables, footnotes or image
 resizing. SMTP reset delivery is wired via env (`SEEDPRESS_SMTP_*`, implicit
 TLS only, CA file) and verified end-to-end by `tools/smtp-test.sh`;
 `/admin/import` supports JSON/WXR/Markdown front matter; reset links remain

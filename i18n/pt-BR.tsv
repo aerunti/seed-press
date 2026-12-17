@@ -71,3 +71,15 @@ forgot_email	E-mail
 forgot_submit	Enviar link
 forgot_sent	Se o e-mail existir, enviaremos as instruções de redefinição em instantes.
 forgot_back	← Voltar ao login
+contact_eyebrow	Contato
+contact_title	Fale com a equipe
+contact_intro	Envie sua mensagem; ela fica registrada para moderação no painel.
+contact_name	Nome
+contact_email	E-mail
+contact_subject	Assunto (opcional)
+contact_body	Mensagem
+contact_submit	Enviar mensagem
+contact_sent	Mensagem recebida! Responderemos o mais breve possível.
+contact_error	Verifique os campos obrigatórios e tente novamente.
+contact_error_rate	Muitas mensagens deste endereço. Tente novamente mais tarde.
+footer_contact	Contato

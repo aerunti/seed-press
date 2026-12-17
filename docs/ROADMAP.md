@@ -4,14 +4,15 @@ Status snapshot: 2026-12-17. Implementation progress: public HTML cache +
 pruning, PostgreSQL connection pooling (3822 req/s cached, 1333 req/s dynamic
 search p95 13 ms) and shared-memory template/i18n caching with generation
 invalidation; the 0.2 P0 feature set (content lifecycle, media,
-taxonomies/search/menu, users/RBAC/reset-link + SMTP forgot-password tested
-end-to-end with local TLS SMTP, SEO, theme, backup/restore/export,
-JSON/WXR/Markdown import, smoke tests), i18n (public UI/content, pt-BR/en,
-locale routing) and internal analytics/audit are implemented and verified by
+taxonomies/search/menu, contact form + admin moderation inbox,
+users/RBAC/reset-link + SMTP forgot-password tested end-to-end with local TLS
+SMTP, SEO, theme, backup/restore/export, JSON/WXR/Markdown import, smoke
+tests), i18n (public UI/content, pt-BR/en, locale routing) and internal
+analytics/audit are implemented and verified by
 `tools/smoke-test.sh`, `tools/smtp-test.sh`, `tools/backup-drill.sh` and
 `tools/load-test.sh`; items below left unchecked remain future work (notably
-comments/contact, admin UI catalog translation/additional locales, extension
-API and external audit/production validation).
+comments, admin UI catalog translation/additional locales, extension API and
+external audit/production validation).
 
 Product requirements: `docs/PRD.md`. Technical
 contracts: `docs/SPECS.md`. Security state: `docs/SECURITY.md`.
@@ -167,8 +168,14 @@ tooling/documentation validated; external audit complete before stable tag.
 - [x] Markdown front-matter import (`/admin/import` format Markdown post/page;
   `title`, `slug`, `type`, `status`, `excerpt`, `meta_*`, `date`,
   `categories`, `tags`; heading title fallback when no front matter).
-- [ ] Contact form + antispam; optional comments (native moderated or external
-  integration — decide from user feedback).
+- [x] Contact form with antispam (double-submit CSRF, honeypot, signed minimum
+  fill time, email/length validation, per-IP hash rate limit 5/hour, no raw IP),
+  PostgreSQL storage (migration `cms-contact-v4`) and admin moderation inbox
+  `/admin/messages` (`cms.write`: mark read/unread/delete); localized
+  `/contact`, `/en/contact`, `/pt-br/contact`; smoke covers happy path,
+  honeypot, time trap, invalid email, rate limit, CSRF, moderation.
+- [ ] Optional comments (native moderated or external integration — decide from
+  user feedback); no e-mail notification for contact messages yet.
 - [x] Content i18n: pt-BR/en public UI catalogs, locale-prefixed routes
   (`/en`, `/pt-br`), page/post translation tables + admin locale editing,
   localized lists/search/sitemap and language switcher.

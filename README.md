@@ -40,6 +40,11 @@ x86-64, PostgreSQL, loopback HTTP behind a TLS reverse proxy.
   (CSP, frame deny, referrer policy). Routes/permissions:
   - `admin` role: `cms.read`, `cms.write`, `cms.settings`, `cms.users`.
   - `editor` role: `cms.read`, `cms.write` (settings/users return 403).
+- **Contact form**: public `/contact` (localized `/en/contact`, `/pt-br/contact`)
+  with double-submit CSRF cookie, honeypot, signed minimum fill time (≥1 s),
+  length/email validation, per-IP hash rate limit (5/hour, no raw IP stored) and
+  stored messages moderated at `/admin/messages` (`cms.write`, mark read/unread/
+  delete). No e-mail notification is sent yet.
 - **Users/password**: `/admin/users` create users, change roles, deactivate
   (last-admin/self guards), revoke sessions and generate a single-use 30-minute
   password-reset link (`/reset-password?token=...`). A public
@@ -208,7 +213,9 @@ while running need an admin action or restart).
   `excerpt`, `meta_title`, `meta_description`, `date`, `categories`, `tags`);
   no external media download, 500 KB per import, dry-run + explicit
   confirmation. Full database restore is via `tools/restore.sh`/`pg_dump`.
-- No comments, contact form, 2FA, RSS or extension/theme API yet.
+- No comments (native moderated or external), 2FA, RSS or extension/theme API
+  yet; contact form messages are stored in PostgreSQL and must be checked in
+  `/admin/messages` (no e-mail notification).
 - Public HTML cache is file-backed (`data/cache/`); old `.html` files are
   pruned on admin mutations. Template/i18n files are cached in a process-local
   shared page that is invalidated on admin mutations/restart; template edits

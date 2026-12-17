@@ -1,0 +1,27 @@
+<section class="admin">
+  <p><a class="text-link" href="/admin">← Voltar ao painel</a></p>
+  <div class="admin-head">
+    <div>
+      <p class="eyebrow">Comunicação</p>
+      <h1>Mensagens de contato</h1>
+      <p class="muted">Mensagens recebidas pelo formulário público em <code>/contact</code>. Marque como lida ou remova após tratar.</p>
+    </div>
+  </div>
+  {{#if error}}<p class="alert error">{{error}}</p>{{/if}}
+  <div class="surface panel">
+    <ul class="admin-list">
+      {{#each msg}}<li>
+        <div>
+          <span class="item-title">{{msg.subject}}</span> <span class="badge">{{msg.status}}</span>
+          <span class="muted small">{{msg.name}} · {{msg.email}} · {{msg.created}}</span>
+          <p style="white-space:pre-wrap">{{msg.body}}</p>
+        </div>
+        <div class="admin-actions">
+          <form method="post" action="/admin/messages"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="id" value="{{msg.id}}"><input type="hidden" name="action" value="read"><button class="btn ghost" type="submit">Marcar lida</button></form>
+          <form method="post" action="/admin/messages"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="id" value="{{msg.id}}"><input type="hidden" name="action" value="unread"><button class="btn ghost" type="submit">Não lida</button></form>
+          <form method="post" action="/admin/messages"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="id" value="{{msg.id}}"><input type="hidden" name="action" value="delete"><button class="btn ghost danger" type="submit">Excluir</button></form>
+        </div>
+      </li>{{/each}}
+    </ul>
+  </div>
+</section>

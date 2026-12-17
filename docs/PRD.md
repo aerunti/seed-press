@@ -88,10 +88,10 @@ extended theme settings (site URL/logo/favicon/social/font), backup/restore
 scripts + drill, JSON export, internal privacy-friendly analytics dashboard,
 and extended smoke/load evidence. SMTP reset delivery (verified end-to-end with local TLS SMTP), content import
 (JSON/WXR/Markdown front matter), cache pruning and PostgreSQL connection
-pooling are now implemented too. Still pending from this PRD: comments/contact,
-admin-UI full catalog translation/2FA, additional locales beyond pt-BR/en,
-extension/theme API, analytics retention/UTM/export, external security audit
-and production validation.
+pooling are now implemented too. The public contact form (CSRF/antispam/storage/moderation) is implemented too.
+Still pending from this PRD: comments, admin-UI full catalog translation/2FA,
+additional locales beyond pt-BR/en, extension/theme API, analytics
+retention/UTM/export, external security audit and production validation.
 
 ## 4. Competitive comparison (qualitative)
 

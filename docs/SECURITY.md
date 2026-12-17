@@ -182,6 +182,19 @@ do not open a connection. Cache pruning removes only `.html` files in
 `SEEDPRESS_CACHE_DIR` on admin mutation redirects (`cms_cache_bump`); keep that
 directory writable only by the service account and gitignored.
 
+## Contact form security note (2026-12-17)
+
+Public `/contact` uses a per-form double-submit CSRF cookie
+(`seedweb_contact_csrf`, HttpOnly, 30 min) compared in constant time via the
+SeedWeb token helpers, plus a signed `started` timestamp/proof to reject very
+fast or stale submissions (≥1 s, ≤24 h). Antispam: hidden honeypot `website`
+field (fake success, no write), per-client-key DB rate limit of 5 messages/hour
+using only a SHA-256 hash of the client key (no raw IP stored), and strict
+length/email validation. Output is escaped by templates (`web_template`), the
+contact form is excluded from the public HTML cache so CSRF tokens are never
+cached/shared, and messages are only visible in `/admin/messages` behind
+`cms.write`. No e-mail notification or comments are implemented yet.
+
 ## Shared template/i18n cache note (2026-12-17)
 
 Templates and i18n catalogs are trusted application files. The shared cache

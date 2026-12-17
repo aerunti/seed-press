@@ -338,12 +338,32 @@ Implemented deviations/details from the target above:
   Public templates use `{{t_*}}` keys from the TSV catalogs; admin UI remains
   pt-BR for now.
 
+### Contact form addition (v4, implemented 2026-12-17)
+
+- Migration `cms-contact-v4` adds `seedpress_contact_messages(id, name,
+  email, subject, body, status, ip_hash, created_at, read_at)` with indexes on
+  `created_at` and `(ip_hash, created_at)`.
+- Public routes `GET/POST /contact`, `/en/contact`, `/pt-br/contact`
+  (handlers `contact`/`contact.submit` in `main.sd`): GET sets a double-submit
+  `seedweb_contact_csrf` cookie and renders a localized form with hidden
+  `started` + `proof = sha256(token | started | seedpress-contact)`. POST
+  requires urlencoded form, valid double-submit CSRF, matching proof; rejects
+  fill times < 1 s or > 86400 s (422); honeypot `website` field returns the
+  success redirect without writing; validates name (≤100), email (valid, ≤320),
+  subject (≤200), body (1..5000); per client-key hash rate limit of 5 messages/
+  hour; stores only SHA-256(ip hash key) (never raw IP); success redirects 303
+  to `/contact?sent=1`. Contact routes are excluded from public HTML cache.
+- Admin `/admin/messages` (`cms.write`) lists last 100 messages and supports
+  mark read/unread/delete with CSRF + audit (`contact.read`, `contact.delete`);
+  dashboard link added. No e-mail notification or comment system yet.
+
 ### Public HTML cache + DB pool addition (implemented 2026-12-17)
 
 `auth_server_client_worker` calls `cms_public_cache_serve` before opening
 PostgreSQL for GET requests. Cache eligible = anonymous (no Cookie header),
 no query string, public content paths (home/blog/post/page/category/tag and
-locale-prefixed variants); admin/login/search/media/assets bypass. Cache key =
+locale-prefixed content variants only; admin/login/search/media/contact/assets
+bypass). Cache key =
 SHA-256(`request.target | data/cache/version`); body stored at
 `data/cache/<key>.html` under `SEEDPRESS_CACHE_DIR` (default `data/cache`);
 generation token rewritten by `cms_cache_bump()` on every `cms_redirect`

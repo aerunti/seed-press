@@ -71,3 +71,15 @@ forgot_email	Email
 forgot_submit	Send link
 forgot_sent	If the email exists, we will send password reset instructions shortly.
 forgot_back	← Back to login
+contact_eyebrow	Contact
+contact_title	Talk to the team
+contact_intro	Send your message; it is stored for moderation in the admin panel.
+contact_name	Name
+contact_email	Email
+contact_subject	Subject (optional)
+contact_body	Message
+contact_submit	Send message
+contact_sent	Message received! We will get back to you soon.
+contact_error	Check the required fields and try again.
+contact_error_rate	Too many messages from this address. Try again later.
+footer_contact	Contact
