@@ -248,8 +248,9 @@ while running need an admin action or restart).
   confirmation. Full database restore is via `tools/restore.sh`/`pg_dump`.
 - No external comment integration (webhooks can be used), RSS,
   runtime plugin/hook/extension API yet (local theme packages with template
-  overrides, ZIP upload/validation and event webhooks exist); only pt-BR/en UI catalogs exist (admin templates and common
-  validation errors are translated); contact/comments are moderated in
+  overrides, ZIP upload/validation and event webhooks exist); public locales
+  are pt-BR/en/es (Spanish admin catalog not complete; admin templates and
+  common validation errors are translated for pt-BR/en); contact/comments are moderated in
   `/admin/messages` and `/admin/comments` and can notify via SMTP. 2FA includes 8 single-use hashed
   recovery codes and admin reset for another user in `/admin/users`; TOTP
   secrets are stored in the DB (restrict DB access/encryption at rest).
