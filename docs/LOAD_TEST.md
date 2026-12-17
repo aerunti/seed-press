@@ -191,3 +191,17 @@ do not change public cached (`/`) or dynamic (`/search`) request numbers; smoke
 covers enrollment, wrong-code rejection, challenge login, disable and audit
 retention/prune. No backup/recovery codes or admin reset of another user's 2FA
 yet.
+
+## Note — local theme package API (2026-12-17)
+
+Migration `cms-theme-v7` adds setting `theme_slug` (default `default`).
+Themes live under `themes/<slug>/` (`SEEDPRESS_THEMES_DIR` override) with a
+`theme.toml` manifest (`name`, `version`, `description`) and optional
+`templates/<name>` overrides for layouts/pages/assets (`layout.html`,
+`home.html`, `page.html`, `post.html`, `blog.html`, `style.css`,
+`admin_editor.js`, etc.). `/admin/themes` (`cms.settings` + CSRF) lists local
+themes and activates one; activation updates the setting, process env, audit
+log and bumps the HTML/template caches. Smoke verifies activation, rendered
+override, invalid slug rejection and rollback to default. This affects only
+admin/theme switching and template reads; public cached/dynamic load numbers
+from the previous run remain representative.

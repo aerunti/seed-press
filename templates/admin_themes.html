@@ -1,0 +1,28 @@
+<section class="admin">
+  <p><a class="text-link" href="/admin">← Voltar ao painel</a></p>
+  <div class="admin-head">
+    <div>
+      <p class="eyebrow">Aparência</p>
+      <h1>Temas locais</h1>
+      <p class="muted">Temas ficam em <code>{{themes_dir_label}}/&lt;slug&gt;/</code> com <code>theme.toml</code> e overrides em <code>templates/</code> (layout, home, page, post, blog, style.css etc.). Tema ativo atual: <strong>{{active_theme_slug}}</strong>.</p>
+    </div>
+  </div>
+  {{#if error}}<p class="alert error">{{error}}</p>{{/if}}
+  <div class="surface panel">
+    <ul class="admin-list">
+      {{#each theme}}<li>
+        <div>
+          <span class="item-title">{{theme.name}}</span> <code>{{theme.slug}}</code> <span class="badge">{{theme.version}}</span>
+          {{#if theme.active}}<span class="badge">ativo</span>{{/if}}
+          <span class="muted small">{{theme.description}}</span>
+        </div>
+        <form method="post" action="/admin/themes">
+          <input type="hidden" name="csrf" value="{{csrf}}">
+          <input type="hidden" name="action" value="activate">
+          <input type="hidden" name="slug" value="{{theme.slug}}">
+          <button class="btn ghost" type="submit">Ativar</button>
+        </form>
+      </li>{{/each}}
+    </ul>
+  </div>
+</section>

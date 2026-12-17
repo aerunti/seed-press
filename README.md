@@ -69,6 +69,11 @@ x86-64, PostgreSQL, loopback HTTP behind a TLS reverse proxy.
   sitemap entries, and a language switcher in the public layout.
 - **Audit log**: admin actions in `seedpress_audit_log` with `/admin/audit`
   (`cms.users`), configurable retention days and manual prune.
+- **Local themes**: `/admin/themes` (`cms.settings`) lists local packages under
+  `themes/<slug>/` (`theme.toml` + optional `templates/` overrides) and lets
+  administrators activate one; activation is audited and invalidates caches.
+  `SEEDPRESS_THEMES_DIR` overrides the themes directory. No remote marketplace
+  or runtime plugin/hook API yet.
 - **Theme/customization**: site name, tagline, URL, `#RRGGBB` theme color,
   font family (`system`/`serif`/`mono`), logo URL, favicon URL, social image,
   hero/footer/blog text — plus editable templates under `templates/`.
@@ -220,8 +225,9 @@ while running need an admin action or restart).
   no external media download, 500 KB per import, dry-run + explicit
   confirmation. Full database restore is via `tools/restore.sh`/`pg_dump`.
 - No comments (native moderated or external), RSS, referrer/UTM analytics,
-  external analytics snippet, admin UI TSV translation or extension/theme API
-  yet; contact form messages are stored in PostgreSQL and must be checked in
+  external analytics snippet, admin UI TSV translation or runtime
+  plugin/hook/extension API yet (local theme packages with template overrides
+  exist); contact form messages are stored in PostgreSQL and must be checked in
   `/admin/messages` (no e-mail notification). 2FA has no backup/recovery codes
   or admin-side reset for another user yet; TOTP secrets are stored in the DB
   (restrict DB access/encryption at rest).

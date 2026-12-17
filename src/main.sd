@@ -1194,6 +1194,7 @@ fn main() {
     Result.Err(error) => { pgf_close(db); die(error); }
     Result.Ok(done) => { }
   }
+  let _theme = cms_theme_init(db);
   let oidc = web_auth_oidc_config_empty();
   if !web_auth_oidc_config_load(get(ref a, 4), ref oidc) {
     pgf_close(db); die("OIDC configuration is invalid or provider discovery failed");

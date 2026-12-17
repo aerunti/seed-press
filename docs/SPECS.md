@@ -338,6 +338,24 @@ Implemented deviations/details from the target above:
   Public templates use `{{t_*}}` keys from the TSV catalogs; admin UI remains
   pt-BR for now.
 
+### Local themes addition (v7, implemented 2026-12-17)
+
+- Migration `cms-theme-v7` inserts setting `theme_slug=default`.
+- Theme package directory `themes/<slug>/` (override `SEEDPRESS_THEMES_DIR`):
+  required `theme.toml` (`name`, `version`, `description` string fields) and
+  optional `templates/<name>` files overriding base templates/assets
+  (`layout.html`, `home.html`, `page.html`, `post.html`, `blog.html`,
+  `style.css`, `admin_editor.js`, etc.).
+- Server startup loads `theme_slug` into process env
+  `SEEDPRESS_ACTIVE_THEME`; `cms_read_template` checks the active theme
+  override first, then the shared-memory/base template cache. Theme assets
+  (`style.css`, editor/media JS) use the same override reader. Theme slug is
+  allowlisted `[a-z0-9-]{1,64}` (no path traversal).
+- `/admin/themes` (`cms.settings`) lists `default` plus valid local packages and
+  activates one (`action=activate`, CSRF, audit `theme.activate`, cache bump).
+  Invalid/nonexistent slugs return 422. No upload, marketplace, or runtime
+  hook/plugin API yet.
+
 ### 2FA + audit retention addition (v6, implemented 2026-12-17)
 
 - Migration `cms-security-v6` adds `seedpress_user_totp(user_id PK, secret,

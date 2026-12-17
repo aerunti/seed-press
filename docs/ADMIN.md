@@ -117,6 +117,10 @@ rejected after use, expiry or account deactivation.
   confirm with a 6-digit code to enable. When enabled, login asks for the code
   at `/login/2fa` after the password (5-minute challenge, max 5 attempts).
   Disabling requires a valid current code. No backup codes/admin reset yet.
+- **Local themes**: `/admin/themes` (`cms.settings`) lists `default` plus
+  directories under `themes/<slug>/` containing `theme.toml` and optional
+  `templates/` overrides; activate with the button (CSRF, audited, caches
+  invalidated). Restart also reloads `theme_slug` from settings.
 - **Audit retention**: `/admin/audit` (`cms.users`) lists the last 100 actions
   and lets administrators save `audit_retention_days` (1..3650) and prune older
   rows with CSRF; both actions are audited.

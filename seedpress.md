@@ -147,13 +147,17 @@ tokens secret/short-lived. Login has persistent per-IP throttling.
    `SEEDPRESS_I18N_DIR` override sources). `/admin/import` also accepts
    Markdown with optional front matter; `tools/smtp-test.sh` verifies SMTP reset
    over implicit TLS end-to-end.
-8. 2FA + audit retention (v6): `/admin/security` enrolls/confirms/disables
+8. Local themes (v7): `themes/<slug>/theme.toml` + `templates/` overrides;
+   active `theme_slug` loaded at startup into env; `/admin/themes`
+   (`cms.settings`) activates local themes (audited, cache bump); assets use
+   `cms_read_template`; `SEEDPRESS_THEMES_DIR` override.
+9. 2FA + audit retention (v6): `/admin/security` enrolls/confirms/disables
    TOTP (`seedpress_user_totp`); login with confirmed TOTP creates a hashed
    5-min challenge (`seedpress_login_challenges`, max 5 attempts) and redirects
    to `/login/2fa`; the session is issued only after code verification.
    `/admin/audit` saves `audit_retention_days` and prunes older rows
    (`cms.users` + CSRF).
-9. Internal analytics: `cms_analytics_record` records public GET content views
+10. Internal analytics: `cms_analytics_record` records public GET content views
    by appending one line via `analytics_append_event` to
    `SEEDPRESS_ANALYTICS_LOG` (default `data/analytics.log`); excludes
    admin/login/health/assets and common bot UAs; visitor key is a truncated
@@ -185,8 +189,9 @@ Password must be 12..1024 bytes from stdin. Set `site_url` in `/admin/settings`
 to the public origin so canonical/OG/sitemap/reset links are correct. Current
 verified baseline: smoke passes full P0/i18n/import/cache flow including
 contact form (CSRF/honeypot/time trap/rate limit/moderation), analytics
-filters/export/retention/compaction, 2FA TOTP login challenge and audit
-retention/prune, and template/i18n cache invalidation; SMTP E2E
+filters/export/retention/compaction, 2FA TOTP login challenge, audit
+retention/prune and local theme activation/override, and template/i18n cache
+invalidation; SMTP E2E
 (`tools/smtp-test.sh`) passes; backup drill ok;
 load with the public HTML cache + DB connection pool is **3822.3 req/s p95
 11 ms** (0 errors, 18 MiB peak RSS) and dynamic search **1333.3 req/s p95
@@ -239,10 +244,10 @@ delta/earlier runs documented in `docs/LOAD_TEST.md`).
 
 ## Known limitations / pending roadmap
 
-Comments, admin UI catalog translation, RSS/privacy helpers, extension/theme
-API, media post-processing/malware scan, referrer/UTM and external analytics
-snippet, contact e-mail notifications, 2FA recovery codes/admin reset, external
-security audit and production validation. Markdown subset has no raw HTML, tables, footnotes or image
+Comments, admin UI catalog translation, RSS/privacy helpers, runtime plugin/
+hook API and theme marketplace, media post-processing/malware scan, referrer/
+UTM and external analytics snippet, contact e-mail notifications, 2FA
+recovery codes/admin reset, external security audit and production validation. Markdown subset has no raw HTML, tables, footnotes or image
 resizing. SMTP reset delivery is wired via env (`SEEDPRESS_SMTP_*`, implicit
 TLS only, CA file) and verified end-to-end by `tools/smtp-test.sh`;
 `/admin/import` supports JSON/WXR/Markdown front matter; reset links remain

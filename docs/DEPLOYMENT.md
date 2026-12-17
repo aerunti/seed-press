@@ -15,6 +15,10 @@ and outside version control. Wrappers read:
   `HTTP_WRITE_TIMEOUT_MS`.
 - Optional `OIDC_CONFIG_FILE` pointing to a private OIDC config file.
 - Media storage: `MEDIA_DIR` (default `data/media`).
+- Local themes: `SEEDPRESS_THEMES_DIR` (default `themes`); each theme package
+  `themes/<slug>/theme.toml` + optional `templates/` overrides; activate in
+  `/admin/themes`. Keep theme directories owned/readable by the service user
+  and include them in deployment/backup checks.
 - Analytics log: `SEEDPRESS_ANALYTICS_LOG` (default `data/analytics.log`).
   Retention setting lives at `/admin/analytics` (`analytics_retention_days`,
   default 30). Schedule raw-log compaction with cron/systemd, e.g.

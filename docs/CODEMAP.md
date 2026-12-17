@@ -8,8 +8,9 @@
   liveness probe/reconnect, handles returned to pool; cache hits avoid DB),
   loads sessions/permissions per request, writes security headers and records
   public pageviews for internal analytics.
-- `src/modules/cms.sd` — CMS module (including file-backed public HTML cache
-  helpers and generation bump on admin mutations):
+- `src/modules/cms.sd` — CMS module (including local theme package activation
+  and template override reader, file-backed public HTML cache helpers and
+  generation bump on admin mutations):
   - `cms_module_register`: module `cms` (depends on `identity`); permissions
     `cms.read`, `cms.write`, `cms.settings`, `cms.users`; public/admin routes.
   - `cms_migrations_register`: `cms-initial` (v1: pages/posts/settings/seeds)
@@ -30,6 +31,8 @@
   - Shared-memory template/i18n cache (`cms_shared_cache_init/read/bump`,
     fixed 32 × 16 KiB slots, generation invalidation) with
     `SEEDPRESS_TEMPLATE_DIR`/`SEEDPRESS_I18N_DIR` overrides.
+  - Local theme packages (`theme_slug` setting, `themes/<slug>/theme.toml` +
+    `templates/` overrides, `SEEDPRESS_THEMES_DIR` override, `/admin/themes`).
   - Admin handlers: content CRUD, preview, trash/restore, revisions/restore,
     media upload/alt/delete, taxonomies, menus, users/roles/sessions/reset
     links, settings/theme, analytics, export, import.
@@ -50,7 +53,7 @@
     `admin_taxonomies.html`, `admin_menus.html`, `admin_users.html`,
     `admin_revisions.html`, `admin_analytics.html`, `admin_audit.html`,
     `admin_import.html`, `admin_messages.html`, `admin_security.html`,
-    `admin_editor.js`, `admin_media.js`.
+    `admin_themes.html`, `admin_editor.js`, `admin_media.js`.
 - `src/smtp/`, `src/tls/`, `src/x509/`, `src/mlkem/`, `src/mem/`, `src/ecdsa/`
   — vendored `seed-libs` TLS/SMTP dependencies used for reset email delivery.
 - `src/sync/` — vendored `seed-libs/sync` shared memory/atomics used by the
@@ -59,6 +62,8 @@
   (`admin`: read/write/settings/users; `editor`: read/write; password 12..1024
   bytes from stdin).
 - `examples/auth_server/link_identity.sd` — explicit OIDC identity linking.
+- `themes/` — local theme packages (`themes/default/theme.toml` bundled;
+  active theme selected by `theme_slug`).
 - `data/cache/` — generated public HTML cache (ignored/gitignored); version
   token + hashed HTML entries (old `.html` entries pruned on bump).
 - `tools/` — `build.sh`, `migrate.sh`, `auth-bootstrap.sh`,
@@ -105,6 +110,7 @@
 | `GET /admin/media`, `POST /admin/media*` (upload/alt/delete) | media | `cms.write` |
 | `GET/POST /admin/taxonomies`, `/admin/menus` | organization/navigation | `cms.write` |
 | `GET/POST /admin/settings` | brand/theme/SEO settings | `cms.settings` |
+| `GET/POST /admin/themes` | local theme package list/activate | `cms.settings` |
 | `GET /admin/analytics`, `/admin/analytics/export`, `/admin/export` | stats/range views/JSON-CSV export | `cms.read` |
 | `POST /admin/analytics` | save retention days / compact raw log | `cms.settings` (CSRF) |
 | `GET/POST /admin/import` | JSON/WXR/Markdown content import (dry-run + confirm) | `cms.write` |

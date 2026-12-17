@@ -64,13 +64,16 @@ podman run -d --name "$PG" -e POSTGRES_USER=seedpress -e POSTGRES_PASSWORD=seed 
 for i in $(seq 1 90); do podman exec "$PG" pg_isready -U seedpress -d seedpress >/dev/null 2>&1 && break; sleep 0.5; done
 podman exec "$PG" pg_isready -U seedpress -d seedpress >/dev/null 2>&1 || fail "pg not ready"
 
-mkdir -p "$WORK/templates" "$WORK/i18n"
+mkdir -p "$WORK/templates" "$WORK/i18n" "$WORK/themes/dark/templates"
 cp -a templates/. "$WORK/templates/"
 cp -a i18n/. "$WORK/i18n/"
+cp "$WORK/templates/home.html" "$WORK/themes/dark/templates/home.html"
+printf '\n<p id="theme-marker">Dark theme active</p>\n' >> "$WORK/themes/dark/templates/home.html"
+printf 'name = "Tema Escuro Teste"\nversion = "1.2.3"\ndescription = "Tema local de teste"\n' > "$WORK/themes/dark/theme.toml"
 ./build/seedpress migrate "$CONN" >/dev/null || fail "migrate failed"
 printf 'seedpress-smoke-pass\n' | ./build/auth-bootstrap "$CONN" admin@example.test Admin admin >/dev/null || fail "bootstrap admin failed"
 printf 'seedpress-smoke-pass\n' | ./build/auth-bootstrap "$CONN" editor@example.test Editor editor >/dev/null || fail "bootstrap editor failed"
-SEEDPRESS_CACHE_DIR="$WORK/cache" SEEDPRESS_TEMPLATE_DIR="$WORK/templates" SEEDPRESS_I18N_DIR="$WORK/i18n" SEEDPRESS_ANALYTICS_LOG="$WORK/analytics.log" ./build/seedpress "$PORT" "$CONN" false "" "" 16384 1048576 5000 30000 false >"$WORK/server.log" 2>&1 &
+SEEDPRESS_CACHE_DIR="$WORK/cache" SEEDPRESS_TEMPLATE_DIR="$WORK/templates" SEEDPRESS_I18N_DIR="$WORK/i18n" SEEDPRESS_THEMES_DIR="$WORK/themes" SEEDPRESS_ANALYTICS_LOG="$WORK/analytics.log" ./build/seedpress "$PORT" "$CONN" false "" "" 16384 1048576 5000 30000 false >"$WORK/server.log" 2>&1 &
 SERVER_PID=$!
 for i in $(seq 1 40); do
   [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/health/live" || true)" = 200 ] && break
@@ -489,6 +492,20 @@ expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/messa
   --data-urlencode "csrf=$csrf" --data-urlencode 'action=delete' --data-urlencode "id=$mid"
 [ "$(sql "select count(*) from seedpress_contact_messages")" = 0 ] || fail "contact delete failed"
 
+# ---- local theme package activation + template override -------------------
+expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/themes"
+grep -q 'Temas locais' "$WORK/body" && grep -q 'Tema Escuro Teste' "$WORK/body" && grep -q 'dark' "$WORK/body" || fail "theme list missing local theme"
+expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/themes" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'action=activate' --data-urlencode 'slug=dark'
+[ "$(sql "select value from seedpress_settings where key='theme_slug'")" = dark ] || fail "theme not activated in settings"
+expect_code 200 "http://127.0.0.1:$PORT/"
+grep -q 'Dark theme active' "$WORK/body" || fail "theme template override not rendered"
+expect_code 422 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/themes" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'action=activate' --data-urlencode 'slug=missing-theme'
+expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/themes" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'action=activate' --data-urlencode 'slug=default'
+expect_code 200 "http://127.0.0.1:$PORT/"
+grep -q 'Dark theme active' "$WORK/body" && fail "default theme still using override"
 # ---- template/i18n shared cache + public cache store/bump/prune -----------
 expect_code 200 "http://127.0.0.1:$PORT/en/search?q=SeedPress"
 grep -q 'Sitemap' "$WORK/body" || fail "english template/i18n not rendered"
@@ -524,5 +541,5 @@ stored_body=$(sql "select body from seedpress_pages where slug='equipe-renomeada
 printf '%s' "$stored_body" | grep -q '\*\*dedicada\*\*' || fail "markdown not stored in database"
 {
   echo "seedpress-smoke-test $(date -Is) ok"
-  echo "public + i18n(content/UI/routing/pt-BR/en) + SEO/sitemap/robots + settings/theme + lifecycle(markdown/preview/revisions/trash/schedule/301) + taxonomies/search/menu + media + RBAC(users/reset) + XSS/CSRF + analytics(filters/export/retention)/audit(retention)/2fa + import(json/wxr/markdown) + contact(csrf/antispam/moderation) + cache(html/template/i18n)/prune + export + DB persistence"
+  echo "public + i18n(content/UI/routing/pt-BR/en) + SEO/sitemap/robots + settings/theme + lifecycle(markdown/preview/revisions/trash/schedule/301) + taxonomies/search/menu + media + RBAC(users/reset) + XSS/CSRF + analytics(filters/export/retention)/audit(retention)/2fa + import(json/wxr/markdown) + contact(csrf/antispam/moderation) + themes(activate/override) + cache(html/template/i18n)/prune + export + DB persistence"
 } | tee "$ROOT/build/smoke-latest.txt"

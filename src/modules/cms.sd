@@ -155,6 +155,10 @@ pub fn cms_module_register(ref registry: WebModuleRegistry) -> bool {
       "/admin/posts", "cms.admin.post.save", "cms.write") ||
      !web_framework_registry_route_add(ref registry, "cms", "GET",
       "/admin/settings", "cms.admin.settings", "cms.settings") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/admin/themes", "cms.admin.themes", "cms.settings") ||
+     !web_framework_registry_route_add(ref registry, "cms", "POST",
+      "/admin/themes", "cms.admin.themes.save", "cms.settings") ||
      !web_framework_registry_route_add(ref registry, "cms", "POST",
       "/admin/settings", "cms.admin.settings.save", "cms.settings") ||
      !web_framework_registry_route_add(ref registry, "cms", "GET",
@@ -339,9 +343,17 @@ pub fn cms_migrations_register(ref module_names: List[string],
       "CREATE TABLE seedpress_login_challenges (token_hash TEXT PRIMARY KEY, user_id BIGINT NOT NULL, expires_at BIGINT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, created_at BIGINT NOT NULL)");
   push(ref v6,
       "INSERT INTO seedpress_settings (key, value) VALUES ('audit_retention_days', '90') ON CONFLICT (key) DO NOTHING");
+  if !web_modules_postgres_libpq_migration_register(ref module_names,
+      ref versions, ref migration_keys, ref statement_starts,
+      ref statement_counts, ref statements, "cms", 6, "cms-security-v6", v6) {
+    return false;
+  }
+  let v7 = List[string]();
+  push(ref v7,
+      "INSERT INTO seedpress_settings (key, value) VALUES ('theme_slug', 'default') ON CONFLICT (key) DO NOTHING");
   return web_modules_postgres_libpq_migration_register(ref module_names,
       ref versions, ref migration_keys, ref statement_starts,
-      ref statement_counts, ref statements, "cms", 6, "cms-security-v6", v6);
+      ref statement_counts, ref statements, "cms", 7, "cms-theme-v7", v7);
 }
 
 // ---- validation and persistence -------------------------------------------
@@ -520,6 +532,67 @@ fn cms_env_cstr(value: string) -> bytes {
   }
   out[len(value)] = u8(0);
   return out;
+}
+
+fn cms_env_get(name: string) -> string {
+  let key = cms_env_cstr(name);
+  let ptr = 0;
+  unsafe { ptr = getenv(bytes_ptr(key)); }
+  if ptr == 0 { return ""; }
+  let n = 0;
+  while n < 256 {
+    let ch = 0;
+    unsafe { ch = int(peek8(ptr + n)); }
+    if ch == 0 { break; }
+    n = n + 1;
+  }
+  if n == 0 || n >= 256 { return ""; }
+  let buf = buffer(n);
+  let i = 0;
+  while i < n {
+    let ch = 0;
+    unsafe { ch = int(peek8(ptr + i)); }
+    buf[i] = u8(ch);
+    i = i + 1;
+  }
+  return string_from_bytes(buf, n);
+}
+
+fn cms_env_set(name: string, value: string) {
+  let key = cms_env_cstr(name);
+  let val = cms_env_cstr(value);
+  unsafe { let _rc = setenv(bytes_ptr(key), bytes_ptr(val), 1); }
+}
+
+fn cms_theme_slug_valid(slug: string) -> bool {
+  if len(slug) == 0 || len(slug) > 64 { return false; }
+  let i = 0;
+  while i < len(slug) {
+    let c = byte_at(slug, i);
+    if !((c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c == 45) { return false; }
+    i = i + 1;
+  }
+  if byte_at(slug, 0) == 45 || byte_at(slug, len(slug) - 1) == 45 { return false; }
+  return true;
+}
+
+fn cms_themes_dir() -> string {
+  let dir = env("SEEDPRESS_THEMES_DIR");
+  if len(dir) == 0 { dir = "themes"; }
+  return dir;
+}
+
+fn cms_active_theme() -> string {
+  let slug = cms_env_get("SEEDPRESS_ACTIVE_THEME");
+  if !cms_theme_slug_valid(slug) { return "default"; }
+  return slug;
+}
+
+pub fn cms_theme_init(conn: int) -> bool {
+  let slug = cms_setting_get(conn, "theme_slug", "default");
+  if !cms_theme_slug_valid(slug) { slug = "default"; }
+  cms_env_set("SEEDPRESS_ACTIVE_THEME", slug);
+  return true;
 }
 
 pub fn cms_shared_cache_init() -> bool {
@@ -872,6 +945,14 @@ fn cms_add_paragraphs(body: string, ref keys: List[string],
 }
 
 fn cms_read_template(name: string, ref text: string) -> bool {
+  let theme = cms_active_theme();
+  if theme != "default" {
+    let theme_path = cms_themes_dir() + "/" + theme + "/templates/" + name;
+    match try_read_file(theme_path) {
+      Result.Ok(value) => { text = value; return true; }
+      Result.Err(error) => { }
+    }
+  }
   return cms_shared_cache_read("template:" + name,
       cms_templates_dir() + "/" + name, ref text);
 }
@@ -1875,35 +1956,24 @@ pub fn cms_login_page(conn: int, csrf: string, oidc_enabled: bool,
 
 fn cms_public_editor_js() -> CmsReply {
   let text = "";
-  match try_read_file("templates/admin_editor.js") {
-    Result.Ok(value) => { text = value; }
-    Result.Err(error) => {
-      return cms_reply(500, "Internal Server Error",
-          "text/plain; charset=utf-8", "Editor JS indisponível");
-    }
+  if !cms_read_template("admin_editor.js", ref text) {
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Editor JS indisponível");
   }
   return cms_reply(200, "OK", "application/javascript; charset=utf-8", text);
 }
 
 fn cms_public_admin_media_js() -> CmsReply {
   let text = "";
-  match try_read_file("templates/admin_media.js") {
-    Result.Ok(value) => { text = value; }
-    Result.Err(error) => {
-      return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "JS indisponível");
-    }
+  if !cms_read_template("admin_media.js", ref text) {
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "JS indisponível");
   }
   return cms_reply(200, "OK", "application/javascript; charset=utf-8", text);
 }
 
 fn cms_public_css() -> CmsReply {
   let text = "";
-  match try_read_file("templates/style.css") {
-    Result.Ok(value) => { text = value; }
-    Result.Err(error) => {
-      return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8",
-          "CSS indisponível");
-    }
+  if !cms_read_template("style.css", ref text) {
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "CSS indisponível");
   }
   return cms_reply(200, "OK", "text/css; charset=utf-8", text);
 }
@@ -2264,6 +2334,134 @@ fn cms_admin_form(conn: int, kind: string, id: int, locale: string, csrf: string
   let status = 200; let reason = "OK";
   if len(error_text) > 0 { status = 422; reason = "Unprocessable Entity"; }
   return cms_reply(status, reason, "text/html; charset=utf-8", html);
+}
+
+fn cms_toml_field(text: string, key: string, ref value: string) -> bool {
+  value = "";
+  let lines = text_lines(text);
+  let i = 0;
+  while i < len(lines) {
+    let line = cms_trim_ws(get(ref lines, i));
+    if len(line) > 0 && byte_at(line, 0) != 35 {
+      let eq = cms_find_sub(line, "=", 0);
+      if eq > 0 {
+        let name = cms_trim_ws(line[0..eq]);
+        if name == key {
+          let raw = cms_trim_ws(line[eq + 1..len(line)]);
+          if len(raw) >= 2 && byte_at(raw, 0) == 34 && byte_at(raw, len(raw) - 1) == 34 {
+            raw = raw[1..len(raw) - 1];
+          } else if len(raw) >= 2 && byte_at(raw, 0) == 39 && byte_at(raw, len(raw) - 1) == 39 {
+            raw = raw[1..len(raw) - 1];
+          }
+          value = raw;
+          return true;
+        }
+      }
+    }
+    i = i + 1;
+  }
+  return true;
+}
+
+fn cms_admin_themes(conn: int, csrf: string, error_text: string) -> CmsReply {
+  let keys = List[string](); let values = List[string]();
+  if !cms_base_context(conn, ref keys, ref values) {
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+  }
+  let active = cms_setting_get(conn, "theme_slug", "default");
+  if !cms_theme_slug_valid(active) { active = "default"; }
+  cms_set_ctx(ref keys, ref values, "active_theme_slug", active);
+  cms_set_ctx(ref keys, ref values, "themes_dir_label", cms_themes_dir());
+  let index = 0;
+  // built-in/default entry
+  let p0 = "theme_" + str(index);
+  push(ref keys, p0 + ".slug"); push(ref values, "default");
+  push(ref keys, p0 + ".name"); push(ref values, "SeedPress padrão");
+  push(ref keys, p0 + ".version"); push(ref values, "1.0.0");
+  push(ref keys, p0 + ".description"); push(ref values, "Templates base em templates/.");
+  push(ref keys, p0 + ".active");
+  if active == "default" { push(ref values, "1"); } else { push(ref values, "0"); }
+  index = index + 1;
+  match fs_list(cms_themes_dir()) {
+    Result.Ok(names) => {
+      let i = 0;
+      while i < len(names) && index < 50 {
+        let slug = get(ref names, i);
+        if cms_theme_slug_valid(slug) && slug != "default" {
+          let manifest_path = cms_themes_dir() + "/" + slug + "/theme.toml";
+          match try_read_file(manifest_path) {
+            Result.Ok(manifest) => {
+              let name = slug; let version = "0.1.0"; let description = "";
+              let _a = cms_toml_field(manifest, "name", ref name);
+              let _b = cms_toml_field(manifest, "version", ref version);
+              let _c = cms_toml_field(manifest, "description", ref description);
+              if len(name) == 0 || len(name) > 120 { name = slug; }
+              if len(version) > 40 { version = ""; }
+              if len(description) > 500 { description = ""; }
+              let prefix = "theme_" + str(index);
+              push(ref keys, prefix + ".slug"); push(ref values, slug);
+              push(ref keys, prefix + ".name"); push(ref values, name);
+              push(ref keys, prefix + ".version"); push(ref values, version);
+              push(ref keys, prefix + ".description"); push(ref values, description);
+              push(ref keys, prefix + ".active");
+              if active == slug { push(ref values, "1"); } else { push(ref values, "0"); }
+              index = index + 1;
+            }
+            Result.Err(error) => { }
+          }
+        }
+        i = i + 1;
+      }
+    }
+    Result.Err(error) => { }
+  }
+  cms_set_ctx(ref keys, ref values, "meta_title", "Temas — " + cms_get_value(keys, values, "site_name"));
+  cms_set_ctx(ref keys, ref values, "og_title", cms_get_value(keys, values, "meta_title"));
+  cms_set_ctx(ref keys, ref values, "csrf", csrf);
+  cms_set_ctx(ref keys, ref values, "error", error_text);
+  let content = "";
+  if !cms_render_template("admin_themes.html", keys, values, ref content) {
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar");
+  }
+  let html = "";
+  if !cms_layout_render(content, keys, values, ref html) {
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
+  }
+  let status = 200; let reason = "OK";
+  if len(error_text) > 0 { status = 422; reason = "Unprocessable Entity"; }
+  return cms_reply(status, reason, "text/html; charset=utf-8", html);
+}
+
+fn cms_admin_themes_save(context: WebRequestContext, conn: int,
+    have_csrf: bool, csrf: string, csrf_hash: string) -> CmsReply {
+  let form = context.request.body;
+  let submitted = ""; let action = ""; let slug = "";
+  if !cms_required_field(form, "csrf", ref submitted) ||
+     !cms_required_field(form, "action", ref action) ||
+     !cms_required_field(form, "slug", ref slug) {
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Campos obrigatórios ausentes");
+  }
+  if !cms_csrf_ok(context, have_csrf, csrf, csrf_hash, submitted) {
+    return cms_reply(403, "Forbidden", "text/plain; charset=utf-8", "Invalid request");
+  }
+  if action != "activate" || !cms_theme_slug_valid(slug) {
+    return cms_admin_themes(conn, csrf, "Tema ou ação inválidos");
+  }
+  if slug != "default" {
+    let manifest_path = cms_themes_dir() + "/" + slug + "/theme.toml";
+    let exists = false;
+    match try_read_file(manifest_path) {
+      Result.Ok(value) => { exists = true; }
+      Result.Err(error) => { exists = false; }
+    }
+    if !exists { return cms_admin_themes(conn, csrf, "Tema local não encontrado"); }
+  }
+  if !cms_setting_set(conn, "theme_slug", slug) {
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Falha ao ativar tema");
+  }
+  cms_env_set("SEEDPRESS_ACTIVE_THEME", slug);
+  let _a = cms_audit(conn, context.user_id, "theme.activate", "theme", 0, slug);
+  return cms_redirect("/admin/themes");
 }
 
 fn cms_admin_settings(conn: int, csrf: string, error_text: string) -> CmsReply {
@@ -6036,7 +6234,9 @@ pub fn cms_handler_known(handler: string) -> bool {
       handler == "cms.admin.import" ||
       handler == "cms.admin.import.submit" ||
       handler == "cms.admin.settings" ||
-      handler == "cms.admin.settings.save";
+      handler == "cms.admin.settings.save" ||
+      handler == "cms.admin.themes" ||
+      handler == "cms.admin.themes.save";
 }
 
 pub fn cms_handle(handler: string, context: WebRequestContext, conn: int,
@@ -6172,6 +6372,12 @@ pub fn cms_handle(handler: string, context: WebRequestContext, conn: int,
   if handler == "cms.admin.import" { return cms_admin_import(conn, csrf); }
   if handler == "cms.admin.import.submit" {
     return cms_admin_import_submit(context, conn, have_csrf, csrf, csrf_hash);
+  }
+  if handler == "cms.admin.themes" {
+    return cms_admin_themes(conn, csrf, "");
+  }
+  if handler == "cms.admin.themes.save" {
+    return cms_admin_themes_save(context, conn, have_csrf, csrf, csrf_hash);
   }
   if handler == "cms.admin.settings" {
     return cms_admin_settings(conn, csrf, "");

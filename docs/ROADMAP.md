@@ -10,11 +10,11 @@ SMTP, SEO, theme, backup/restore/export, JSON/WXR/Markdown import, smoke
 tests), i18n (public UI/content, pt-BR/en, locale routing) and internal
 analytics/audit are implemented and verified by
 `tools/smoke-test.sh`, `tools/smtp-test.sh`, `tools/backup-drill.sh` and
-`tools/load-test.sh`; analytics filters/export/retention/compaction, 2FA TOTP
-and audit retention also verified. Items below left unchecked remain future
-work (notably comments, admin UI catalog translation/additional locales,
-referrer/UTM/external analytics snippet, extension API and external
-audit/production validation).
+`tools/load-test.sh`; analytics filters/export/retention/compaction, 2FA TOTP,
+audit retention and local theme package activation verified. Items below left
+unchecked remain future work (notably comments, admin UI catalog translation/
+additional locales, referrer/UTM/external analytics snippet, runtime
+plugin/hook API and external audit/production validation).
 
 Product requirements: `docs/PRD.md`. Technical
 contracts: `docs/SPECS.md`. Security state: `docs/SECURITY.md`.
@@ -200,8 +200,13 @@ tooling/documentation validated; external audit complete before stable tag.
   hashed (5 min, max 5 attempts) with session only after code verification.
 - [ ] 2FA backup/recovery codes and admin reset for a user who lost the device.
 - [ ] RSS/feed, privacy/cookie/LGPD helpers, basic analytics export.
-- [ ] Extension/theme package format + hook/API surface (local themes first,
-  no marketplace).
+- [x] Local theme package format + activation API: `themes/<slug>/theme.toml`
+  manifest + optional `templates/` overrides, `/admin/themes` activate
+  (`cms.settings` + CSRF, audited, cache bump), `SEEDPRESS_THEMES_DIR` override,
+  template/assets override in `cms_read_template`; smoke verifies activation/
+  override/rollback. Default manifest in `themes/default/theme.toml`.
+- [ ] Runtime plugin/hook API (PHP-style add_action/filter equivalent), theme
+  upload/validation UI and public theme distribution registry/marketplace.
 - [ ] Operational docs: systemd/supervision, TLS proxy, backup retention,
   restore drill, upgrade procedure, metrics/logs; production-scale validation.
 

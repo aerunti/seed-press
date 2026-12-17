@@ -182,6 +182,16 @@ do not open a connection. Cache pruning removes only `.html` files in
 `SEEDPRESS_CACHE_DIR` on admin mutation redirects (`cms_cache_bump`); keep that
 directory writable only by the service account and gitignored.
 
+## Local theme security note (2026-12-17)
+
+Only trusted local operator files under `SEEDPRESS_THEMES_DIR` are loaded;
+there is no theme upload, archive extraction, network fetch or marketplace,
+and theme slugs are allowlisted `[a-z0-9-]{1,64}` with fixed plugin file names
+(no user path input). Theme templates are escaped by `web_template` and
+`style.css`/editor JS are served as app assets; activating a theme requires
+`cms.settings` + CSRF and is audited (`theme.activate`). Restrict filesystem
+write access to the themes directory to administrators.
+
 ## 2FA and audit retention security note (2026-12-17)
 
 TOTP uses RFC 6238 (HMAC-SHA1, 6 digits, 30 s step, ±1 window) with secrets
