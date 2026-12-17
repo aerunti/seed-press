@@ -1,0 +1,29 @@
+#!/usr/bin/env seed
+// Restore a SeedPress backup (db.dump + optional media.tar.gz).
+// Usage: seed tools/restore.sd BACKUP_DIR [TARGET_CONNINFO]
+import "support/identity_config.sd";
+import "support/backup_lib.sd";
+import "../src/process/src/process.sd";
+import "std.os";
+
+fn main() {
+  let a = args();
+  if len(a) < 1 { die("usage: restore.sd BACKUP_DIR [TARGET_CONNINFO]"); }
+  let root = identity_find_root();
+  if len(root) == 0 { die("restore: seed.toml not found"); }
+  let backup = a[0];
+  let conn = "";
+  if len(a) >= 2 { conn = a[1]; }
+  if len(conn) == 0 { conn = env("SEEDPRESS_CONNINFO"); }
+  if len(conn) == 0 {
+    let cfg = ic_default();
+    let err = "";
+    if !identity_load_config(root + "/config/identity.env", ref cfg, ref err) { die(err); }
+    conn = identity_pg_conninfo(cfg);
+  }
+  let media = env("MEDIA_DIR");
+  if len(media) == 0 { media = root + "/data/media"; }
+  let err = "";
+  if !restore_run(root, backup, conn, media, ref err) { die("restore: " + err); }
+  print("restore: ok");
+}

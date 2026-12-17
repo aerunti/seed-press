@@ -25,7 +25,7 @@ cleanup() {
 trap cleanup EXIT
 fail() { echo "smtp-test: FAIL - $*" >&2; exit 1; }
 cd "$ROOT"
-[ -x build/seedpress ] || bash tools/build.sh >/dev/null || fail "build failed"
+[ -x build/seedpress ] || SEEDC="$SEEDC" "$SEED_LANG/.build/seed_run" tools/build.sd >/dev/null || fail "build failed"
 
 openssl req -x509 -newkey rsa:2048 -nodes -keyout "$WORK/key.pem" -out "$WORK/cert.pem" \
   -days 1 -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost" >/dev/null 2>&1 || fail "openssl cert failed"

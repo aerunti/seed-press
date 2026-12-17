@@ -42,7 +42,7 @@ rss_mib() { awk '/VmRSS/{printf "%d", $2/1024}' "/proc/$1/status" 2>/dev/null ||
 peak_rss_mib() { awk '/VmHWM/{printf "%d", $2/1024}' "/proc/$1/status" 2>/dev/null || echo 0; }
 
 cd "$ROOT"
-[ -x build/seedpress ] || bash tools/build.sh >/dev/null || fail "server build failed"
+[ -x build/seedpress ] || SEEDC="$SEEDC" "$SEED_LANG/.build/seed_run" tools/build.sd >/dev/null || fail "server build failed"
 [ -x build/load_client ] || { "$SEEDC" tools/load_client.sd build/load_client >/dev/null 2>&1 && chmod +x build/load_client; } || fail "load client build failed"
 
 port_free "$PG_PORT"

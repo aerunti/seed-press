@@ -1,0 +1,20 @@
+#!/usr/bin/env seed
+// Run SeedPress migrations using config/identity.env.
+import "support/identity_config.sd";
+import "../src/process/src/process.sd";
+import "std.os";
+
+fn main() {
+  let root = identity_find_root();
+  if len(root) == 0 { die("migrate: seed.toml not found"); }
+  let cfg = ic_default();
+  let err = "";
+  if !identity_load_config(root + "/config/identity.env", ref cfg, ref err) { die(err); }
+  let bin = root + "/build/seedpress";
+  if stat(bin) != 0 { die("migrate: build/seedpress missing; run tools/build.sd"); }
+  let _cd = chdir(root);
+  let a = List[string]();
+  push(ref a, bin); push(ref a, "migrate"); push(ref a, identity_pg_conninfo(cfg));
+  let rc = proc_run(a);
+  if rc != 0 { die("migrate: failed with status " + str(rc)); }
+}

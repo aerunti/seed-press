@@ -1,0 +1,129 @@
+#!/usr/bin/env seed
+// Backup/restore drill with a disposable PostgreSQL container and media file.
+import "support/identity_config.sd";
+import "support/backup_lib.sd";
+import "../src/process/src/process.sd";
+import "../src/fs/src/fs.sd";
+import "../src/text/src/text.sd";
+import "../src/testkit/src/testkit.sd";
+import "std.os";
+
+fn capture_line(args: List[string]) {
+  let o = ""; let e = ""; let st = 0;
+  bk_capture(args, "", ref o, ref e, ref st);
+}
+
+fn capture_out(args: List[string], ref out: string, ref status: int) {
+  let e = "";
+  bk_capture(args, "", ref out, ref e, ref status);
+}
+
+fn cleanup(pg: string, work: string) {
+  let a = List[string]();
+  push(ref a, "podman"); push(ref a, "rm"); push(ref a, "-f"); push(ref a, pg);
+  let _rc = proc_run(a);
+  tk_rm_rf(work);
+}
+
+fn main() {
+  let root = identity_find_root();
+  if len(root) == 0 { die("backup-drill: seed.toml not found"); }
+  let _cd = chdir(root);
+  if stat(root + "/build/seedpress") != 0 {
+    die("backup-drill: build/seedpress missing; run tools/build.sd");
+  }
+  let pg = "seedpress-backup-pg-" + str(pid());
+  let pg_port = 30000 + (pid() % 15000);
+  let work = tk_temp_dir("seedpress-backup-");
+  let conn = "host=127.0.0.1 port=" + str(pg_port) +
+      " dbname=seedpress user=seedpress password=seed sslmode=disable connect_timeout=3";
+  let run = List[string]();
+  push(ref run, "podman"); push(ref run, "run"); push(ref run, "-d");
+  push(ref run, "--name"); push(ref run, pg);
+  push(ref run, "-e"); push(ref run, "POSTGRES_USER=seedpress");
+  push(ref run, "-e"); push(ref run, "POSTGRES_PASSWORD=seed");
+  push(ref run, "-e"); push(ref run, "POSTGRES_DB=seedpress");
+  push(ref run, "-p"); push(ref run, "127.0.0.1:" + str(pg_port) + ":5432");
+  push(ref run, "docker.io/library/postgres:16-alpine");
+  if proc_run(run) != 0 { cleanup(pg, work); die("backup-drill: podman run failed"); }
+  let ready = false;
+  let tries = 0;
+  while tries < 90 && !ready {
+    let chk = List[string]();
+    push(ref chk, "podman"); push(ref chk, "exec"); push(ref chk, pg);
+    push(ref chk, "pg_isready"); push(ref chk, "-U"); push(ref chk, "seedpress");
+    push(ref chk, "-d"); push(ref chk, "seedpress");
+    let _o = ""; let _e = ""; let st = 0;
+    bk_capture(chk, "", ref _o, ref _e, ref st);
+    if st == 0 { ready = true; } else {
+      let sl = List[string](); push(ref sl, "sleep"); push(ref sl, "0.5");
+      let _rc = proc_run(sl);
+      tries = tries + 1;
+    }
+  }
+  if !ready { cleanup(pg, work); die("backup-drill: pg not ready"); }
+  let mig = List[string]();
+  push(ref mig, root + "/build/seedpress"); push(ref mig, "migrate"); push(ref mig, conn);
+  if proc_run(mig) != 0 { cleanup(pg, work); die("backup-drill: migrate failed"); }
+  bk_mkdir_p(root + "/data/media");
+  write_file(root + "/data/media/drill-test.txt", "seedpress-media-drill\n");
+  let ins = List[string]();
+  push(ref ins, "podman"); push(ref ins, "exec"); push(ref ins, pg);
+  push(ref ins, "psql"); push(ref ins, "-U"); push(ref ins, "seedpress");
+  push(ref ins, "-d"); push(ref ins, "seedpress"); push(ref ins, "-q");
+  push(ref ins, "-c");
+  push(ref ins, "INSERT INTO seedpress_pages (slug,title,body,published,created_at,updated_at) VALUES ('drill-page','Drill Page','Backup drill body',1,1,1)");
+  if proc_run(ins) != 0 { cleanup(pg, work); die("backup-drill: insert failed"); }
+  let err = "";
+  if !backup_run(root, work + "/backup", conn, root + "/data/media", ref err) {
+    cleanup(pg, work); die("backup-drill: backup failed: " + err);
+  }
+  let q1 = List[string]();
+  push(ref q1, "podman"); push(ref q1, "exec"); push(ref q1, pg);
+  push(ref q1, "psql"); push(ref q1, "-U"); push(ref q1, "seedpress");
+  push(ref q1, "-d"); push(ref q1, "seedpress"); push(ref q1, "-tAc");
+  push(ref q1, "select count(*) from seedpress_pages where slug='drill-page'");
+  let before_pages = ""; let st1 = 0;
+  capture_out(q1, ref before_pages, ref st1);
+  before_pages = bk_trim(before_pages);
+  let qm = List[string]();
+  push(ref qm, "podman"); push(ref qm, "exec"); push(ref qm, pg);
+  push(ref qm, "psql"); push(ref qm, "-U"); push(ref qm, "seedpress");
+  push(ref qm, "-d"); push(ref qm, "seedpress"); push(ref qm, "-tAc");
+  push(ref qm, "select count(*) from seedpress_media");
+  let before_media = ""; let stm = 0;
+  capture_out(qm, ref before_media, ref stm);
+  before_media = bk_trim(before_media);
+  let drop = List[string]();
+  push(ref drop, "podman"); push(ref drop, "exec"); push(ref drop, pg);
+  push(ref drop, "psql"); push(ref drop, "-U"); push(ref drop, "seedpress");
+  push(ref drop, "-d"); push(ref drop, "seedpress"); push(ref drop, "-q");
+  push(ref drop, "-c"); push(ref drop, "DROP SCHEMA public CASCADE; CREATE SCHEMA public;");
+  if proc_run(drop) != 0 { cleanup(pg, work); die("backup-drill: drop failed"); }
+  let _rm = fs_remove(root + "/data/media/drill-test.txt");
+  if !restore_run(root, work + "/backup", conn, root + "/data/media", ref err) {
+    cleanup(pg, work); die("backup-drill: restore failed: " + err);
+  }
+  let after_pages = ""; let st2 = 0;
+  capture_out(q1, ref after_pages, ref st2);
+  after_pages = bk_trim(after_pages);
+  if before_pages != after_pages || after_pages != "1" {
+    cleanup(pg, work);
+    die("backup-drill: page count mismatch before=" + before_pages + " after=" + after_pages);
+  }
+  if !fs_is_file(root + "/data/media/drill-test.txt") {
+    cleanup(pg, work); die("backup-drill: media not restored");
+  }
+  let _rm2 = fs_remove(root + "/data/media/drill-test.txt");
+  let stamp = "";
+  let dc = List[string](); push(ref dc, "date"); push(ref dc, "-Is");
+  let _do = ""; let _de = ""; let dst = 0;
+  bk_capture(dc, "", ref _do, ref _de, ref dst);
+  stamp = bk_trim(_do);
+  let summary = "seedpress-backup-drill " + stamp + " ok\n" +
+      "pages_before=" + before_pages + " pages_after=" + after_pages +
+      " media_before=" + before_media + "\n";
+  write_file(root + "/build/backup-drill-latest.txt", summary);
+  print(summary);
+  cleanup(pg, work);
+}

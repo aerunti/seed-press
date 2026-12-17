@@ -13,9 +13,9 @@
 127.0.0.1:5432:seedpress:seedpress:YOUR_PASSWORD
 ```
 
-- Build: `bash tools/build.sh` (uses `SEED_LANG` or the sibling checkout
+- Build: `seed tools/build.sd` (uses `SEED_LANG` or the sibling checkout
   `../../seed-lang`).
-- Migrations: `bash tools/migrate.sh` (applies identity + the `cms` module
+- Migrations: `seed tools/migrate.sd` (applies identity + the `cms` module
   version 1 migration, creates the tables and the default briefing content).
 
 ## 2. Create the first admin user
@@ -26,7 +26,7 @@ Bootstrap reads the password from stdin (never from an argument) and requires
 ```sh
 read -rs -p "Admin password: " ADMIN_PASSWORD; echo
 printf '%s\n' "$ADMIN_PASSWORD" | \
-  bash tools/auth-bootstrap.sh admin@example.test "Administrator" admin
+  seed tools/auth-bootstrap.sd admin@example.test "Administrator" admin
 unset ADMIN_PASSWORD
 ```
 
@@ -44,7 +44,7 @@ long. Use a valid email and a strong password dedicated to this service.
 ```sh
 read -rs -p "Editor password: " EDITOR_PASSWORD; echo
 printf '%s\n' "$EDITOR_PASSWORD" | \
-  bash tools/auth-bootstrap.sh editor@example.test "Editor" editor
+  seed tools/auth-bootstrap.sd editor@example.test "Editor" editor
 unset EDITOR_PASSWORD
 ```
 
@@ -192,15 +192,15 @@ rejected after use, expiry or account deactivation.
   (default 465), `SEEDPRESS_SMTP_USER` (optional), `SEEDPRESS_SMTP_PASSWORD`,
   `SEEDPRESS_SMTP_FROM`, `SEEDPRESS_SMTP_CA_FILE` (default `data/mail-ca.pem`);
   never commit these values.
-- Backup/restore: `bash tools/backup.sh [OUT_DIR]` writes `db.dump`,
-  optional `media.tar.gz` and `checksums.sha256`; `bash tools/restore.sh
+- Backup/restore: `seed tools/backup.sd [OUT_DIR]` writes `db.dump`,
+  optional `media.tar.gz` and `checksums.sha256`; `seed tools/restore.sd
   BACKUP_DIR [CONNINFO]` verifies checksums and restores DB + media;
-  `bash tools/backup-drill.sh` exercises the full flow with a disposable
+  `seed tools/backup-drill.sd` exercises the full flow with a disposable
   PostgreSQL container. Use matching `pg_dump`/`pg_restore` versions in
   production (the script tolerates only the known PG18 `transaction_timeout`
   skew against PG16).
-- Start the service with `bash tools/auth-server.sh` (port/config in
-  `config/identity.env`) or run `tools/auth-server.sh` under supervision. In
+- Start the service with `seed tools/serve.sd` (port/config in
+  `config/identity.env`) or run `tools/serve.sd` under supervision. In
   production use `COOKIE_SECURE=true` and `TRUSTED_PROXIES` behind the TLS
   proxy.
 
@@ -209,7 +209,7 @@ rejected after use, expiry or account deactivation.
 Copy `config/oidc.env.example` to a private file, configure provider, client,
 secret and `redirect_uri`, and point `OIDC_CONFIG_FILE` in
 `config/identity.env`. OIDC login only enters active accounts previously
-linked by an operator via `tools/auth-link-identity.sh` (never matches by
+linked by an operator via `tools/auth-link-identity.sd` (never matches by
 email).
 
 ## 4.1 Demo credentials

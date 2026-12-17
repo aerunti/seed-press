@@ -230,7 +230,7 @@ Required invariants:
 
 ## 9. Acceptance and testing contract
 
-- `bash tools/build.sh` (seed_project verify/check/build + helpers) and
+- `seed tools/build.sd` (seed_project verify/check/build + helpers) and
   `bash tools/smoke-test.sh` must pass.
 - Every new route/permission has positive and negative tests (guest 303 to
   login, wrong role 403, invalid CSRF 403, invalid input 400/422, valid flow
@@ -282,8 +282,8 @@ Implemented deviations/details from the target above:
   after public GET responses; `/admin/analytics` aggregates via
   `analytics_open`/`analytics_paths_sort`. External snippet settings and
   retention/compaction scheduling are not implemented yet.
-- Backup/restore are shell scripts (`tools/backup.sh`, `tools/restore.sh`,
-  `tools/backup-drill.sh`) using `pg_dump`/`pg_restore` plus media tar with
+- Backup/restore are shell scripts (`tools/backup.sd`, `tools/restore.sd`,
+  `tools/backup-drill.sd`) using `pg_dump`/`pg_restore` plus media tar with
   SHA-256 checksums; content export is `GET /admin/export` JSON.
 - Content import at `/admin/import` (`cms.write` + CSRF): SeedPress JSON export
   or WordPress WXR up to 500 KB/2000 items; validates slugs/lengths/URLs/JSON
@@ -663,7 +663,7 @@ Implemented deviations/details from the target above:
   JSON (days + paths) or CSV (`day,views,errors,visitors`).
 - `POST /admin/analytics` (`cms.settings` + CSRF) saves retention days or
   compacts now; audited (`analytics.retention`, `analytics.compact`).
-  `build/seedpress analytics-compact [days]` and `tools/analytics-compact.sh`
+  `build/seedpress analytics-compact [days]` and `build/seedpress analytics-compact`
   run the same rollup for cron/systemd.
 - Not implemented: referrer/UTM fields, external snippet setting.
 

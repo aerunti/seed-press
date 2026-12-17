@@ -1,0 +1,34 @@
+#!/usr/bin/env seed
+// Start the SeedPress HTTP server using config/identity.env.
+import "support/identity_config.sd";
+import "../src/process/src/process.sd";
+import "std.os";
+
+fn main() {
+  let root = identity_find_root();
+  if len(root) == 0 { die("auth-server: seed.toml not found"); }
+  let cfg = ic_default();
+  let err = "";
+  if !identity_load_config(root + "/config/identity.env", ref cfg, ref err) {
+    die(err);
+  }
+  let oidc = cfg.oidc_config_file;
+  if len(oidc) > 0 && byte_at(oidc, 0) != 47 { oidc = root + "/" + oidc; }
+  let bin = root + "/build/seedpress";
+  if stat(bin) != 0 { die("auth-server: build is missing; run tools/build.sd"); }
+  let _cd = chdir(root);
+  let a = List[string]();
+  push(ref a, bin);
+  push(ref a, str(cfg.http_port));
+  push(ref a, identity_pg_conninfo(cfg));
+  push(ref a, cfg.cookie_secure);
+  push(ref a, cfg.trusted_proxies);
+  push(ref a, oidc);
+  push(ref a, str(cfg.http_max_header_bytes));
+  push(ref a, str(cfg.http_max_body_bytes));
+  push(ref a, str(cfg.http_request_timeout_ms));
+  push(ref a, str(cfg.http_write_timeout_ms));
+  push(ref a, cfg.http_listen_ipv6);
+  let rc = proc_run(a);
+  if rc != 0 { die("auth-server: server exited with status " + str(rc)); }
+}

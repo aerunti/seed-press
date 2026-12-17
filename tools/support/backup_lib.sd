@@ -1,0 +1,120 @@
+import "std.os";
+import "../../src/fs/src/fs.sd";
+import "../../src/process/src/process.sd";
+import "../../src/text/src/text.sd";
+
+pub fn bk_trim(s: string) -> string {
+  return text_trim(s);
+}
+
+pub fn bk_mkdir_p(path: string) {
+  if len(path) == 0 { return; }
+  if fs_exists(path) { return; }
+  let parent = fs_parent(path);
+  if len(parent) > 0 && parent != path { bk_mkdir_p(parent); }
+  let _mk = fs_mkdir(path);
+}
+
+pub fn bk_capture(args: List[string], cwd: string, ref out: string,
+    ref err: string, ref status: int) {
+  let opts = proc_options_new();
+  opts.cwd = cwd;
+  opts.cap = 4194304;
+  let r = proc_capture(args, ref opts);
+  out = r.stdout; err = r.stderr; status = r.status;
+}
+
+pub fn backup_run(root: string, out: string, conn: string,
+    media_dir: string, ref err: string) -> bool {
+  err = "";
+  bk_mkdir_p(out);
+  let a = List[string]();
+  push(ref a, "pg_dump"); push(ref a, "--format=custom");
+  push(ref a, "--no-owner"); push(ref a, "--file=" + out + "/db.dump");
+  push(ref a, conn);
+  let rc = proc_run(a);
+  if rc != 0 { err = "pg_dump failed (status " + str(rc) + ")"; return false; }
+  if fs_is_dir(media_dir) {
+    let has_file = false;
+    match fs_list(media_dir) {
+      Result.Ok(names) => {
+        let i = 0;
+        while i < len(names) {
+          if fs_is_file(fs_join(media_dir, names[i])) { has_file = true; }
+          i = i + 1;
+        }
+      }
+      Result.Err(e) => { }
+    }
+    if has_file {
+      let t = List[string]();
+      push(ref t, "tar"); push(ref t, "-czf"); push(ref t, out + "/media.tar.gz");
+      push(ref t, "-C"); push(ref t, media_dir); push(ref t, ".");
+      if proc_run(t) != 0 { err = "tar media failed"; return false; }
+    }
+  }
+  let checksums = "";
+  let o = ""; let e = ""; let st = 0;
+  let sha1 = List[string]();
+  push(ref sha1, "sha256sum"); push(ref sha1, "db.dump");
+  bk_capture(sha1, out, ref o, ref e, ref st);
+  if st != 0 { err = "sha256sum db.dump failed"; return false; }
+  checksums = bk_trim(o) + "\n";
+  if fs_is_file(out + "/media.tar.gz") {
+    let sha2 = List[string]();
+    push(ref sha2, "sha256sum"); push(ref sha2, "media.tar.gz");
+    bk_capture(sha2, out, ref o, ref e, ref st);
+    if st != 0 { err = "sha256sum media.tar.gz failed"; return false; }
+    checksums = checksums + bk_trim(o) + "\n";
+  }
+  match fs_write_text(out + "/checksums.sha256", checksums) {
+    Result.Ok(n) => { }
+    Result.Err(write_err) => { err = "checksums write failed: " + write_err; return false; }
+  }
+  return true;
+}
+
+fn bk_has_real_restore_error(output: string) -> bool {
+  let lines = text_lines(output);
+  let i = 0;
+  while i < len(lines) {
+    let line = lines[i];
+    if (text_contains(line, "error:") || text_contains(line, "fatal:")) &&
+       !text_contains(line, "transaction_timeout") {
+      return true;
+    }
+    i = i + 1;
+  }
+  return false;
+}
+
+pub fn restore_run(root: string, backup: string, conn: string,
+    media_dir: string, ref err: string) -> bool {
+  err = "";
+  if !fs_is_file(backup + "/db.dump") { err = "db.dump missing in " + backup; return false; }
+  if fs_is_file(backup + "/checksums.sha256") {
+    let c = List[string]();
+    push(ref c, "sha256sum"); push(ref c, "-c"); push(ref c, "checksums.sha256");
+    let o = ""; let e = ""; let st = 0;
+    bk_capture(c, backup, ref o, ref e, ref st);
+    if st != 0 { err = "checksum verification failed: " + e; return false; }
+  }
+  let r = List[string]();
+  push(ref r, "pg_restore"); push(ref r, "--clean"); push(ref r, "--if-exists");
+  push(ref r, "--no-owner"); push(ref r, "--dbname=" + conn);
+  push(ref r, backup + "/db.dump");
+  let o = ""; let e = ""; let st = 0;
+  bk_capture(r, root, ref o, ref e, ref st);
+  if st != 0 && bk_has_real_restore_error(e + "\n" + o) {
+    err = "pg_restore failed: " + e;
+    return false;
+  }
+  if fs_is_file(backup + "/media.tar.gz") {
+    bk_mkdir_p(media_dir);
+    let t = List[string]();
+    push(ref t, "tar"); push(ref t, "-xzf"); push(ref t, backup + "/media.tar.gz");
+    push(ref t, "-C"); push(ref t, media_dir);
+    if proc_run(t) != 0 { err = "media restore failed"; return false; }
+  }
+  return true;
+}

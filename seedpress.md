@@ -121,8 +121,8 @@ tokens secret/short-lived. Login has persistent per-IP throttling.
    `MEDIA_DIR` (default `data/media`), inserts `seedpress_media`, serves
    `/media/<stored-name>` with stored MIME. Alt text and featured image on posts
    are supported.
-4. Backup/export: `GET /admin/export` JSON; `tools/backup.sh` (pg_dump custom
-   + media tar + checksums), `tools/restore.sh`, `tools/backup-drill.sh`.
+4. Backup/export: `GET /admin/export` JSON; `tools/backup.sd` (pg_dump custom
+   + media tar + checksums), `tools/restore.sd`, `tools/backup-drill.sd`.
 5. Content import: `/admin/import` (`cms.write` + CSRF) accepts SeedPress JSON
    or WordPress WXR, validates/dry-runs first and writes on `confirm=1`; upsert
    by slug, HTML→Markdown conversion strips scripts/styles, no remote media.
@@ -184,7 +184,7 @@ tokens secret/short-lived. Login has persistent per-IP throttling.
    JSON/CSV export at `/admin/analytics/export`, retention setting
    (`analytics_retention_days`, migration `cms-settings-v5`), dashboard
    compaction and `build/seedpress analytics-compact [days]` /
-   `tools/analytics-compact.sh` (`analytics_rollup` preserves `.days` summaries
+   `build/seedpress analytics-compact` (`analytics_rollup` preserves `.days` summaries
    and drops old raw lines). UTM source/medium/campaign + referrer host are
    recorded to `.refs` and shown/exported (sources/referrers/campaigns);
    Plausible/Umami/GA4 optional snippet in settings (off by default, CSP
@@ -195,16 +195,16 @@ tokens secret/short-lived. Login has persistent per-IP throttling.
 
 ```sh
 # PostgreSQL in config/identity.env; wrappers read password from ~/.pgpass (0600)
-bash tools/build.sh          # seed_project verify/check/build + bootstrap/link helpers
-bash tools/migrate.sh        # applies identity + cms migrations/seed
+seed tools/build.sd          # seed_project verify/check/build + bootstrap/link helpers
+seed tools/migrate.sd        # applies identity + cms migrations/seed
 read -rs -p "Senha do admin: " PW; echo
-printf '%s\n' "$PW" | bash tools/auth-bootstrap.sh admin@example.test Admin admin
-bash tools/auth-server.sh    # default http://127.0.0.1:8081
+printf '%s\n' "$PW" | seed tools/auth-bootstrap.sd admin@example.test Admin admin
+seed tools/serve.sd    # default http://127.0.0.1:8081
 bash tools/smoke-test.sh     # disposable PostgreSQL; full P0/security flow
 bash tools/load-test.sh 32 250 /   # throughput/latency to DB-backed home
-bash tools/backup-drill.sh          # backup/restore drill
-bash tools/backup.sh [OUT_DIR]
-bash tools/restore.sh BACKUP_DIR [CONNINFO]
+seed tools/backup-drill.sd          # backup/restore drill
+seed tools/backup.sd [OUT_DIR]
+seed tools/restore.sd BACKUP_DIR [CONNINFO]
 ```
 
 Password must be 12..1024 bytes from stdin. Set `site_url` in `/admin/settings`

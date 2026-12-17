@@ -1,0 +1,67 @@
+#!/usr/bin/env seed
+// Build SeedPress binaries (replaces tools/build.sh).
+import "../src/process/src/process.sd";
+import "../src/fs/src/fs.sd";
+import "../src/text/src/text.sd";
+import "../src/testkit/src/testkit.sd";
+import "support/identity_config.sd";
+
+fn run_ok(args: List[string], name: string) {
+  let rc = proc_run(args);
+  if rc != 0 { die("build: " + name + " failed (status " + str(rc) + ")"); }
+}
+
+fn env_cmd(name: string, value: string) -> string {
+  return name + "=" + value;
+}
+
+fn main() {
+  let root = identity_find_root();
+  if len(root) == 0 { die("build: seed.toml not found; run from the project"); }
+  let _cd = chdir(root);
+  let sl = env("SEED_LANG");
+  if len(sl) == 0 {
+    let local = root + "/../../seed-lang";
+    if fs_is_dir(local) { sl = local; } else { sl = "/opt/sandbox/seed-lang"; }
+  }
+  let seedc = sl + "/.build/seedc";
+  let seeddeps = sl + "/.build/seeddeps";
+  let project = sl + "/.build/seed_project";
+  if !fs_is_file(project) || !fs_is_file(seedc) {
+    die("build: seed toolchain not found under " + sl);
+  }
+  let _mk = fs_mkdir(fs_join(root, "build"));
+  let envp = List[string]();
+  push(ref envp, "/usr/bin/env");
+  push(ref envp, env_cmd("SEEDC", seedc));
+  push(ref envp, env_cmd("SEEDDEPS", seeddeps));
+  push(ref envp, project);
+  let verify = List[string]();
+  let k = 0;
+  while k < len(envp) { push(ref verify, envp[k]); k = k + 1; }
+  push(ref verify, "pkg"); push(ref verify, "verify"); push(ref verify, ".");
+  run_ok(verify, "pkg verify");
+  let check = List[string]();
+  k = 0;
+  while k < len(envp) { push(ref check, envp[k]); k = k + 1; }
+  push(ref check, "check"); push(ref check, ".");
+  run_ok(check, "check");
+  let cc = List[string]();
+  push(ref cc, seedc); push(ref cc, "src/main.sd"); push(ref cc, "build/seedpress");
+  run_ok(cc, "compile seedpress");
+  cc = List[string]();
+  push(ref cc, seedc); push(ref cc, "examples/auth_server/bootstrap.sd"); push(ref cc, "build/auth-bootstrap");
+  run_ok(cc, "compile auth-bootstrap");
+  cc = List[string]();
+  push(ref cc, seedc); push(ref cc, "examples/auth_server/link_identity.sd"); push(ref cc, "build/auth-link-identity");
+  run_ok(cc, "compile auth-link-identity");
+  cc = List[string]();
+  push(ref cc, seedc); push(ref cc, "examples/route_params/main.sd"); push(ref cc, "build/route-params");
+  run_ok(cc, "compile route-params");
+  let ch = List[string]();
+  push(ref ch, "chmod"); push(ref ch, "+x"); push(ref ch, "build/seedpress");
+  push(ref ch, "build/auth-bootstrap"); push(ref ch, "build/auth-link-identity");
+  push(ref ch, "build/route-params");
+  run_ok(ch, "chmod");
+  print("build: ok");
+}

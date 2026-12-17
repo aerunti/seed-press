@@ -1,0 +1,246 @@
+// Identity/server configuration loader (replaces tools/identity-config.sh).
+import "std.os";
+
+struct IdentityConfig {
+  identity_provider: string;
+  http_port: int;
+  pg_host: string;
+  pg_port: int;
+  pg_database: string;
+  pg_user: string;
+  pg_sslmode: string;
+  cookie_secure: string;
+  trusted_proxies: string;
+  trusted_proxy_ipv4: string;
+  oidc_config_file: string;
+  http_max_header_bytes: int;
+  http_max_body_bytes: int;
+  http_request_timeout_ms: int;
+  http_write_timeout_ms: int;
+  http_listen_ipv6: string;
+}
+
+fn ic_default() -> IdentityConfig {
+  return IdentityConfig {
+    identity_provider: "local", http_port: 8081,
+    pg_host: "127.0.0.1", pg_port: 5432,
+    pg_database: "seedweb", pg_user: "seedweb_app",
+    pg_sslmode: "disable", cookie_secure: "false",
+    trusted_proxies: "", trusted_proxy_ipv4: "", oidc_config_file: "",
+    http_max_header_bytes: 16384, http_max_body_bytes: 65536,
+    http_request_timeout_ms: 5000, http_write_timeout_ms: 30000,
+    http_listen_ipv6: "false"
+  };
+}
+
+fn ic_trim(s: string) -> string {
+  let a = 0; let b = len(s);
+  while a < b && (byte_at(s, a) == 32 || byte_at(s, a) == 9 ||
+        byte_at(s, a) == 13) { a = a + 1; }
+  while b > a && (byte_at(s, b - 1) == 32 || byte_at(s, b - 1) == 9 ||
+        byte_at(s, b - 1) == 13) { b = b - 1; }
+  return s[a..b];
+}
+
+fn ic_split_lines(text: string) -> List[string] {
+  let out = List[string]();
+  let start = 0; let i = 0;
+  while i <= len(text) {
+    if i == len(text) || byte_at(text, i) == 10 {
+      push(ref out, text[start..i]);
+      start = i + 1;
+    }
+    i = i + 1;
+  }
+  return out;
+}
+
+fn ic_in_list(ref items: List[string], value: string) -> bool {
+  let i = 0;
+  while i < len(items) {
+    if items[i] == value { return true; }
+    i = i + 1;
+  }
+  return false;
+}
+
+fn ic_parse_range(raw: string, max_digits: int, min: int, max: int,
+    ref out: int) -> bool {
+  if len(raw) < 1 || len(raw) > max_digits { return false; }
+  let n = 0; let i = 0;
+  while i < len(raw) {
+    let c = byte_at(raw, i);
+    if c < 48 || c > 57 { return false; }
+    n = n * 10 + (c - 48);
+    i = i + 1;
+  }
+  if n < min || n > max { return false; }
+  out = n;
+  return true;
+}
+
+fn ic_chars_ok(s: string, allow_colon: bool, allow_dash: bool) -> bool {
+  let i = 0;
+  while i < len(s) {
+    let c = byte_at(s, i);
+    let ok = (c >= 65 && c <= 90) || (c >= 97 && c <= 122) ||
+        (c >= 48 && c <= 57) || c == 46 || c == 95 ||
+        (allow_colon && c == 58) || (allow_dash && c == 45);
+    if !ok { return false; }
+    i = i + 1;
+  }
+  return true;
+}
+
+fn ic_ipv4_text(s: string) -> bool {
+  if len(s) < 7 { return false; }
+  let i = 0;
+  while i < len(s) {
+    let c = byte_at(s, i);
+    if !(c == 46 || (c >= 48 && c <= 57)) { return false; }
+    i = i + 1;
+  }
+  return true;
+}
+
+fn ic_ipv6_text(s: string) -> bool {
+  if len(s) < 2 { return false; }
+  let has_colon = false;
+  let i = 0;
+  while i < len(s) {
+    let c = byte_at(s, i);
+    if c == 58 { has_colon = true; }
+    else if !((c >= 48 && c <= 57) || (c >= 65 && c <= 70) ||
+              (c >= 97 && c <= 102)) { return false; }
+    i = i + 1;
+  }
+  return has_colon;
+}
+
+fn ic_trusted_proxies_ok(raw: string) -> bool {
+  if len(raw) == 0 { return true; }
+  if byte_at(raw, 0) == 44 || byte_at(raw, len(raw) - 1) == 44 { return false; }
+  let count = 0; let start = 0; let i = 0;
+  while i <= len(raw) {
+    if i == len(raw) || byte_at(raw, i) == 44 {
+      let item = raw[start..i];
+      if len(item) == 0 { return false; }
+      let k = 0;
+      while k < len(item) {
+        if byte_at(item, k) == 32 || byte_at(item, k) == 9 { return false; }
+        k = k + 1;
+      }
+      if !(ic_ipv4_text(item) || ic_ipv6_text(item)) { return false; }
+      count = count + 1;
+      if count > 8 { return false; }
+      start = i + 1;
+    }
+    i = i + 1;
+  }
+  return true;
+}
+
+fn ic_oidc_path_ok(s: string) -> bool {
+  let i = 0;
+  while i < len(s) {
+    let c = byte_at(s, i);
+    let ok = (c >= 65 && c <= 90) || (c >= 97 && c <= 122) ||
+        (c >= 48 && c <= 57) || c == 95 || c == 46 || c == 47 || c == 45;
+    if !ok { return false; }
+    i = i + 1;
+  }
+  return true;
+}
+
+pub fn identity_pg_conninfo(cfg: IdentityConfig) -> string {
+  return "host=" + cfg.pg_host + " port=" + str(cfg.pg_port) +
+      " dbname=" + cfg.pg_database + " user=" + cfg.pg_user +
+      " sslmode=" + cfg.pg_sslmode + " connect_timeout=3";
+}
+
+pub fn identity_load_config(file: string, ref cfg: IdentityConfig,
+    ref err: string) -> bool {
+  err = "";
+  cfg = ic_default();
+  if stat(file) != 0 { err = "identity: config missing: " + file; return false; }
+  let lines = ic_split_lines(read_file(file));
+  let seen = List[string]();
+  let i = 0;
+  while i < len(lines) {
+    let line = lines[i];
+    if len(line) > 0 && byte_at(line, 0) != 35 {
+      let eq = -1; let k = 0;
+      while k < len(line) { if byte_at(line, k) == 61 { eq = k; break; } k = k + 1; }
+      if eq > 0 {
+        let key = line[0..eq];
+        let value = line[eq + 1..len(line)];
+        if ic_in_list(ref seen, key) { err = "identity: duplicate key " + key; return false; }
+        push(ref seen, key);
+        if key == "IDENTITY_PROVIDER" { cfg.identity_provider = value; }
+        else if key == "HTTP_PORT" { let v = 0; if !ic_parse_range(value, 5, 1, 65535, ref v) { err = "identity: invalid HTTP_PORT"; return false; } cfg.http_port = v; }
+        else if key == "PG_HOST" { cfg.pg_host = value; }
+        else if key == "PG_PORT" { let v = 0; if !ic_parse_range(value, 5, 1, 65535, ref v) { err = "identity: invalid PG_PORT"; return false; } cfg.pg_port = v; }
+        else if key == "PG_DATABASE" { cfg.pg_database = value; }
+        else if key == "PG_USER" { cfg.pg_user = value; }
+        else if key == "PG_SSLMODE" { cfg.pg_sslmode = value; }
+        else if key == "COOKIE_SECURE" { cfg.cookie_secure = value; }
+        else if key == "TRUSTED_PROXIES" { cfg.trusted_proxies = value; }
+        else if key == "TRUSTED_PROXY_IPV4" { cfg.trusted_proxy_ipv4 = value; }
+        else if key == "OIDC_CONFIG_FILE" { cfg.oidc_config_file = value; }
+        else if key == "HTTP_MAX_HEADER_BYTES" { let v = 0; if !ic_parse_range(value, 5, 1, 65536, ref v) { err = "identity: HTTP_MAX_HEADER_BYTES must be 1..65536"; return false; } cfg.http_max_header_bytes = v; }
+        else if key == "HTTP_MAX_BODY_BYTES" { let v = 0; if !ic_parse_range(value, 7, 0, 1048576, ref v) { err = "identity: HTTP_MAX_BODY_BYTES must be 0..1048576"; return false; } cfg.http_max_body_bytes = v; }
+        else if key == "HTTP_REQUEST_TIMEOUT_MS" { let v = 0; if !ic_parse_range(value, 6, 1, 600000, ref v) { err = "identity: HTTP_REQUEST_TIMEOUT_MS must be 1..600000"; return false; } cfg.http_request_timeout_ms = v; }
+        else if key == "HTTP_WRITE_TIMEOUT_MS" { let v = 0; if !ic_parse_range(value, 6, 1, 600000, ref v) { err = "identity: HTTP_WRITE_TIMEOUT_MS must be 1..600000"; return false; } cfg.http_write_timeout_ms = v; }
+        else if key == "HTTP_LISTEN_IPV6" { cfg.http_listen_ipv6 = value; }
+        else { err = "identity: unknown config key " + key; return false; }
+      }
+    }
+    i = i + 1;
+  }
+  if cfg.identity_provider != "local" { err = "identity: only local auth is supported"; return false; }
+  if len(cfg.pg_host) == 0 || len(cfg.pg_database) == 0 || len(cfg.pg_user) == 0 ||
+     !ic_chars_ok(cfg.pg_host, true, true) ||
+     !ic_chars_ok(cfg.pg_database, false, true) ||
+     !ic_chars_ok(cfg.pg_user, false, true) {
+    err = "identity: invalid database setting"; return false;
+  }
+  let modes = List[string]();
+  push(ref modes, "disable"); push(ref modes, "allow"); push(ref modes, "prefer");
+  push(ref modes, "require"); push(ref modes, "verify-ca"); push(ref modes, "verify-full");
+  if !ic_in_list(ref modes, cfg.pg_sslmode) { err = "identity: invalid PG_SSLMODE"; return false; }
+  if cfg.cookie_secure != "true" && cfg.cookie_secure != "false" { err = "identity: invalid COOKIE_SECURE"; return false; }
+  if len(cfg.trusted_proxy_ipv4) > 0 && !ic_ipv4_text(cfg.trusted_proxy_ipv4) {
+    err = "identity: invalid TRUSTED_PROXY_IPV4"; return false;
+  }
+  if len(cfg.trusted_proxies) > 0 && len(cfg.trusted_proxy_ipv4) > 0 {
+    err = "identity: set only one of TRUSTED_PROXIES or TRUSTED_PROXY_IPV4"; return false;
+  }
+  if len(cfg.trusted_proxies) > 0 && !ic_trusted_proxies_ok(cfg.trusted_proxies) {
+    err = "identity: invalid TRUSTED_PROXIES"; return false;
+  }
+  if len(cfg.trusted_proxies) == 0 && len(cfg.trusted_proxy_ipv4) > 0 {
+    cfg.trusted_proxies = cfg.trusted_proxy_ipv4;
+  }
+  if !ic_oidc_path_ok(cfg.oidc_config_file) { err = "identity: invalid OIDC_CONFIG_FILE path"; return false; }
+  if cfg.http_listen_ipv6 != "false" && cfg.http_listen_ipv6 != "true" &&
+     cfg.http_listen_ipv6 != "dual" {
+    err = "identity: HTTP_LISTEN_IPV6 must be false, true, or dual"; return false;
+  }
+  return true;
+}
+
+pub fn identity_find_root() -> string {
+  let dir = cwd();
+  while len(dir) > 0 {
+    if stat(dir + "/seed.toml") == 0 { return dir; }
+    if dir == "/" { return ""; }
+    let last = len(dir) - 1;
+    while last > 0 && byte_at(dir, last) != 47 { last = last - 1; }
+    if last == 0 { dir = "/"; } else { dir = dir[0..last]; }
+    if dir == "/" {
+      if stat("/seed.toml") == 0 { return "/"; }
+      return "";
+    }
+  }
+  return "";
+}

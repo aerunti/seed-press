@@ -222,6 +222,14 @@
       "path": "src/postgres",
       "version": "0.1.0"
     },
+    "process": {
+      "files": {
+        "src/process.sd": "cd133d129c4075c325ed99fc2460f6fcc82a756a0ee4c657c97aee0849a6a3e4",
+        "tests/process_test.sd": "cd71540e22d1d3df81e8c64752498273c97c14cc3a8ac2fd20f9c758c8d01b89"
+      },
+      "path": "src/process",
+      "version": "0.2.0"
+    },
     "rsa": {
       "files": {
         "src/rsa.sd": "2cdc90c3e92c099793185cbd0c7af0c75d9b92d2d0bc07b516bfe3bb33ebeda8",
@@ -248,6 +256,14 @@
         "tests/wait_cost.sd": "fc55782e29d420b5949a837b782ed0ffc56c72839f83e06cb71d780e49801f46"
       },
       "path": "src/sync",
+      "version": "0.1.0"
+    },
+    "testkit": {
+      "files": {
+        "src/testkit.sd": "bd26afb846c5ca9e9c21c30e9d1a30fda9acecf3c4cc2ed74feb8c5a76a2580a",
+        "tests/testkit_test.sd": "e6f7c15312194f3e6242fe45f986d9ea05673656516353cd50fa6ae5062fb46c"
+      },
+      "path": "src/testkit",
       "version": "0.1.0"
     },
     "text": {

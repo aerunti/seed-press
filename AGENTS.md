@@ -42,7 +42,7 @@ Read this file before working on SeedPress.
 - Do not commit real `config/identity.env`, `.pgpass`, passwords or `build/`
   artifacts. Do not use the demo credentials in production.
 - Before finishing a change, run `bash tools/smoke-test.sh`, and `bash
-  tools/backup-drill.sh` when touching backup/restore; if touching public
+  tools/backup-drill.sd` when touching backup/restore; if touching public
   routes, analytics or workers run `bash tools/load-test.sh` and record the
   delta. Update README, the skill, `docs/SECURITY.md`, `docs/CODEMAP.md` and
   `docs/ROADMAP.md` when the change affects them.
@@ -111,3 +111,6 @@ Read this file before working on SeedPress.
   `theme_registry_url` (HTTPS or loopback HTTP only), same-host package fetch,
   stored-ZIP allowlist validation and `theme.install_remote` audit. Keep
   registry/package fetches admin-only and bounded; never skip ZIP validation.
+- Tooling: no new `.sh`/`.py` scripts (except `seed-lang/tools/install.sh`
+  bootstrap); write Seed `.sd` tools under `tools/` using vendored
+  `src/testkit`/`src/process`/`src/fs` helpers, invoked with `seed tools/<name>.sd`.

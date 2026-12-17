@@ -1,0 +1,202 @@
+// process.sd — structured process execution over the Seed runtime.
+//
+// The normal path is argv-structured: proc_run / proc_capture execute the
+// program directly (no shell), resolving a bare program name through PATH
+// (proc_which) the way a shell would. proc_shell_run / proc_shell_capture
+// are the explicit escape hatch for the rare call that truly needs
+// /bin/sh -c syntax; everything else must not build shell strings.
+//
+// proc_capture reports stdout and stderr separately (process_capture2),
+// with a byte cap per stream (truncation is flagged, never silent), an
+// optional child working directory, and the exit status folded the usual
+// way (exit code, or 128+signal). A missing program yields status 127.
+//
+// There is no library-held "last status" global: status comes back in
+// ProcResult.status / the run call's return value. proc_status() remains
+// as a thin accessor over the runtime global for callers that capture
+// first and ask second.
+
+import "../../fs/src/fs.sd";
+
+struct ProcOptions {
+  cwd: string;
+  cap: int;
+}
+
+struct ProcResult {
+  stdout: string;
+  stderr: string;
+  status: int;
+  truncated: bool;
+}
+
+pub fn proc_options_new() -> ProcOptions {
+  return ProcOptions { cwd: "", cap: 262144 };
+}
+
+pub fn proc_status() -> int {
+  return process_status();
+}
+
+fn proc_has_semi(s: string) -> bool {
+  let i = 0;
+  while i < len(s) {
+    if byte_at(s, i) == 59 { return true; }
+    i = i + 1;
+  }
+  return false;
+}
+
+fn proc_has_slash(s: string) -> bool {
+  let i = 0;
+  while i < len(s) {
+    let c = byte_at(s, i);
+    if c == 47 || c == 92 { return true; }
+    i = i + 1;
+  }
+  return false;
+}
+
+// Locate a program by name the way a shell does: names containing a slash
+// are returned as-is; bare names are searched along PATH (':' on POSIX,
+// ';' on Windows) for a regular file. The runtime stat reports kinds
+// only, so the executable bit cannot be checked here — a non-executable
+// match surfaces later as a 126 from exec. Returns "" when not found.
+pub fn proc_which(name: string) -> string {
+  if len(name) == 0 { return ""; }
+  if proc_has_slash(name) { return name; }
+  // Separator: prefer the platform convention, but detect from the value
+  // itself when the OS variable is absent (ssh sessions may not carry it).
+  let sep = ":";
+  if env("OS") == "Windows_NT" { sep = ";"; }
+  if sep == ":" && proc_has_semi(env("PATH")) { sep = ";"; }
+  let path_env = env("PATH");
+  let start = 0;
+  let i = 0;
+  while i <= len(path_env) {
+    if i == len(path_env) || path_env[i..i + 1] == sep {
+      let dir = path_env[start..i];
+      if len(dir) == 0 { dir = "."; }
+      // fs_join uses '/'; on Windows that mixed path breaks cmd.exe's
+      // /c parsing, so join natively there.
+      let cand = dir + name;
+      if sep == ";" {
+        let last = byte_at(dir, len(dir) - 1);
+        if last != 92 && last != 47 { cand = dir + "\\" + name; }
+      } else {
+        cand = fs_join(dir, name);
+      }
+      if fs_is_file(cand) { return cand; }
+      if sep == ";" && fs_is_file(cand + ".exe") { return cand + ".exe"; }
+      start = i + 1;
+    }
+    i = i + 1;
+  }
+  return "";
+}
+
+// Out-param instead of a List return: this dialect's List return form is
+// not safe to hand to the runtime argv builders (a returned descriptor is
+// read with a stale data pointer), so resolution stays in the caller.
+fn proc_resolve_into(args: List[string], ref out: List[string]) {
+  let i = 0;
+  while i < len(args) {
+    push(ref out, args[i]);
+    i = i + 1;
+  }
+  if len(out) > 0 && !proc_has_slash(out[0]) {
+    let found = proc_which(out[0]);
+    if len(found) > 0 { out[0] = found; }
+  }
+}
+
+fn proc_unresolved(ref args: List[string]) -> bool {
+  if len(args) == 0 { return true; }
+  if proc_has_slash(args[0]) { return false; }
+  return len(proc_which(args[0])) == 0;
+}
+
+pub fn proc_run(args: List[string]) -> int {
+  let resolved = List[string]();
+  proc_resolve_into(args, ref resolved);
+  if proc_unresolved(ref resolved) { return 127; }
+  process_run(resolved);
+  return process_status();
+}
+
+pub fn proc_run_timeout(args: List[string], timeout_ms: int) -> int {
+  let resolved = List[string]();
+  proc_resolve_into(args, ref resolved);
+  if proc_unresolved(ref resolved) { return 127; }
+  process_run_timeout(resolved, timeout_ms);
+  return process_status();
+}
+
+pub fn proc_capture(args: List[string], ref o: ProcOptions) -> ProcResult {
+  let resolved = List[string]();
+  proc_resolve_into(args, ref resolved);
+  let r = ProcResult { stdout: "", stderr: "", status: 127, truncated: false };
+  if proc_unresolved(ref resolved) { return r; }
+  r.status = process_capture2(resolved, o.cwd, o.cap);
+  r.stdout = process_stdout();
+  r.stderr = process_stderr();
+  r.truncated = process_truncated() == 1;
+  return r;
+}
+
+// stdout-only convenience over proc_capture with default options. The
+// status is available afterwards via proc_status().
+pub fn proc_capture_stdout(args: List[string]) -> string {
+  let o = proc_options_new();
+  let r = proc_capture(args, ref o);
+  return r.stdout;
+}
+
+// ---------- explicit shell escape hatch ----------
+
+fn quote(arg: string) -> string {
+  let out = Buf();
+  append_u8(ref out, 39);
+  let i = 0;
+  while i < len(arg) {
+    let b = byte_at(arg, i);
+    if b == 39 {
+      append_u8(ref out, 39);
+      append_u8(ref out, 92);
+      append_u8(ref out, 39);
+      append_u8(ref out, 39);
+    } else {
+      append_u8(ref out, b);
+    }
+    i = i + 1;
+  }
+  append_u8(ref out, 39);
+  return str(bytes(out));
+}
+
+fn shell_line(args: List[string]) -> string {
+  let line = "";
+  let i = 0;
+  while i < len(args) {
+    line = line + quote(args[i]) + " ";
+    i = i + 1;
+  }
+  return line;
+}
+
+fn shell_argv(args: List[string]) -> List[string] {
+  let a = List[string]();
+  push(ref a, "/bin/sh");
+  push(ref a, "-c");
+  push(ref a, shell_line(args));
+  return a;
+}
+
+pub fn proc_shell_run(args: List[string]) -> int {
+  process_run(shell_argv(args));
+  return process_status();
+}
+
+pub fn proc_shell_capture(args: List[string]) -> string {
+  return process_capture(shell_argv(args));
+}

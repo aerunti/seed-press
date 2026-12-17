@@ -1,0 +1,26 @@
+#!/usr/bin/env seed
+// Create a SeedPress admin/editor user using config/identity.env.
+import "support/identity_config.sd";
+import "../src/process/src/process.sd";
+import "std.os";
+
+fn main() {
+  let a = args();
+  if len(a) != 2 && len(a) != 3 {
+    die("usage: auth-bootstrap.sd EMAIL DISPLAY_NAME [admin|editor]");
+  }
+  let root = identity_find_root();
+  if len(root) == 0 { die("auth-bootstrap: seed.toml not found"); }
+  let cfg = ic_default();
+  let err = "";
+  if !identity_load_config(root + "/config/identity.env", ref cfg, ref err) { die(err); }
+  let bin = root + "/build/auth-bootstrap";
+  if stat(bin) != 0 { die("auth-bootstrap: build/auth-bootstrap missing; run tools/build.sd"); }
+  let cmd = List[string]();
+  push(ref cmd, bin);
+  push(ref cmd, identity_pg_conninfo(cfg));
+  push(ref cmd, a[0]); push(ref cmd, a[1]);
+  if len(a) == 3 { push(ref cmd, a[2]); }
+  let rc = proc_run(cmd);
+  if rc != 0 { die("auth-bootstrap: failed with status " + str(rc)); }
+}

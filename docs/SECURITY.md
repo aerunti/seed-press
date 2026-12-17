@@ -120,7 +120,7 @@ Implemented and reviewed together with the 0.2 P0 features:
   search/menu, media upload/magic-byte rejection/serving/featured image,
   users/RBAC/reset/last-admin guard, XSS/CSRF, analytics dashboard, JSON
   export and DB persistence.
-- `bash tools/backup-drill.sh` passed (backup, schema wipe, restore, page/media
+- `seed tools/backup-drill.sd` passed (backup, schema wipe, restore, page/media
   verification); `bash tools/load-test.sh 32 250 /` passed after analytics/SEO
   changes (725.8 req/s, p95 56 ms, 0 errors; delta documented).
 - Manual/browser verification of the WYSIWYG editor: Markdown ↔ HTML

@@ -1,0 +1,39 @@
+#!/usr/bin/env seed
+// Backup SeedPress PostgreSQL database + media directory with checksums.
+// Usage: seed tools/backup.sd [OUTPUT_DIR]
+import "support/identity_config.sd";
+import "support/backup_lib.sd";
+import "../src/process/src/process.sd";
+import "../src/text/src/text.sd";
+import "../src/testkit/src/testkit.sd";
+import "std.os";
+
+fn main() {
+  let root = identity_find_root();
+  if len(root) == 0 { die("backup: seed.toml not found"); }
+  let a = args();
+  let out = "";
+  if len(a) > 0 {
+    out = a[0];
+  } else {
+    let d = List[string]();
+    push(ref d, "date"); push(ref d, "+%Y%m%d-%H%M%S");
+    let o = ""; let e = ""; let st = 0;
+    bk_capture(d, root, ref o, ref e, ref st);
+    let stamp = bk_trim(o);
+    if len(stamp) == 0 { stamp = str(clock_epoch_ms()); }
+    out = root + "/backups/" + stamp;
+  }
+  let conn = env("SEEDPRESS_CONNINFO");
+  if len(conn) == 0 {
+    let cfg = ic_default();
+    let err = "";
+    if !identity_load_config(root + "/config/identity.env", ref cfg, ref err) { die(err); }
+    conn = identity_pg_conninfo(cfg);
+  }
+  let media = env("MEDIA_DIR");
+  if len(media) == 0 { media = root + "/data/media"; }
+  let err = "";
+  if !backup_run(root, out, conn, media, ref err) { die("backup: " + err); }
+  print("backup: " + out);
+}

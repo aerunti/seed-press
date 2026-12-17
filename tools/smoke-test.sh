@@ -58,7 +58,7 @@ PY
 }
 
 cd "$ROOT"
-[ -x build/seedpress ] || bash tools/build.sh >/dev/null || fail "build failed"
+[ -x build/seedpress ] || SEEDC="$SEEDC" "$SEED_LANG/.build/seed_run" tools/build.sd >/dev/null || fail "build failed"
 [ -x build/load_client ] || { "$SEEDC" tools/load_client.sd build/load_client >/dev/null 2>&1 && chmod +x build/load_client; }
 mkdir -p data/media
 

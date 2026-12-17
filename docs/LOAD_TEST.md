@@ -170,7 +170,7 @@ smoke covers CSRF/honeypot/time-trap/validation/rate-limit/moderation paths.
 `/admin/analytics` now supports `range=7|30|all` (default 30) for range
 metrics/day rows, JSON/CSV export at `/admin/analytics/export`, a
 `analytics_retention_days` setting (1..365, migration `cms-settings-v5`) and
-compaction via the dashboard or `tools/analytics-compact.sh` /
+compaction via the dashboard or `build/seedpress analytics-compact` /
 `build/seedpress analytics-compact [days]`; `analytics_rollup` rewrites
 deduplicated daily summaries and compacts raw lines older than the cutoff.
 These are admin/CLI paths and do not change public cached (`/`) or dynamic

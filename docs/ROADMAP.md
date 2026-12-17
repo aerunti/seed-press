@@ -12,7 +12,7 @@ users/RBAC/reset-link + SMTP forgot-password tested end-to-end with local TLS
 SMTP, SEO, theme, backup/restore/export, JSON/WXR/Markdown import, smoke
 tests), i18n (public UI/content, pt-BR/en, locale routing) and internal
 analytics/audit are implemented and verified by
-`tools/smoke-test.sh`, `tools/smtp-test.sh`, `tools/backup-drill.sh` and
+`tools/smoke-test.sh`, `tools/smtp-test.sh`, `tools/backup-drill.sd` and
 `tools/load-test.sh`; analytics filters/export/retention/compaction/UTM+
 referrer, external snippet, moderated comments, 2FA TOTP/recovery/admin reset,
 audit retention, local theme package activation/upload, admin UI
@@ -150,7 +150,7 @@ tooling/documentation validated; external audit complete before stable tag.
   package into SeedPress (`VENDORED`, `seed.lock`).
 - [x] Retention/compaction rollup (`analytics_rollup`), day-error readers,
   JSON/CSV export, dashboard retention setting and CLI/wrapper compaction
-  (`tools/analytics-compact.sh`). Local `seed-libs` commits `bf78aff`/follow-up
+  (`build/seedpress analytics-compact`). Local `seed-libs` commits `bf78aff`/follow-up
   include tests; push to `seed-libs` remote awaits user approval.
 - [ ] Add the analytics package to the separate SeedWeb vendor list (outside
   this repository).
@@ -168,7 +168,7 @@ tooling/documentation validated; external audit complete before stable tag.
   top paths and per-day counts.
 - [x] 7d/30d/all dashboard filters, range metrics/day rows, JSON/CSV export,
   `analytics_retention_days` setting (1..365), dashboard compaction and
-  `tools/analytics-compact.sh` / `analytics-compact` CLI preserving `.days`
+  `build/seedpress analytics-compact` / `analytics-compact` CLI preserving `.days`
   summaries; smoke covers filters/export/retention/compaction.
 - [x] Referrer host and UTM source/medium/campaign capture to
   `<analytics.log>.refs`; dashboard top sources/referrers/campaigns for
@@ -295,7 +295,7 @@ tooling/documentation validated; external audit complete before stable tag.
   local rendering.
 - [x] Operational docs: systemd unit example, Caddy/nginx TLS proxy examples,
   health/metrics/logs guidance, backup retention policy and restore drill
-  procedures in `docs/DEPLOYMENT.md` (`tools/backup-drill.sh` verified).
+  procedures in `docs/DEPLOYMENT.md` (`tools/backup-drill.sd` verified).
 - [ ] Production-scale validation on target hardware/proxy/TLS/backup/upgrade
   (remains an approval gate).
 

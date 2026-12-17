@@ -1,0 +1,25 @@
+#!/usr/bin/env seed
+// Link an external identity to an active account using config/identity.env.
+import "support/identity_config.sd";
+import "../src/process/src/process.sd";
+import "std.os";
+
+fn main() {
+  let a = args();
+  if len(a) != 4 {
+    die("usage: auth-link-identity.sd ACTIVE_ACCOUNT_EMAIL IDENTITY_MODE KEY1 KEY2");
+  }
+  let root = identity_find_root();
+  if len(root) == 0 { die("auth-link-identity: seed.toml not found"); }
+  let cfg = ic_default();
+  let err = "";
+  if !identity_load_config(root + "/config/identity.env", ref cfg, ref err) { die(err); }
+  let bin = root + "/build/auth-link-identity";
+  if stat(bin) != 0 { die("auth-link-identity: build/auth-link-identity missing; compile examples/auth_server/link_identity.sd"); }
+  let cmd = List[string]();
+  push(ref cmd, bin);
+  push(ref cmd, identity_pg_conninfo(cfg));
+  push(ref cmd, a[0]); push(ref cmd, a[1]); push(ref cmd, a[2]); push(ref cmd, a[3]);
+  let rc = proc_run(cmd);
+  if rc != 0 { die("auth-link-identity: failed with status " + str(rc)); }
+}

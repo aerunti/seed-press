@@ -23,7 +23,7 @@ and outside version control. Wrappers read:
   Retention setting lives at `/admin/analytics` (`analytics_retention_days`,
   default 30). Schedule raw-log compaction with cron/systemd, e.g.
   `SEEDPRESS_ANALYTICS_LOG=/var/lib/seedpress/analytics.log
-  /opt/seedpress/tools/analytics-compact.sh 30` (or
+  /opt/seedpress/build/seedpress analytics-compact 30` (or
   `build/seedpress analytics-compact 30`); daily summaries stay in
   `analytics.log.days` and are never dropped by compaction.
 - Outbound webhooks (optional): set `hook_url`, `hook_secret`, `hook_events`
@@ -51,9 +51,9 @@ application on loopback, overwrite forwarding headers at the edge, set
 
 ```sh
 # SEED_LANG points to a Seed checkout (default sibling ../../seed-lang)
-bash tools/build.sh
-bash tools/migrate.sh          # apply forward-only migrations (safe to rerun)
-bash tools/auth-server.sh      # run under systemd/supervisor in production
+seed tools/build.sd
+seed tools/migrate.sd          # apply forward-only migrations (safe to rerun)
+seed tools/serve.sd      # run under systemd/supervisor in production
 ```
 
 The server applies the same idempotent migration check at startup; migrations
@@ -91,7 +91,7 @@ ReadWritePaths=/var/lib/seedpress /opt/seedpress/current/data
 WantedBy=multi-user.target
 ```
 
-Run migrations explicitly before switching binaries (`tools/migrate.sh`), then
+Run migrations explicitly before switching binaries (`tools/migrate.sd`), then
 `systemctl restart seedpress` and check `curl -fsS http://127.0.0.1:8081/health/ready`.
 Use a single instance per data directory (public cache and analytics are local
 files); stop the service cleanly so active requests finish.
@@ -143,19 +143,19 @@ directly; overwrite forwarding headers at the edge.
 - Admin audit log: `/admin/audit` (DB rows, configurable retention/prune).
 - Analytics raw/summary files: `SEEDPRESS_ANALYTICS_LOG` (default
   `data/analytics.log`, plus `.days`, `.paths`, `.refs`); compact with
-  `tools/analytics-compact.sh 30` from cron/systemd timer.
+  `build/seedpress analytics-compact 30` from cron/systemd timer.
 - Public cache: `SEEDPRESS_CACHE_DIR` (default `data/cache`); `.html` entries
   pruned on admin mutations; keep the directory writable by the service user.
-- Backups: run `tools/backup.sh /secure/backups/seedpress-$(date +%Y%m%d-%H%M%S)`
+- Backups: run `tools/backup.sd /secure/backups/seedpress-$(date +%Y%m%d-%H%M%S)`
   daily, keep 7 daily/4 weekly/3 monthly copies encrypted off-host, verify
   checksums with `sha256sum -c checksums.sha256`, and run
-  `tools/backup-drill.sh` on a schedule (disposable PostgreSQL restore drill).
+  `tools/backup-drill.sd` on a schedule (disposable PostgreSQL restore drill).
   Backups include DB dumps + media + TOTP/recovery metadata; treat as sensitive.
 
 ## Backup
 
 ```sh
-bash tools/backup.sh /secure/backups/seedpress-$(date +%Y%m%d-%H%M%S)
+seed tools/backup.sd /secure/backups/seedpress-$(date +%Y%m%d-%H%M%S)
 ```
 
 Creates `db.dump` (pg_dump custom format), optional `media.tar.gz` (media
@@ -165,13 +165,13 @@ encrypt/store them as sensitive data with restricted access and retention.
 ## Restore
 
 ```sh
-bash tools/restore.sh /secure/backups/seedpress-...
+seed tools/restore.sd /secure/backups/seedpress-...
 ```
 
 Verifies checksums, runs `pg_restore --clean --if-exists --no-owner` and
 extracts media. Use matching `pg_dump`/`pg_restore` versions to the PostgreSQL
 server in production; the script tolerates only the known PG18
-`transaction_timeout` skew against PG16. `bash tools/backup-drill.sh` exercises
+`transaction_timeout` skew against PG16. `seed tools/backup-drill.sd` exercises
 backup, wipe and restore with a disposable PostgreSQL container.
 
 Content export without a full DB restore: `GET /admin/export` returns JSON
@@ -180,13 +180,13 @@ pages/posts/settings/categories/tags/menus/media metadata. Content import at
 or WordPress WXR (posts/pages/categories/tags/dates/slugs → Markdown, HTML
 converted, no network media fetch) with a dry-run report and explicit
 confirmation; it does not restore settings/menus/media binaries—use
-`pg_restore`/`tools/restore.sh` for full recovery.
+`pg_restore`/`tools/restore.sd` for full recovery.
 
 ## Upgrade
 
-1. Build and verify the new revision (`tools/build.sh`, `tools/smoke-test.sh`).
+1. Build and verify the new revision (`tools/build.sd`, `tools/smoke-test.sh`).
 2. Take a backup and preserve the current release/configuration.
-3. Review migrations; run `tools/migrate.sh` from the new release directory.
+3. Review migrations; run `tools/migrate.sd` from the new release directory.
 4. Switch the service binary/current symlink atomically, restart and check
    `/health/ready` plus login/content smoke checks.
 5. Rollback: previous binary only if schema-compatible; otherwise restore the

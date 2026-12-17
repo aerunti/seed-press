@@ -9,7 +9,7 @@ Create a project and build its starting point:
 ```sh
 tools/new-project.sh ../notes_app notes_app
 cd ../notes_app
-tools/build.sh
+tools/build.sd
 ```
 
 Read `docs/CODEMAP.md`, then inspect `src/modules/demands.sd` and the module setup/handler dispatch in `src/main.sd`. The generated project already registers identity, operations, and a protected example route. Keep domain rules in application modules; shared Seed functionality belongs in `seed-libs` first.
@@ -90,7 +90,7 @@ The starter's navigation renderer maps label keys to Portuguese text in `src/mai
 Build the generated application after wiring all three layers:
 
 ```sh
-tools/build.sh
+tools/build.sd
 ```
 
 Review the registry and migration diffs together. Confirm the module name and dependency appear in both the registry and migration registration, the route key has a handler, the menu permission matches the GET route, and resource authorization happens in the data operation. For a real PostgreSQL-backed module, add and run disposable-database integration coverage before accepting the change. Codekeep's current modules and PostgreSQL integration workflow are the reference for that full path.

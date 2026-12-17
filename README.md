@@ -117,7 +117,7 @@ x86-64, PostgreSQL, loopback HTTP behind a TLS reverse proxy.
   allowlisted ID, GA4 local init script, CSP origins only when enabled),
   `analytics_retention_days` setting and
   raw-log compaction (`analytics_rollup`, dashboard button or
-  `tools/analytics-compact.sh` for cron/systemd); excludes
+  `build/seedpress analytics-compact` for cron/systemd); excludes
   admin/login/health/assets and known bots; visitor hash is derived from day +
   user-agent, never raw IP.
 - **Public HTML cache**: anonymous GET requests for public content routes are
@@ -135,8 +135,8 @@ x86-64, PostgreSQL, loopback HTTP behind a TLS reverse proxy.
   mutations bump the generation (`cms_cache_bump`) to invalidate; overflow
   falls back to disk. `SEEDPRESS_TEMPLATE_DIR`/`SEEDPRESS_I18N_DIR` override
   the source directories (used by the smoke regression).
-- **Backup/restore/export/import**: `tools/backup.sh` (pg_dump custom dump +
-  media archive + checksums), `tools/restore.sh`, `tools/backup-drill.sh`,
+- **Backup/restore/export/import**: `tools/backup.sd` (pg_dump custom dump +
+  media archive + checksums), `tools/restore.sd`, `tools/backup-drill.sd`,
   `/admin/export` JSON content export, and `/admin/import` with JSON, WXR and
   Markdown front-matter validation, HTML→Markdown conversion, dry-run report
   and explicit confirmation (upsert by slug, no network media fetch).
@@ -161,16 +161,16 @@ Build, migrate, bootstrap an account, and start the server:
 ```sh
 # optional: point to your Seed checkout if not at ../../seed-lang
 # export SEED_LANG=/path/to/seed-lang
-bash tools/build.sh
-bash tools/migrate.sh
+seed tools/build.sd
+seed tools/migrate.sd
 
 read -rs -p "Senha do admin: " SEEDPRESS_ADMIN_PASSWORD; echo
 # a senha deve ter 12..1024 bytes; o papel pode ser admin ou editor
 printf '%s\n' "$SEEDPRESS_ADMIN_PASSWORD" | \
-  bash tools/auth-bootstrap.sh admin@example.test Admin admin
+  seed tools/auth-bootstrap.sd admin@example.test Admin admin
 unset SEEDPRESS_ADMIN_PASSWORD
 
-bash tools/auth-server.sh
+seed tools/serve.sd
 ```
 
 Open `http://127.0.0.1:8081/`: public home; `/admin` redirects guests to
@@ -223,9 +223,9 @@ trusted proxy, body/header limits and OIDC. The default body limit is 1 MiB.
 ```sh
 bash tools/smoke-test.sh             # full functional/security flow
 bash tools/load-test.sh 32 250 /     # 32 clients x 250 requests against /
-bash tools/backup-drill.sh           # disposable PostgreSQL backup/restore
-bash tools/backup.sh [OUT_DIR]       # database dump + media archive + checksums
-bash tools/restore.sh BACKUP_DIR [CONNINFO]
+seed tools/backup-drill.sd           # disposable PostgreSQL backup/restore
+seed tools/backup.sd [OUT_DIR]       # database dump + media archive + checksums
+seed tools/restore.sd BACKUP_DIR [CONNINFO]
 ```
 
 Latest smoke: public/SEO/sitemap/robots, settings/theme, Markdown, slug 301,
@@ -258,7 +258,7 @@ while running need an admin action or restart).
   documents with optional front matter (`title`, `slug`, `type`, `status`,
   `excerpt`, `meta_title`, `meta_description`, `date`, `categories`, `tags`);
   no external media download, 500 KB per import, dry-run + explicit
-  confirmation. Full database restore is via `tools/restore.sh`/`pg_dump`.
+  confirmation. Full database restore is via `tools/restore.sd`/`pg_dump`.
 - Theme marketplace is a pull-request registry repository
   (`aerunti/seedpress-themes`), not a hosted store with ratings/reviews;
   local theme packages with template overrides, ZIP upload/validation,
