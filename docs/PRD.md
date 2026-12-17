@@ -94,9 +94,8 @@ Analytics filters/export/retention/compaction are implemented too. Still
 implemented too. Admin UI templates are translated pt-BR/en via TSV and optional moderated
 comments are implemented, and admin validation/error messages use the TSV
 catalog. Still pending from this PRD: external comment integrations/
-notifications/integrations, additional locales beyond pt-BR/en, in-process
-plugin API and theme upload/marketplace, external security audit and production
-validation.
+integrations, additional locales beyond pt-BR/en, in-process plugin API and
+theme upload/marketplace, external security audit and production validation.
 
 ## 4. Competitive comparison (qualitative)
 

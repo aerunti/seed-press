@@ -60,6 +60,9 @@ Read this file before working on SeedPress.
   `admin_err_*` keys via `cms_admin_t`. `admin_locale` is restricted to
   pt-BR/en and loaded only through `cms_base_admin_context`. Keep error text
   escaped.
+- Contact/comment notification e-mails share `cms_send_mail` (implicit TLS +
+  CA env); keep recipients validated, escape HTML, log failures without
+  blocking storage, and keep SMTP secrets/CA out of templates/SQL.
 - Outbound webhooks are admin-configured (`cms.settings`): keep URL/secret/
   event validation, HMAC-SHA256 signature header, short timeout, failures
   logged without blocking; treat URL as SSRF surface and document HTTPS.
