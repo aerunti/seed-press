@@ -58,7 +58,7 @@ done
 
 code=$(curl -s -o "$WORK/forgot.html" -w '%{http_code}' -X POST "http://127.0.0.1:$PORT/forgot-password" --data-urlencode 'email=admin@example.test')
 [ "$code" = 200 ] || fail "forgot-password returned $code"
-grep -q 'Se o e-mail existir' "$WORK/forgot.html" || fail "generic forgot response missing"
+grep -q 'If the email exists\|Se o e-mail existir' "$WORK/forgot.html" || fail "generic forgot response missing"
 for i in $(seq 1 80); do [ -s "$WORK/mail.txt" ] && break; sleep 0.1; done
 [ -s "$WORK/mail.txt" ] || { cat "$WORK/server.log" >&2; fail "SMTP test server received no mail"; }
 grep -q '^To: admin@example.test' "$WORK/mail.txt" || fail "mail recipient missing"
