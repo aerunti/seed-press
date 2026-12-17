@@ -51,7 +51,7 @@ x86-64, PostgreSQL, loopback HTTP behind a TLS reverse proxy.
   with double-submit CSRF cookie, honeypot, signed minimum fill time (≥1 s),
   length/email validation, per-IP hash rate limit (5/hour, no raw IP stored) and
   stored messages moderated at `/admin/messages` (`cms.write`, mark read/unread/
-  delete). No e-mail notification is sent yet.
+  delete). Optional e-mail notification via `contact_notify_email` (SMTP).
 - **Users/password**: `/admin/users` create users, change roles, deactivate
   (last-admin/self guards), revoke sessions and generate a single-use 30-minute
   password-reset link (`/reset-password?token=...`). A public
@@ -245,8 +245,8 @@ while running need an admin action or restart).
 - No external comment integration (webhooks can be used), RSS,
   runtime plugin/hook/extension API yet (local theme packages with template
   overrides exist); only pt-BR/en UI catalogs exist (admin templates and common
-  validation errors are translated); contact form messages are stored in PostgreSQL and must be checked in
-  `/admin/messages` (no e-mail notification). 2FA includes 8 single-use hashed
+  validation errors are translated); contact/comments are moderated in
+  `/admin/messages` and `/admin/comments` and can notify via SMTP. 2FA includes 8 single-use hashed
   recovery codes and admin reset for another user in `/admin/users`; TOTP
   secrets are stored in the DB (restrict DB access/encryption at rest).
 - Public HTML cache is file-backed (`data/cache/`); old `.html` files are
