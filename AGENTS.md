@@ -55,6 +55,9 @@ Read this file before working on SeedPress.
 - Templates/i18n use the shared-memory slot cache; keep slot names bounded,
   bump via `cms_cache_bump()` on invalidating mutations, and fall back to disk
   on overflow. Never cache request-specific/user content in shared slots.
+- Locales: public `pt-BR`/`en`/`es` (es public catalog + pt-BR fallback; `/es`
+  routes + content translations); admin panel locale stays pt-BR/en. Add new
+  locales in catalogs, route registration, locale helpers and content tabs.
 - Admin UI strings live in `i18n/*.tsv` as `admin_ui_*` keys used via
   `t_admin_ui_*` in `admin_*.html`; handler validation messages use
   `admin_err_*` keys via `cms_admin_t`. `admin_locale` is restricted to
