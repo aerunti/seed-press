@@ -564,7 +564,7 @@ Implemented deviations/details from the target above:
   `admin_ui_*` keys (222 keys in `i18n/pt-BR.tsv` and `i18n/en.tsv`); dashboard
   statuses and analytics range labels use `admin_status_*`/`admin_range_*`;
   editor URL alerts use `data-msg-*` attributes populated from
-  `admin_editor_*` keys. `web_template` context key limit raised 256→1024
+  `admin_editor_*` keys. `web_template` context key limit raised 256→1024→4096 with sorted context snapshots (O(n log n) duplicate check, binary-search lookups, loops beyond 1024 items)
   (seed-libs + vendored copy). Smoke switches `admin_locale=en` and verifies
   English dashboard/settings/analytics/security/messages/import/themes/audit/
   page form.

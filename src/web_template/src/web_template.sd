@@ -56,28 +56,100 @@ fn web_template_escape_append(ref output: string, value: string) -> bool {
   return web_template_append(ref output, value[segment..len(value)]);
 }
 
-fn web_template_context_index(keys: List[string], key: string) -> int {
-  let i = 0;
-  while i < len(keys) {
-    if get(ref keys, i) == key { return i; }
-    i = i + 1;
+// Context keys are copied, validated and sorted once per render: duplicate
+// rejection becomes O(n log n) and every lookup is O(log n), so large
+// contexts (the SeedPress admin/public i18n context is ~600 keys and growing)
+// stay cheap. The cap bounds work for a misbuilt caller.
+const WEB_TEMPLATE_MAX_KEYS = 4096;
+
+fn web_template_lower_bound(keys: List[string], key: string) -> int {
+  let lo = 0;
+  let hi = len(keys);
+  while lo < hi {
+    let mid = lo + (hi - lo) / 2;
+    if get(ref keys, mid) < key { lo = mid + 1; } else { hi = mid; }
   }
+  return lo;
+}
+
+fn web_template_context_index(keys: List[string], key: string) -> int {
+  let index = web_template_lower_bound(keys, key);
+  if index < len(keys) && get(ref keys, index) == key { return index; }
   return -1;
 }
 
-fn web_template_context_valid(keys: List[string],
-    values: List[string]) -> bool {
-  if len(keys) != len(values) || len(keys) > 1024 { return false; }
-  let k = 0;
-  while k < len(keys) {
-    let key = get(ref keys, k);
+fn web_template_context_sorted(keys: List[string], values: List[string],
+    ref out_keys: List[string], ref out_values: List[string]) -> bool {
+  if len(keys) != len(values) || len(keys) > WEB_TEMPLATE_MAX_KEYS {
+    return false;
+  }
+  let n = len(keys);
+  let i = 0;
+  while i < n {
+    let key = get(ref keys, i);
     if !web_template_key_valid(key) { return false; }
-    let j = 0;
-    while j < k {
-      if get(ref keys, j) == key { return false; }
-      j = j + 1;
+    push(ref out_keys, key);
+    push(ref out_values, get(ref values, i));
+    i = i + 1;
+  }
+  if n < 2 { return true; }
+  let tmp_keys = List[string]();
+  let tmp_values = List[string]();
+  i = 0;
+  while i < n {
+    push(ref tmp_keys, get(ref out_keys, i));
+    push(ref tmp_values, get(ref out_values, i));
+    i = i + 1;
+  }
+  let width = 1;
+  while width < n {
+    let left = 0;
+    while left < n {
+      let mid = left + width;
+      if mid > n { mid = n; }
+      let right = mid + width;
+      if right > n { right = n; }
+      let a = left;
+      let b = mid;
+      let k = left;
+      while a < mid && b < right {
+        if !(get(ref tmp_keys, a) > get(ref tmp_keys, b)) {
+          out_keys[k] = tmp_keys[a];
+          out_values[k] = tmp_values[a];
+          a = a + 1;
+        } else {
+          out_keys[k] = tmp_keys[b];
+          out_values[k] = tmp_values[b];
+          b = b + 1;
+        }
+        k = k + 1;
+      }
+      while a < mid {
+        out_keys[k] = tmp_keys[a];
+        out_values[k] = tmp_values[a];
+        a = a + 1;
+        k = k + 1;
+      }
+      while b < right {
+        out_keys[k] = tmp_keys[b];
+        out_values[k] = tmp_values[b];
+        b = b + 1;
+        k = k + 1;
+      }
+      left = right;
     }
-    k = k + 1;
+    i = 0;
+    while i < n {
+      tmp_keys[i] = out_keys[i];
+      tmp_values[i] = out_values[i];
+      i = i + 1;
+    }
+    width = width + width;
+  }
+  i = 1;
+  while i < n {
+    if get(ref out_keys, i) == get(ref out_keys, i - 1) { return false; }
+    i = i + 1;
   }
   return true;
 }
@@ -147,13 +219,12 @@ fn web_template_starts_with(text: string, prefix: string) -> bool {
 fn web_template_element_exists(keys: List[string], name: string,
     index: int) -> bool {
   let base = name + "_" + str(index);
-  let i = 0;
-  while i < len(keys) {
-    let key = get(ref keys, i);
-    if key == base || web_template_starts_with(key, base + ".") {
-      return true;
-    }
-    i = i + 1;
+  let exact = web_template_lower_bound(keys, base);
+  if exact < len(keys) && get(ref keys, exact) == base { return true; }
+  let prefix = base + ".";
+  let at = web_template_lower_bound(keys, prefix);
+  if at < len(keys) && web_template_starts_with(get(ref keys, at), prefix) {
+    return true;
   }
   return false;
 }
@@ -234,7 +305,7 @@ fn web_template_expand(template: string, keys: List[string],
       let body = text[name_end + 2..end_pos];
       let replacement = "";
       let index = 0;
-      while index < 1024 && web_template_element_exists(keys, name, index) {
+      while index < len(keys) && web_template_element_exists(keys, name, index) {
         let base = name + "_" + str(index);
         let clone = body;
         clone = web_template_replace_all(clone, "{{#each " + name + ".",
@@ -348,14 +419,19 @@ pub fn web_template_render_with_partials(template: string,
     keys: List[string], values: List[string],
     partial_keys: List[string], partial_values: List[string],
     ref output: string) -> bool {
-  if len(template) > 262144 ||
-     !web_template_context_valid(keys, values) ||
-     !web_template_context_valid(partial_keys, partial_values) {
-    return false;
-  }
+  if len(template) > 262144 { return false; }
+  let sorted_keys = List[string]();
+  let sorted_values = List[string]();
+  let sorted_partial_keys = List[string]();
+  let sorted_partial_values = List[string]();
+  if !web_template_context_sorted(keys, values, ref sorted_keys,
+      ref sorted_values) { return false; }
+  if !web_template_context_sorted(partial_keys, partial_values,
+      ref sorted_partial_keys, ref sorted_partial_values) { return false; }
   let ok = true;
-  let expanded = web_template_expand(template, keys, values, partial_keys,
-      partial_values, ref ok);
+  let expanded = web_template_expand(template, sorted_keys, sorted_values,
+      sorted_partial_keys, sorted_partial_values, ref ok);
   if !ok { return false; }
-  return web_template_interpolate(expanded, keys, values, ref output);
+  return web_template_interpolate(expanded, sorted_keys, sorted_values,
+      ref output);
 }

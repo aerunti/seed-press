@@ -348,8 +348,8 @@
     "web_template": {
       "files": {
         "examples/render_form.sd": "f20e678ff649c59ebc185308c62cc06d0d4b2ea99f592f8f5a45cb47af8669a3",
-        "src/web_template.sd": "fbc28b1355735932ab1ff8171d5a3823461ffefbb52ed1660b30d5c8ab44d14f",
-        "tests/web_template_test.sd": "2659c4cafda4a515480dda0b1b4429a0f5be8efb2238059173081459b452fc81"
+        "src/web_template.sd": "c488f87f0a9440ccc70fc41c3acb12af354c340c7915741bf20568b203adb08a",
+        "tests/web_template_test.sd": "c359544ef123c9baa5c14a5957e9a5846bdcc6b98316c43447c710b0ce5fd036"
       },
       "path": "src/web_template",
       "version": "0.1.0"
