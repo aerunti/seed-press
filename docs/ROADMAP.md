@@ -10,10 +10,11 @@ SMTP, SEO, theme, backup/restore/export, JSON/WXR/Markdown import, smoke
 tests), i18n (public UI/content, pt-BR/en, locale routing) and internal
 analytics/audit are implemented and verified by
 `tools/smoke-test.sh`, `tools/smtp-test.sh`, `tools/backup-drill.sh` and
-`tools/load-test.sh`; analytics filters/export/retention/compaction also
-verified. Items below left unchecked remain future work (notably comments, admin
-UI catalog translation/additional locales, referrer/UTM/external analytics
-snippet, extension API and external audit/production validation).
+`tools/load-test.sh`; analytics filters/export/retention/compaction, 2FA TOTP
+and audit retention also verified. Items below left unchecked remain future
+work (notably comments, admin UI catalog translation/additional locales,
+referrer/UTM/external analytics snippet, extension API and external
+audit/production validation).
 
 Product requirements: `docs/PRD.md`. Technical
 contracts: `docs/SPECS.md`. Security state: `docs/SECURITY.md`.
@@ -192,7 +193,12 @@ tooling/documentation validated; external audit complete before stable tag.
 - [ ] Full admin UI catalog translation and additional locale catalogs beyond
   pt-BR/en.
 - [x] Admin audit log storage + `/admin/audit` UI (last 100 actions).
-- [ ] Audit retention/pruning and optional 2FA for admin.
+- [x] Audit retention setting `audit_retention_days` (default 90, 1..3650) and
+  manual prune in `/admin/audit` (`cms.users` + CSRF, audited).
+- [x] Optional TOTP 2FA for CMS users (`/admin/security`): RFC 6238 6-digit/
+  30 s/±1-step, secret enrollment/confirm/disable; login challenge stored
+  hashed (5 min, max 5 attempts) with session only after code verification.
+- [ ] 2FA backup/recovery codes and admin reset for a user who lost the device.
 - [ ] RSS/feed, privacy/cookie/LGPD helpers, basic analytics export.
 - [ ] Extension/theme package format + hook/API surface (local themes first,
   no marketplace).

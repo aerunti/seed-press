@@ -112,6 +112,14 @@ rejected after use, expiry or account deactivation.
   SVG/executables rejected), stored under `data/media` (`MEDIA_DIR` override)
   and served at `/media/<stored-name>`; the admin form uses `admin_media.js`
   to hex-encode the file for the urlencoded POST.
+- **2FA (TOTP)**: each user manages their own 2FA at `/admin/security`
+  (`cms.read`): “Configurar 2FA” shows a Base32 secret and `otpauth://` URI;
+  confirm with a 6-digit code to enable. When enabled, login asks for the code
+  at `/login/2fa` after the password (5-minute challenge, max 5 attempts).
+  Disabling requires a valid current code. No backup codes/admin reset yet.
+- **Audit retention**: `/admin/audit` (`cms.users`) lists the last 100 actions
+  and lets administrators save `audit_retention_days` (1..3650) and prune older
+  rows with CSRF; both actions are audited.
 - Contact messages arrive via public `/contact` and are moderated at
   `/admin/messages` (`cms.write`): the list shows name/e-mail/subject/body/time
   and status `new`/`read`, with mark read/unread/delete actions (CSRF + audit).

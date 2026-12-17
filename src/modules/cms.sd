@@ -221,6 +221,12 @@ pub fn cms_module_register(ref registry: WebModuleRegistry) -> bool {
       "/admin/analytics/export", "cms.admin.analytics.export", "cms.read") ||
      !web_framework_registry_route_add(ref registry, "cms", "GET",
       "/admin/audit", "cms.admin.audit", "cms.users") ||
+     !web_framework_registry_route_add(ref registry, "cms", "POST",
+      "/admin/audit", "cms.admin.audit.save", "cms.users") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/admin/security", "cms.admin.security", "cms.read") ||
+     !web_framework_registry_route_add(ref registry, "cms", "POST",
+      "/admin/security", "cms.admin.security.save", "cms.read") ||
      !web_framework_registry_route_add(ref registry, "cms", "GET",
       "/admin/messages", "cms.admin.messages", "cms.write") ||
      !web_framework_registry_route_add(ref registry, "cms", "POST",
@@ -321,9 +327,21 @@ pub fn cms_migrations_register(ref module_names: List[string],
   let v5 = List[string]();
   push(ref v5,
       "INSERT INTO seedpress_settings (key, value) VALUES ('analytics_retention_days', '30') ON CONFLICT (key) DO NOTHING");
+  if !web_modules_postgres_libpq_migration_register(ref module_names,
+      ref versions, ref migration_keys, ref statement_starts,
+      ref statement_counts, ref statements, "cms", 5, "cms-settings-v5", v5) {
+    return false;
+  }
+  let v6 = List[string]();
+  push(ref v6,
+      "CREATE TABLE seedpress_user_totp (user_id BIGINT PRIMARY KEY, secret TEXT NOT NULL, confirmed INTEGER NOT NULL DEFAULT 0, created_at BIGINT NOT NULL, confirmed_at BIGINT)");
+  push(ref v6,
+      "CREATE TABLE seedpress_login_challenges (token_hash TEXT PRIMARY KEY, user_id BIGINT NOT NULL, expires_at BIGINT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, created_at BIGINT NOT NULL)");
+  push(ref v6,
+      "INSERT INTO seedpress_settings (key, value) VALUES ('audit_retention_days', '90') ON CONFLICT (key) DO NOTHING");
   return web_modules_postgres_libpq_migration_register(ref module_names,
       ref versions, ref migration_keys, ref statement_starts,
-      ref statement_counts, ref statements, "cms", 5, "cms-settings-v5", v5);
+      ref statement_counts, ref statements, "cms", 6, "cms-security-v6", v6);
 }
 
 // ---- validation and persistence -------------------------------------------
@@ -5357,7 +5375,15 @@ pub fn cms_analytics_compact_cli(days: int) -> bool {
   return analytics_rollup(ref stats, today - days + 1) == 0;
 }
 
-fn cms_admin_audit(conn: int, csrf: string) -> CmsReply {
+fn cms_audit_retention(conn: int) -> int {
+  let raw = cms_setting_get(conn, "audit_retention_days", "90");
+  let days = 90;
+  let parsed = web_framework_parse_positive_integer(raw, ref days);
+  if !parsed || days < 1 || days > 3650 { return 90; }
+  return days;
+}
+
+fn cms_admin_audit(conn: int, csrf: string, error_text: string) -> CmsReply {
   let keys = List[string](); let values = List[string]();
   if !cms_base_context(conn, ref keys, ref values) {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
@@ -5381,7 +5407,9 @@ fn cms_admin_audit(conn: int, csrf: string) -> CmsReply {
   }
   cms_set_ctx(ref keys, ref values, "meta_title", "Auditoria — " + cms_get_value(keys, values, "site_name"));
   cms_set_ctx(ref keys, ref values, "og_title", cms_get_value(keys, values, "meta_title"));
-  push(ref keys, "csrf"); push(ref values, csrf);
+  cms_set_ctx(ref keys, ref values, "csrf", csrf);
+  cms_set_ctx(ref keys, ref values, "error", error_text);
+  cms_set_ctx(ref keys, ref values, "audit_retention_days", str(cms_audit_retention(conn)));
   let content = "";
   if !cms_render_template("admin_audit.html", keys, values, ref content) {
     return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar");
@@ -5390,7 +5418,401 @@ fn cms_admin_audit(conn: int, csrf: string) -> CmsReply {
   if !cms_layout_render(content, keys, values, ref html) {
     return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
   }
+  let status = 200; let reason = "OK";
+  if len(error_text) > 0 { status = 422; reason = "Unprocessable Entity"; }
+  return cms_reply(status, reason, "text/html; charset=utf-8", html);
+}
+
+fn cms_admin_audit_save(context: WebRequestContext, conn: int,
+    have_csrf: bool, csrf: string, csrf_hash: string) -> CmsReply {
+  let form = context.request.body;
+  let submitted = ""; let action = ""; let retention_raw = "";
+  if !cms_required_field(form, "csrf", ref submitted) ||
+     !cms_required_field(form, "action", ref action) ||
+     !cms_optional_field(form, "retention_days", ref retention_raw) {
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Campos inválidos");
+  }
+  if !cms_csrf_ok(context, have_csrf, csrf, csrf_hash, submitted) {
+    return cms_reply(403, "Forbidden", "text/plain; charset=utf-8", "Invalid request");
+  }
+  if action == "save_retention" {
+    let parsed = 0;
+    let ok = web_framework_parse_positive_integer(retention_raw, ref parsed);
+    if !ok || parsed < 1 || parsed > 3650 {
+      return cms_admin_audit(conn, csrf, "Retenção inválida (use 1..3650 dias)");
+    }
+    if !cms_setting_set(conn, "audit_retention_days", str(parsed)) {
+      return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Falha ao salvar retenção");
+    }
+    let _a = cms_audit(conn, context.user_id, "audit.retention", "setting", 0, str(parsed));
+    return cms_redirect("/admin/audit");
+  }
+  if action != "prune" {
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Ação inválida");
+  }
+  let days = cms_audit_retention(conn);
+  let cutoff = time_now_seconds() - days * 86400;
+  let p = List[DbValue](); push(ref p, db_int(cutoff));
+  let r = pgf_run(conn, "DELETE FROM seedpress_audit_log WHERE created_at < $1", p);
+  if !db_result_ok(ref r) {
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Falha ao podar auditoria");
+  }
+  let _a = cms_audit(conn, context.user_id, "audit.prune", "setting", 0, str(days));
+  return cms_redirect("/admin/audit");
+}
+
+// ---- 2FA (TOTP) ------------------------------------------------------------
+
+fn cms_base32_encode(data: bytes, count: int) -> string {
+  let alphabet = "abcdefghijklmnopqrstuvwxyz";
+  let upper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  let out = "";
+  let acc = 0; let bits = 0; let i = 0;
+  while i < count {
+    acc = (acc << 8) | int(data[i]);
+    bits = bits + 8;
+    while bits >= 5 {
+      bits = bits - 5;
+      let idx = (acc >> bits) & 31;
+      out = out + upper[idx..idx + 1];
+    }
+    if bits == 0 { acc = 0; } else { acc = acc & ((1 << bits) - 1); }
+    i = i + 1;
+  }
+  if bits > 0 {
+    let idx = (acc << (5 - bits)) & 31;
+    out = out + upper[idx..idx + 1];
+  }
+  return out;
+}
+
+fn cms_base32_value(ch: int) -> int {
+  if ch >= 65 && ch <= 90 { ch = ch + 32; }
+  if ch >= 97 && ch <= 122 { return ch - 97; }
+  if ch >= 50 && ch <= 55 { return ch - 50 + 26; }
+  return -1;
+}
+
+fn cms_base32_decode(text: string, ref out: bytes, ref count: int) -> bool {
+  count = 0;
+  let acc = 0; let bits = 0; let i = 0;
+  while i < len(text) {
+    let ch = byte_at(text, i);
+    if ch == 32 || ch == 45 { i = i + 1; continue; }
+    if ch == 61 { break; }
+    let val = cms_base32_value(ch);
+    if val < 0 { return false; }
+    acc = (acc << 5) | val;
+    bits = bits + 5;
+    if bits >= 8 {
+      bits = bits - 8;
+      if count >= len(out) { return false; }
+      out[count] = u8((acc >> bits) & 255);
+      count = count + 1;
+      if bits == 0 { acc = 0; } else { acc = acc & ((1 << bits) - 1); }
+    }
+    i = i + 1;
+  }
+  return count > 0;
+}
+
+fn cms_hmac_sha1(key: bytes, msg: bytes) -> bytes {
+  let k = key;
+  if len(k) > 64 { k = sha1(k); }
+  let inner = buffer(64 + len(msg));
+  let outer = buffer(64 + 20);
+  let i = 0;
+  while i < 64 {
+    let kb = 0;
+    if i < len(k) { kb = int(k[i]); }
+    inner[i] = u8(kb ^ 54);
+    outer[i] = u8(kb ^ 92);
+    i = i + 1;
+  }
+  i = 0;
+  while i < len(msg) { inner[64 + i] = msg[i]; i = i + 1; }
+  let inner_hash = sha1(inner);
+  i = 0;
+  while i < 20 { outer[64 + i] = inner_hash[i]; i = i + 1; }
+  return sha1(outer);
+}
+
+fn cms_totp_code_for(secret: string, step: int) -> string {
+  let key = buffer(20);
+  let key_len = 0;
+  if !cms_base32_decode(secret, ref key, ref key_len) { return ""; }
+  let msg = buffer(8);
+  let value = step;
+  let i = 7;
+  while i >= 0 {
+    msg[i] = u8(value & 255);
+    value = value / 256;
+    i = i - 1;
+  }
+  let digest = cms_hmac_sha1(key, msg);
+  let offset = int(digest[19]) & 15;
+  let binary = ((int(digest[offset]) & 127) * 16777216) +
+      (int(digest[offset + 1]) * 65536) +
+      (int(digest[offset + 2]) * 256) + int(digest[offset + 3]);
+  let code = binary % 1000000;
+  let text = str(code);
+  while len(text) < 6 { text = "0" + text; }
+  return text;
+}
+
+fn cms_digits_valid(s: string, digits: int) -> bool {
+  if len(s) != digits { return false; }
+  let i = 0;
+  while i < len(s) {
+    let c = byte_at(s, i);
+    if c < 48 || c > 57 { return false; }
+    i = i + 1;
+  }
+  return true;
+}
+
+fn cms_const_eq_text(a: string, b: string) -> bool {
+  if len(a) != len(b) { return false; }
+  let diff = 0;
+  let i = 0;
+  while i < len(a) {
+    diff = diff | (byte_at(a, i) ^ byte_at(b, i));
+    i = i + 1;
+  }
+  return diff == 0;
+}
+
+pub fn cms_totp_new_secret() -> string {
+  let token = "";
+  match web_auth_token_new() {
+    Result.Ok(value) => { token = value; }
+    Result.Err(error) => { token = str(time_now_seconds()) + str(clock_monotonic_ms()); }
+  }
+  let digest = sha256(bytes(token));
+  let part = buffer(20);
+  let i = 0;
+  while i < 20 { part[i] = digest[i]; i = i + 1; }
+  return cms_base32_encode(part, 20);
+}
+
+pub fn cms_totp_verify(secret: string, code_raw: string, now: int) -> bool {
+  let code = cms_trim_ws(code_raw);
+  while len(code) > 6 && byte_at(code, 0) == 48 { code = code[1..len(code)]; }
+  if !cms_digits_valid(code, 6) { return false; }
+  let step = now / 30;
+  let offset = 0 - 1;
+  while offset <= 1 {
+    let expected = cms_totp_code_for(secret, step + offset);
+    if len(expected) == 6 && cms_const_eq_text(expected, code) { return true; }
+    offset = offset + 1;
+  }
+  return false;
+}
+
+pub fn cms_2fa_confirmed(conn: int, user_id: int) -> bool {
+  let p = List[DbValue](); push(ref p, db_int(user_id));
+  let r = pgf_run(conn, "SELECT confirmed FROM seedpress_user_totp WHERE user_id = $1 LIMIT 1", p);
+  return db_result_ok(ref r) && db_result_row_count(ref r) == 1 &&
+      db_as_int(db_result_value(ref r, 0, 0)) == 1;
+}
+
+pub fn cms_2fa_challenge_create(conn: int, user_id: int, token: string) -> bool {
+  let now = time_now_seconds();
+  let cp = List[DbValue](); push(ref cp, db_int(now));
+  let _clean = pgf_run(conn, "DELETE FROM seedpress_login_challenges WHERE expires_at <= $1", cp);
+  let p = List[DbValue]();
+  push(ref p, db_text(cms_sha256_hex(token)));
+  push(ref p, db_int(user_id));
+  push(ref p, db_int(now + 300));
+  push(ref p, db_int(now));
+  let r = pgf_run(conn,
+      "INSERT INTO seedpress_login_challenges (token_hash, user_id, expires_at, attempts, created_at) VALUES ($1, $2, $3, 0, $4)",
+      p);
+  return db_result_ok(ref r);
+}
+
+pub fn cms_2fa_challenge_verify(conn: int, token: string, code_raw: string,
+    ref user_id: int) -> int {
+  user_id = 0;
+  let token_hash = cms_sha256_hex(token);
+  let now = time_now_seconds();
+  let p = List[DbValue]();
+  push(ref p, db_text(token_hash)); push(ref p, db_int(now));
+  let r = pgf_run(conn,
+      "SELECT c.user_id, c.attempts, t.secret FROM seedpress_login_challenges c JOIN seedpress_user_totp t ON t.user_id = c.user_id JOIN seedweb_users u ON u.id = c.user_id AND u.is_active = 1 WHERE c.token_hash = $1 AND c.expires_at > $2 AND t.confirmed = 1 LIMIT 1",
+      p);
+  if !db_result_ok(ref r) || db_result_row_count(ref r) != 1 { return 1; }
+  let uid = db_as_int(db_result_value(ref r, 0, 0));
+  let attempts = db_as_int(db_result_value(ref r, 0, 1));
+  let secret = db_as_text(db_result_value(ref r, 0, 2));
+  if attempts >= 5 { return 1; }
+  if !cms_totp_verify(secret, code_raw, now) {
+    let np = List[DbValue](); push(ref np, db_text(token_hash));
+    let _u = pgf_run(conn,
+        "UPDATE seedpress_login_challenges SET attempts = attempts + 1 WHERE token_hash = $1", np);
+    if attempts + 1 >= 5 {
+      let dp = List[DbValue](); push(ref dp, db_text(token_hash));
+      let _d = pgf_run(conn, "DELETE FROM seedpress_login_challenges WHERE token_hash = $1", dp);
+    }
+    return 2;
+  }
+  let dp = List[DbValue](); push(ref dp, db_text(token_hash));
+  let _d = pgf_run(conn, "DELETE FROM seedpress_login_challenges WHERE token_hash = $1", dp);
+  user_id = uid;
+  return 0;
+}
+
+pub fn cms_login_2fa_page(conn: int, token: string, error_code: string) -> CmsReply {
+  let keys = List[string](); let values = List[string]();
+  if !cms_base_context(conn, ref keys, ref values) {
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+  }
+  let error_text = "";
+  if error_code == "__invalid__" {
+    error_text = cms_get_value(keys, values, "t_login_2fa_invalid");
+  }
+  cms_set_ctx(ref keys, ref values, "csrf", token);
+  cms_set_ctx(ref keys, ref values, "error", error_text);
+  let content = "";
+  if !cms_render_template("login_2fa.html", keys, values, ref content) {
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar");
+  }
+  let html = "";
+  if !cms_layout_render(content, keys, values, ref html) {
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
+  }
   return cms_reply(200, "OK", "text/html; charset=utf-8", html);
+}
+
+fn cms_user_email(conn: int, user_id: int) -> string {
+  let p = List[DbValue](); push(ref p, db_int(user_id));
+  let r = pgf_run(conn, "SELECT email FROM seedweb_users WHERE id = $1 LIMIT 1", p);
+  if db_result_ok(ref r) && db_result_row_count(ref r) == 1 {
+    return db_as_text(db_result_value(ref r, 0, 0));
+  }
+  return "";
+}
+
+fn cms_admin_security(context: WebRequestContext, conn: int, csrf: string,
+    error_text: string) -> CmsReply {
+  let keys = List[string](); let values = List[string]();
+  if !cms_base_context(conn, ref keys, ref values) {
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+  }
+  let p = List[DbValue](); push(ref p, db_int(context.user_id));
+  let r = pgf_run(conn,
+      "SELECT secret, confirmed FROM seedpress_user_totp WHERE user_id = $1 LIMIT 1", p);
+  let enabled = "0"; let pending = "0"; let secret = "";
+  if db_result_ok(ref r) && db_result_row_count(ref r) == 1 {
+    secret = db_as_text(db_result_value(ref r, 0, 0));
+    if db_as_int(db_result_value(ref r, 0, 1)) == 1 { enabled = "1"; }
+    else { pending = "1"; }
+  }
+  let email = cms_user_email(conn, context.user_id);
+  let label = email;
+  let at = cms_find_sub(email, "@", 0);
+  if at > 0 { label = email[0..at] + "%40" + email[at + 1..len(email)]; }
+  let otpauth = "otpauth://totp/SeedPress:" + label + "?secret=" + secret +
+      "&issuer=SeedPress&digits=6&period=30";
+  cms_set_ctx(ref keys, ref values, "meta_title", "Segurança — " + cms_get_value(keys, values, "site_name"));
+  cms_set_ctx(ref keys, ref values, "og_title", cms_get_value(keys, values, "meta_title"));
+  cms_set_ctx(ref keys, ref values, "csrf", csrf);
+  cms_set_ctx(ref keys, ref values, "error", error_text);
+  let start_flag = "1";
+  if enabled == "1" || pending == "1" { start_flag = "0"; }
+  cms_set_ctx(ref keys, ref values, "totp_enabled", enabled);
+  cms_set_ctx(ref keys, ref values, "totp_pending", pending);
+  cms_set_ctx(ref keys, ref values, "totp_start", start_flag);
+  cms_set_ctx(ref keys, ref values, "totp_secret", secret);
+  cms_set_ctx(ref keys, ref values, "totp_uri", otpauth);
+  let content = "";
+  if !cms_render_template("admin_security.html", keys, values, ref content) {
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar");
+  }
+  let html = "";
+  if !cms_layout_render(content, keys, values, ref html) {
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
+  }
+  let status = 200; let reason = "OK";
+  if len(error_text) > 0 { status = 422; reason = "Unprocessable Entity"; }
+  return cms_reply(status, reason, "text/html; charset=utf-8", html);
+}
+
+fn cms_admin_security_save(context: WebRequestContext, conn: int,
+    have_csrf: bool, csrf: string, csrf_hash: string) -> CmsReply {
+  let form = context.request.body;
+  let submitted = ""; let action = ""; let code = "";
+  if !cms_required_field(form, "csrf", ref submitted) ||
+     !cms_required_field(form, "action", ref action) ||
+     !cms_optional_field(form, "code", ref code) {
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Campos inválidos");
+  }
+  if !cms_csrf_ok(context, have_csrf, csrf, csrf_hash, submitted) {
+    return cms_reply(403, "Forbidden", "text/plain; charset=utf-8", "Invalid request");
+  }
+  let uid = context.user_id;
+  let now = time_now_seconds();
+  if action == "begin" {
+    if cms_2fa_confirmed(conn, uid) {
+      return cms_admin_security(context, conn, csrf, "2FA já está ativado");
+    }
+    let secret = cms_totp_new_secret();
+    let p = List[DbValue]();
+    push(ref p, db_int(uid)); push(ref p, db_text(secret)); push(ref p, db_int(now));
+    let r = pgf_run(conn,
+        "INSERT INTO seedpress_user_totp (user_id, secret, confirmed, created_at, confirmed_at) VALUES ($1, $2, 0, $3, NULL) ON CONFLICT (user_id) DO UPDATE SET secret = EXCLUDED.secret, confirmed = 0, created_at = EXCLUDED.created_at, confirmed_at = NULL",
+        p);
+    if !db_result_ok(ref r) {
+      return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Falha ao iniciar 2FA");
+    }
+    let _a = cms_audit(conn, uid, "totp.begin", "user", uid, "");
+    return cms_redirect("/admin/security");
+  }
+  if action == "cancel" {
+    let p = List[DbValue](); push(ref p, db_int(uid));
+    let _r = pgf_run(conn,
+        "DELETE FROM seedpress_user_totp WHERE user_id = $1 AND confirmed = 0", p);
+    let _a = cms_audit(conn, uid, "totp.cancel", "user", uid, "");
+    return cms_redirect("/admin/security");
+  }
+  let p = List[DbValue](); push(ref p, db_int(uid));
+  let r = pgf_run(conn,
+      "SELECT secret, confirmed FROM seedpress_user_totp WHERE user_id = $1 LIMIT 1", p);
+  let secret = ""; let confirmed = 0;
+  if db_result_ok(ref r) && db_result_row_count(ref r) == 1 {
+    secret = db_as_text(db_result_value(ref r, 0, 0));
+    confirmed = db_as_int(db_result_value(ref r, 0, 1));
+  }
+  if action == "confirm" {
+    if len(secret) == 0 || confirmed == 1 {
+      return cms_admin_security(context, conn, csrf, "Nenhum 2FA pendente");
+    }
+    if !cms_totp_verify(secret, code, now) {
+      return cms_admin_security(context, conn, csrf, "Código 2FA inválido");
+    }
+    let up = List[DbValue](); push(ref up, db_int(uid)); push(ref up, db_int(now));
+    let u = pgf_run(conn,
+        "UPDATE seedpress_user_totp SET confirmed = 1, confirmed_at = $2 WHERE user_id = $1", up);
+    if !db_result_ok(ref u) {
+      return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Falha ao confirmar 2FA");
+    }
+    let _a = cms_audit(conn, uid, "totp.enabled", "user", uid, "");
+    return cms_redirect("/admin/security");
+  }
+  if action == "disable" {
+    if len(secret) == 0 || confirmed != 1 {
+      return cms_admin_security(context, conn, csrf, "2FA não está ativado");
+    }
+    if !cms_totp_verify(secret, code, now) {
+      return cms_admin_security(context, conn, csrf, "Código 2FA inválido");
+    }
+    let dp = List[DbValue](); push(ref dp, db_int(uid));
+    let _d = pgf_run(conn, "DELETE FROM seedpress_user_totp WHERE user_id = $1", dp);
+    let _c = pgf_run(conn, "DELETE FROM seedpress_login_challenges WHERE user_id = $1", dp);
+    let _a = cms_audit(conn, uid, "totp.disabled", "user", uid, "");
+    return cms_redirect("/admin/security");
+  }
+  return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Ação inválida");
 }
 
 // ---- public contact form and admin inbox ----------------------------------
@@ -5605,6 +6027,9 @@ pub fn cms_handler_known(handler: string) -> bool {
       handler == "cms.admin.analytics.save" ||
       handler == "cms.admin.analytics.export" ||
       handler == "cms.admin.audit" ||
+      handler == "cms.admin.audit.save" ||
+      handler == "cms.admin.security" ||
+      handler == "cms.admin.security.save" ||
       handler == "cms.admin.messages" ||
       handler == "cms.admin.messages.save" ||
       handler == "cms.admin.export" ||
@@ -5729,7 +6154,16 @@ pub fn cms_handle(handler: string, context: WebRequestContext, conn: int,
   if handler == "cms.admin.analytics.export" {
     return cms_admin_analytics_export(conn, context);
   }
-  if handler == "cms.admin.audit" { return cms_admin_audit(conn, csrf); }
+  if handler == "cms.admin.audit" { return cms_admin_audit(conn, csrf, ""); }
+  if handler == "cms.admin.audit.save" {
+    return cms_admin_audit_save(context, conn, have_csrf, csrf, csrf_hash);
+  }
+  if handler == "cms.admin.security" {
+    return cms_admin_security(context, conn, csrf, "");
+  }
+  if handler == "cms.admin.security.save" {
+    return cms_admin_security_save(context, conn, have_csrf, csrf, csrf_hash);
+  }
   if handler == "cms.admin.messages" { return cms_admin_messages(conn, csrf, ""); }
   if handler == "cms.admin.messages.save" {
     return cms_admin_messages_save(context, conn, have_csrf, csrf, csrf_hash);

@@ -480,6 +480,31 @@ fn auth_server_contact_page(db: int, context: WebRequestContext,
   content_type = page.content_type; body = page.body;
 }
 
+fn auth_server_start_session(db: int, user_id: int, secure: bool,
+    ref headers: List[string], ref status: int, ref reason: string,
+    ref content_type: string, ref body: string) {
+  let new_session = ""; let new_csrf = "";
+  if !make_token(ref new_session) || !make_token(ref new_csrf) {
+    status = 500; reason = "Internal Server Error"; body = "Auth error"; return;
+  }
+  match web_auth_postgres_libpq_session_create(db, user_id, new_session,
+      new_csrf, time_now_seconds(), AUTH_TTL) {
+    Result.Ok(expiry_value) => {
+      match web_auth_session_cookie(new_session, AUTH_TTL, secure) {
+        Result.Ok(cookie_value) => {
+          http_header_add(ref headers, "Set-Cookie", cookie_value);
+          set_cookie(ref headers, "seedweb_csrf", new_csrf, AUTH_TTL, secure);
+          status = 303; reason = "See Other";
+          http_header_add(ref headers, "Location", "/");
+          body = "";
+        }
+        Result.Err(error) => { status = 500; reason = "Internal Server Error"; body = "Session error"; }
+      }
+    }
+    Result.Err(error) => { status = 500; reason = "Internal Server Error"; body = "Session error"; }
+  }
+}
+
 fn handle(db: int, secure: bool, trusted_proxy: string,
     socket: file, request: HttpRequest,
     registry: WebModuleRegistry, oidc: WebAuthOidcConfig,
@@ -717,31 +742,71 @@ fn handle(db: int, secure: bool, trusted_proxy: string,
               if !limit_reset {
                 status = 503; reason = "Service Unavailable";
                 body = "Login service unavailable";
-              } else {
-                let new_session = ""; let new_csrf = "";
-                if !make_token(ref new_session) || !make_token(ref new_csrf) {
+              } else if cms_2fa_confirmed(db, id) {
+                let challenge = "";
+                if !make_token(ref challenge) {
                   status = 500; reason = "Internal Server Error"; body = "Auth error";
+                } else if !cms_2fa_challenge_create(db, id, challenge) {
+                  status = 503; reason = "Service Unavailable"; body = "Two-factor service unavailable";
                 } else {
-                  match web_auth_postgres_libpq_session_create(db, id, new_session,
-                      new_csrf, time_now_seconds(), AUTH_TTL) {
-                    Result.Ok(expiry_value) => {
-                      match web_auth_session_cookie(new_session, AUTH_TTL, secure) {
-                        Result.Ok(cookie_value) => {
-                          http_header_add(ref headers, "Set-Cookie", cookie_value);
-                          set_cookie(ref headers, "seedweb_csrf", new_csrf,
-                              AUTH_TTL, secure);
-                          status = 303; reason = "See Other";
-                          http_header_add(ref headers, "Location", "/");
-                          body = "";
-                        }
-                        Result.Err(error) => { status = 500; reason = "Internal Server Error"; body = "Session error"; }
-                      }
-                    }
-                    Result.Err(error) => { status = 500; reason = "Internal Server Error"; body = "Session error"; }
-                  }
+                  set_cookie(ref headers, "seedweb_2fa", challenge, 300, secure);
+                  status = 303; reason = "See Other";
+                  http_header_add(ref headers, "Location", "/login/2fa");
+                  body = "";
                 }
+              } else {
+                auth_server_start_session(db, id, secure, ref headers,
+                    ref status, ref reason, ref content_type, ref body);
               }
             }
+          }
+        }
+      } else if handler == "login.2fa" {
+        let challenge = "";
+        let have_challenge = web_auth_cookie_token(cookies, "seedweb_2fa",
+            ref challenge);
+        if !have_challenge {
+          status = 303; reason = "See Other";
+          http_header_add(ref headers, "Location", "/login");
+          body = "";
+        } else {
+          let page = cms_login_2fa_page(db, challenge, "");
+          status = page.status; reason = page.reason;
+          content_type = page.content_type; body = page.body;
+        }
+      } else if handler == "login.2fa.submit" {
+        let submitted = ""; let code = "";
+        let fields = field(request.body, "csrf", ref submitted) &&
+            field(request.body, "code", ref code);
+        let challenge = "";
+        let have_challenge = web_auth_cookie_token(cookies, "seedweb_2fa",
+            ref challenge);
+        let csrf_ok = false;
+        if have_challenge && len(submitted) > 0 {
+          match web_auth_token_hash(challenge) {
+            Result.Ok(hash) => { csrf_ok = web_auth_token_matches(submitted, hash); }
+            Result.Err(error) => { csrf_ok = false; }
+          }
+        }
+        if !form_content_type(request.headers) || !fields || !csrf_ok {
+          status = 403; reason = "Forbidden"; body = "Invalid request";
+        } else {
+          let verified_user = 0;
+          let rc = cms_2fa_challenge_verify(db, challenge, code,
+              ref verified_user);
+          if rc == 0 {
+            clear_cookie(ref headers, "seedweb_2fa", secure);
+            auth_server_start_session(db, verified_user, secure, ref headers,
+                ref status, ref reason, ref content_type, ref body);
+          } else if rc == 1 {
+            clear_cookie(ref headers, "seedweb_2fa", secure);
+            status = 303; reason = "See Other";
+            http_header_add(ref headers, "Location", "/login");
+            body = "";
+          } else {
+            let page = cms_login_2fa_page(db, challenge, "__invalid__");
+            status = 401; reason = "Unauthorized";
+            content_type = page.content_type; body = page.body;
           }
         }
       } else if handler == "logout" {

@@ -44,13 +44,13 @@
   - public: `layout.html` (`<!--CONTENT-->`), `home.html`, `page.html`/`post.html`
     (`<!--BODY-->`), `blog.html`, `archive.html`, `search.html`, `login.html`,
     `forgot_password.html`, `reset_password.html`, `contact.html`,
-    `favicon.svg`, `style.css`.
+    `login_2fa.html`, `favicon.svg`, `style.css`.
   - admin: `admin_dashboard.html`, `admin_page_form.html`,
     `admin_post_form.html`, `admin_settings.html`, `admin_media.html`,
     `admin_taxonomies.html`, `admin_menus.html`, `admin_users.html`,
     `admin_revisions.html`, `admin_analytics.html`, `admin_audit.html`,
-    `admin_import.html`, `admin_messages.html`, `admin_editor.js`,
-    `admin_media.js`.
+    `admin_import.html`, `admin_messages.html`, `admin_security.html`,
+    `admin_editor.js`, `admin_media.js`.
 - `src/smtp/`, `src/tls/`, `src/x509/`, `src/mlkem/`, `src/mem/`, `src/ecdsa/`
   — vendored `seed-libs` TLS/SMTP dependencies used for reset email delivery.
 - `src/sync/` — vendored `seed-libs/sync` shared memory/atomics used by the
@@ -84,6 +84,8 @@
 | `seedpress_audit_log` | admin action audit rows (user, action, target, time) |
 | `seedpress_password_resets` | one-time hashed password reset tokens (30 min) |
 | `seedpress_contact_messages` | public contact form messages (name/email/subject/body, status new/read, hashed client key, timestamps; migration `cms-contact-v4`) |
+| `seedpress_user_totp` | per-user TOTP secret + confirmed flag (migration `cms-security-v6`) |
+| `seedpress_login_challenges` | hashed short-lived 2FA login challenges with attempt counter (5 min, max 5) |
 | `seedpress_page_translations` / `seedpress_post_translations` | per-locale translated title/body/excerpt/meta rows (migration `cms-i18n-v3`) |
 
 ## Routes and permissions
@@ -93,7 +95,7 @@
 | `GET /`, `/blog`, `/blog/:slug`, `/pages/:slug`, `/search`, `/category/:slug`, `/tag/:slug` | public CMS (default locale) | none |
 | `GET /en`, `/en/blog`, `/en/blog/:slug`, `/en/pages/:slug`, `/en/search`, `/en/category/:slug`, `/en/tag/:slug` (and `/pt-br/...`) | same handlers with locale prefix | none |
 | `GET /media/:name`, `/style.css`, `/admin-editor.js`, `/admin-media.js`, `/favicon.svg`, `/sitemap.xml`, `/robots.txt` | public assets | none |
-| `GET/POST /login`, `POST /logout` | identity | public / signed-in + CSRF |
+| `GET/POST /login`, `GET/POST /login/2fa`, `POST /logout` | identity (2FA challenge handled in `main.sd` + `cms_login_2fa_page`) | public / signed-in + CSRF |
 | `GET/POST /forgot-password` | request reset email (generic response) | public |
 | `GET/POST /contact`, `/en/contact`, `/pt-br/contact` | public contact form + CSRF/antispam (handled in `main.sd` with `cms_contact_*`) | public (CSRF cookie) |
 | `GET/POST /reset-password` | one-time token reset | public (capability token) |
@@ -108,3 +110,5 @@
 | `GET/POST /admin/import` | JSON/WXR/Markdown content import (dry-run + confirm) | `cms.write` |
 | `GET/POST /admin/messages` | contact messages inbox (read/unread/delete) | `cms.write` |
 | `GET/POST /admin/users` | users, roles, status, sessions, reset links | `cms.users` |
+| `GET/POST /admin/audit` | audit log, retention setting and prune | `cms.users` |
+| `GET/POST /admin/security` | own-account TOTP enrollment/confirm/disable | `cms.read` |

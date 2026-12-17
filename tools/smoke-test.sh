@@ -39,6 +39,19 @@ login() {
 }
 csrf_of() { awk '$6=="seedweb_csrf"{print $7}' "$1" | tail -1; }
 sql() { podman exec "$PG" psql -U seedpress -d seedpress -tAc "$1"; }
+totp_code() {
+  python3 - "$1" << 'PY'
+import base64, hmac, hashlib, struct, sys, time
+sec = sys.argv[1].strip().upper().replace(" ", "")
+sec += "=" * ((8 - len(sec) % 8) % 8)
+key = base64.b32decode(sec)
+step = int(time.time()) // 30
+digest = hmac.new(key, struct.pack(">Q", step), hashlib.sha1).digest()
+off = digest[-1] & 15
+code = (struct.unpack(">I", digest[off:off+4])[0] & 0x7fffffff) % 1000000
+print(f"{code:06d}")
+PY
+}
 
 cd "$ROOT"
 [ -x build/seedpress ] || bash tools/build.sh >/dev/null || fail "build failed"
@@ -276,6 +289,14 @@ expect_code 403 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/pages
 expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/users"
 expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/audit"
 grep -q 'Log de auditoria' "$WORK/body" || fail "audit page missing"
+expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/audit" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'action=save_retention' --data-urlencode 'retention_days=30'
+[ "$(sql "select value from seedpress_settings where key='audit_retention_days'")" = 30 ] || fail "audit retention not saved"
+old_audit=$(( $(date +%s) - 40 * 86400 ))
+sql "insert into seedpress_audit_log (user_id, action, target_type, target_id, detail, created_at) values (0, 'audit.old.test', 'test', 0, '', $old_audit)" >/dev/null
+expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/audit" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'action=prune'
+[ "$(sql "select count(*) from seedpress_audit_log where action='audit.old.test'")" = 0 ] || fail "audit prune kept old row"
 expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/users" \
   --data-urlencode "csrf=$csrf" --data-urlencode 'action=create' \
   --data-urlencode 'email=reset-target@example.test' --data-urlencode 'display_name=Reset Target' \
@@ -294,6 +315,39 @@ expect_code 400 -X POST "http://127.0.0.1:$PORT/reset-password" \
   --data-urlencode "token=${reset_url##*token=}" --data-urlencode 'password=seedpress-new-pass' --data-urlencode 'password2=seedpress-new-pass'
 login "$WORK/new.jar" reset-target@example.test seedpress-new-pass
 expect_code 403 -b "$WORK/new.jar" "http://127.0.0.1:$PORT/admin/users"
+# ---- 2FA TOTP enrollment, login challenge, wrong code, disable ------------
+expect_code 200 -b "$WORK/new.jar" "http://127.0.0.1:$PORT/admin/security"
+grep -q 'Configurar 2FA' "$WORK/body" || fail "security page missing 2FA setup"
+rcsrf=$(csrf_of "$WORK/new.jar")
+expect_code 303 -b "$WORK/new.jar" -X POST "http://127.0.0.1:$PORT/admin/security" \
+  --data-urlencode "csrf=$rcsrf" --data-urlencode 'action=begin'
+secret=$(sql "select secret from seedpress_user_totp where user_id=$new_uid")
+[ -n "$secret" ] || fail "2FA secret not stored"
+code=$(totp_code "$secret")
+wrong="000000"; [ "$code" = "$wrong" ] && wrong="111111"
+expect_code 422 -b "$WORK/new.jar" -X POST "http://127.0.0.1:$PORT/admin/security" \
+  --data-urlencode "csrf=$rcsrf" --data-urlencode 'action=confirm' --data-urlencode "code=$wrong"
+expect_code 303 -b "$WORK/new.jar" -X POST "http://127.0.0.1:$PORT/admin/security" \
+  --data-urlencode "csrf=$rcsrf" --data-urlencode 'action=confirm' --data-urlencode "code=$code"
+[ "$(sql "select confirmed from seedpress_user_totp where user_id=$new_uid")" = 1 ] || fail "2FA not confirmed"
+login "$WORK/2fa.jar" reset-target@example.test seedpress-new-pass
+expect_code 200 -b "$WORK/2fa.jar" "http://127.0.0.1:$PORT/login/2fa"
+grep -q 'name="code"' "$WORK/body" || fail "2FA login form missing"
+T2CSRF=$(sed -n -e "s/.*name=\"csrf\" value=\"\([^\"]*\)\".*/\1/p" "$WORK/body" | head -1)
+[ -n "$T2CSRF" ] || fail "2FA challenge csrf missing"
+wrong="000000"; [ "$(totp_code "$secret")" = "$wrong" ] && wrong="111111"
+expect_code 401 -b "$WORK/2fa.jar" -X POST "http://127.0.0.1:$PORT/login/2fa" \
+  --data-urlencode "csrf=$T2CSRF" --data-urlencode "code=$wrong"
+code2=$(totp_code "$secret")
+expect_code 303 -b "$WORK/2fa.jar" -c "$WORK/2fa.jar" -X POST "http://127.0.0.1:$PORT/login/2fa" \
+  --data-urlencode "csrf=$T2CSRF" --data-urlencode "code=$code2"
+grep -q 'seedweb_session' "$WORK/2fa.jar" || fail "2FA did not create session"
+expect_code 200 -b "$WORK/2fa.jar" "http://127.0.0.1:$PORT/admin"
+rcsrf=$(csrf_of "$WORK/2fa.jar")
+code3=$(totp_code "$secret")
+expect_code 303 -b "$WORK/2fa.jar" -X POST "http://127.0.0.1:$PORT/admin/security" \
+  --data-urlencode "csrf=$rcsrf" --data-urlencode 'action=disable' --data-urlencode "code=$code3"
+[ "$(sql "select count(*) from seedpress_user_totp where user_id=$new_uid")" = 0 ] || fail "2FA not disabled"
 admin_id=$(sql "select id from seedweb_users where email='admin@example.test'")
 expect_code 422 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/users" \
   --data-urlencode "csrf=$csrf" --data-urlencode 'action=status' --data-urlencode "id=$admin_id" --data-urlencode 'active=0'
@@ -470,5 +524,5 @@ stored_body=$(sql "select body from seedpress_pages where slug='equipe-renomeada
 printf '%s' "$stored_body" | grep -q '\*\*dedicada\*\*' || fail "markdown not stored in database"
 {
   echo "seedpress-smoke-test $(date -Is) ok"
-  echo "public + i18n(content/UI/routing/pt-BR/en) + SEO/sitemap/robots + settings/theme + lifecycle(markdown/preview/revisions/trash/schedule/301) + taxonomies/search/menu + media + RBAC(users/reset) + XSS/CSRF + analytics(filters/export/retention)/audit + import(json/wxr/markdown) + contact(csrf/antispam/moderation) + cache(html/template/i18n)/prune + export + DB persistence"
+  echo "public + i18n(content/UI/routing/pt-BR/en) + SEO/sitemap/robots + settings/theme + lifecycle(markdown/preview/revisions/trash/schedule/301) + taxonomies/search/menu + media + RBAC(users/reset) + XSS/CSRF + analytics(filters/export/retention)/audit(retention)/2fa + import(json/wxr/markdown) + contact(csrf/antispam/moderation) + cache(html/template/i18n)/prune + export + DB persistence"
 } | tee "$ROOT/build/smoke-latest.txt"

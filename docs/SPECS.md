@@ -338,6 +338,29 @@ Implemented deviations/details from the target above:
   Public templates use `{{t_*}}` keys from the TSV catalogs; admin UI remains
   pt-BR for now.
 
+### 2FA + audit retention addition (v6, implemented 2026-12-17)
+
+- Migration `cms-security-v6` adds `seedpress_user_totp(user_id PK, secret,
+  confirmed, created_at, confirmed_at)`, `seedpress_login_challenges(token_hash
+  PK, user_id, expires_at, attempts, created_at)` and setting
+  `audit_retention_days=90`.
+- TOTP helpers in `cms.sd`: base32 encode/decode, HMAC-SHA1, RFC 6238 6-digit
+  codes with 30 s step and ±1 window (`cms_totp_new_secret`, `cms_totp_verify`).
+- `/admin/security` (`cms.read`, own account): begin generates pending secret
+  and shows secret + `otpauth://` URI; confirm verifies code and sets
+  confirmed; cancel removes pending; disable requires a valid current code and
+  deletes the secret/challenges. Actions audited (`totp.begin/confirm/cancel/
+  enabled/disabled`).
+- Login: after password auth, if confirmed TOTP exists, creates a hashed
+  challenge token (5 min TTL), sets HttpOnly `seedweb_2fa` cookie and redirects
+  `/login/2fa`; GET renders localized form; POST requires double-submit CSRF,
+  verifies TOTP via challenge join with active user, increments attempts on
+  wrong codes (max 5 then invalidates), and only then creates the session.
+  No recovery codes or admin reset flow yet.
+- Audit retention: `/admin/audit` form saves `audit_retention_days` (1..3650)
+  and prunes rows older than retention (`cms.users` + CSRF, audited
+  `audit.retention`/`audit.prune`).
+
 ### Analytics filters/export/retention addition (v5, implemented 2026-12-17)
 
 - Migration `cms-settings-v5` inserts setting `analytics_retention_days=30`

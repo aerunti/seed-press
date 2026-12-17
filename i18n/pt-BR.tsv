@@ -83,3 +83,10 @@ contact_sent	Mensagem recebida! Responderemos o mais breve possível.
 contact_error	Verifique os campos obrigatórios e tente novamente.
 contact_error_rate	Muitas mensagens deste endereço. Tente novamente mais tarde.
 footer_contact	Contato
+login_2fa_eyebrow	Verificação em duas etapas
+login_2fa_title	Código do autenticador
+login_2fa_intro	Informe o código de 6 dígitos do seu aplicativo autenticador.
+login_2fa_code	Código
+login_2fa_submit	Verificar
+login_2fa_invalid	Código inválido ou sessão expirada.
+login_2fa_back	← Voltar ao login

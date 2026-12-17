@@ -90,9 +90,10 @@ and extended smoke/load evidence. SMTP reset delivery (verified end-to-end with 
 (JSON/WXR/Markdown front matter), cache pruning and PostgreSQL connection
 pooling are now implemented too. The public contact form (CSRF/antispam/storage/moderation) is implemented too.
 Analytics filters/export/retention/compaction are implemented too. Still
-pending from this PRD: comments, admin-UI full catalog translation/2FA,
-additional locales beyond pt-BR/en, extension/theme API, referrer/UTM and
-external analytics snippet, external security audit and production
+2FA TOTP and audit retention are implemented too. Still pending from this
+PRD: comments, admin-UI full catalog translation, additional locales beyond
+pt-BR/en, extension/theme API, referrer/UTM and external analytics snippet,
+2FA recovery codes/admin reset, external security audit and production
 validation.
 
 ## 4. Competitive comparison (qualitative)

@@ -177,3 +177,17 @@ These are admin/CLI paths and do not change public cached (`/`) or dynamic
 (`/search`) request paths; previous load numbers remain representative. Smoke
 covers 7d/30d filters, JSON/CSV exports, retention validation/save, dashboard
 compaction preserving `.days` summaries, and the CLI compaction path.
+
+## Note — 2FA TOTP and audit retention (2026-12-17)
+
+Migration `cms-security-v6` adds `seedpress_user_totp`,
+`seedpress_login_challenges` and `audit_retention_days` (default 90).
+`/admin/security` lets any signed-in CMS user enroll/confirm/disable TOTP
+(RFC 6238, 6 digits, 30 s step, ±1 window); login with 2FA stores a hashed
+short-lived challenge (5 min, max 5 attempts) and creates the session only
+after the TOTP code is verified. `/admin/audit` supports saving retention days
+and pruning older rows (`cms.users` + CSRF, audited). These admin/login paths
+do not change public cached (`/`) or dynamic (`/search`) request numbers; smoke
+covers enrollment, wrong-code rejection, challenge login, disable and audit
+retention/prune. No backup/recovery codes or admin reset of another user's 2FA
+yet.

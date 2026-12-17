@@ -7,6 +7,22 @@
       <p class="muted">Últimas 100 ações administrativas registradas (sem senhas ou segredos).</p>
     </div>
   </div>
+  {{#if error}}<p class="alert error">{{error}}</p>{{/if}}
+  <div class="surface form-card" style="margin-bottom:1.2rem">
+    <h2>Retenção da auditoria</h2>
+    <p class="muted small">Ações mais antigas que o número de dias configurado podem ser removidas manualmente (o log não guarda senhas ou segredos).</p>
+    <form method="post" action="/admin/audit">
+      <input type="hidden" name="csrf" value="{{csrf}}">
+      <input type="hidden" name="action" value="save_retention">
+      <label>Dias de retenção (1..3650) <input type="number" name="retention_days" min="1" max="3650" value="{{audit_retention_days}}" required></label>
+      <div class="form-actions"><button class="btn" type="submit">Salvar retenção</button></div>
+    </form>
+    <form method="post" action="/admin/audit" style="margin-top:.8rem">
+      <input type="hidden" name="csrf" value="{{csrf}}">
+      <input type="hidden" name="action" value="prune">
+      <div class="form-actions"><button class="btn ghost danger" type="submit">Podar ações antigas agora</button></div>
+    </form>
+  </div>
   <div class="surface panel">
     <ul class="admin-list">
       {{#each entry}}<li><div><span class="item-title">{{entry.action}}</span><code>{{entry.created_at}} · {{entry.author}} · {{entry.target}}</code>{{#if entry.detail}}<span class="muted small">{{entry.detail}}</span>{{/if}}</div></li>{{/each}}

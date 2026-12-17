@@ -1,0 +1,50 @@
+<section class="admin">
+  <p><a class="text-link" href="/admin">← Voltar ao painel</a></p>
+  <div class="admin-head">
+    <div>
+      <p class="eyebrow">Segurança</p>
+      <h1>Autenticação em dois fatores (TOTP)</h1>
+      <p class="muted">Proteja sua conta com um aplicativo autenticador (Google Authenticator, Aegis, 1Password, etc.).</p>
+    </div>
+  </div>
+  {{#if error}}<p class="alert error">{{error}}</p>{{/if}}
+  {{#if totp_enabled}}
+  <div class="surface panel">
+    <p class="alert">2FA está ativado nesta conta. Para entrar, será pedido o código de 6 dígitos após a senha.</p>
+    <form method="post" action="/admin/security">
+      <input type="hidden" name="csrf" value="{{csrf}}">
+      <input type="hidden" name="action" value="disable">
+      <label>Código atual para desativar <input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></label>
+      <div class="form-actions"><button class="btn ghost danger" type="submit">Desativar 2FA</button></div>
+    </form>
+  </div>
+  {{/if}}
+  {{#if totp_pending}}
+  <div class="surface panel">
+    <p class="alert">Adicione esta chave secreta no seu aplicativo autenticador e confirme com o código gerado.</p>
+    <p>Chave secreta: <code>{{totp_secret}}</code></p>
+    <p class="muted small">URI otpauth: <code>{{totp_uri}}</code></p>
+    <form method="post" action="/admin/security">
+      <input type="hidden" name="csrf" value="{{csrf}}">
+      <input type="hidden" name="action" value="confirm">
+      <label>Código de 6 dígitos <input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></label>
+      <div class="form-actions"><button class="btn" type="submit">Confirmar e ativar</button></div>
+    </form>
+    <form method="post" action="/admin/security" style="margin-top:.8rem">
+      <input type="hidden" name="csrf" value="{{csrf}}">
+      <input type="hidden" name="action" value="cancel">
+      <div class="form-actions"><button class="btn ghost" type="submit">Cancelar</button></div>
+    </form>
+  </div>
+  {{/if}}
+  {{#if totp_start}}
+  <div class="surface panel">
+    <p class="alert">2FA não está ativado.</p>
+    <form method="post" action="/admin/security">
+      <input type="hidden" name="csrf" value="{{csrf}}">
+      <input type="hidden" name="action" value="begin">
+      <div class="form-actions"><button class="btn" type="submit">Configurar 2FA</button></div>
+    </form>
+  </div>
+  {{/if}}
+</section>

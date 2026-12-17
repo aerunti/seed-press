@@ -55,6 +55,9 @@ Read this file before working on SeedPress.
 - Templates/i18n use the shared-memory slot cache; keep slot names bounded,
   bump via `cms_cache_bump()` on invalidating mutations, and fall back to disk
   on overflow. Never cache request-specific/user content in shared slots.
+- 2FA: never log TOTP secrets/codes; challenges are hashed, single-use, 5 min,
+  5 attempts max; session creation must stay after TOTP verification. Audit
+  prune requires `cms.users` + CSRF and must keep audit details secret-free.
 - Contact form writes use double-submit CSRF, honeypot, signed fill-time proof
   and per-IP-hash rate limit; never cache `/contact*` or store raw IPs; admin
   moderation requires `cms.write` + CSRF.

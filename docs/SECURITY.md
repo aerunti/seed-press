@@ -182,6 +182,22 @@ do not open a connection. Cache pruning removes only `.html` files in
 `SEEDPRESS_CACHE_DIR` on admin mutation redirects (`cms_cache_bump`); keep that
 directory writable only by the service account and gitignored.
 
+## 2FA and audit retention security note (2026-12-17)
+
+TOTP uses RFC 6238 (HMAC-SHA1, 6 digits, 30 s step, ±1 window) with secrets
+generated from 160 random bits and shown only to the signed-in account owner
+in the enrollment step. TOTP secrets are stored as Base32 text in
+`seedpress_user_totp` (no column encryption yet; protect DB dumps/backups and
+consider encryption at rest/key management for higher-risk deployments). Login
+challenges store only a SHA-256 hash of a 256-bit random cookie token, expire
+in 5 minutes, allow at most 5 attempts, require an active user and confirmed
+TOTP row, and are single-use; the session cookie is issued only after TOTP
+verification. The 2FA form uses double-submit CSRF over the HttpOnly challenge
+cookie. There are no recovery codes or admin reset flow yet — losing the device
+currently requires DB intervention. Audit prune deletes rows older than the
+configured retention (`cms.users` + CSRF, itself audited) and cannot remove
+secrets because audit details avoid passwords/TOTP secrets.
+
 ## Analytics export/retention note (2026-12-17)
 
 `/admin/analytics` view and JSON/CSV export require `cms.read`; export includes

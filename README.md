@@ -36,8 +36,9 @@ x86-64, PostgreSQL, loopback HTTP behind a TLS reverse proxy.
   random stored names, local `data/media` (override `MEDIA_DIR`), `/media/:name`
   serving, alt text and post featured image.
 - **Auth + RBAC** from SeedWeb: local password login (Argon2id), revocable
-  sessions, CSRF protection, optional OIDC, login rate limit, security headers
-  (CSP, frame deny, referrer policy). Routes/permissions:
+  sessions, CSRF protection, optional OIDC, login rate limit, optional TOTP 2FA
+  (`/admin/security`, RFC 6238 with short-lived login challenge), security
+  headers (CSP, frame deny, referrer policy). Routes/permissions:
   - `admin` role: `cms.read`, `cms.write`, `cms.settings`, `cms.users`.
   - `editor` role: `cms.read`, `cms.write` (settings/users return 403).
 - **Contact form**: public `/contact` (localized `/en/contact`, `/pt-br/contact`)
@@ -66,6 +67,8 @@ x86-64, PostgreSQL, loopback HTTP behind a TLS reverse proxy.
   (`seedpress_page_translations`, `seedpress_post_translations`), locale
   editing links in the admin content form, localized lists/archives/search and
   sitemap entries, and a language switcher in the public layout.
+- **Audit log**: admin actions in `seedpress_audit_log` with `/admin/audit`
+  (`cms.users`), configurable retention days and manual prune.
 - **Theme/customization**: site name, tagline, URL, `#RRGGBB` theme color,
   font family (`system`/`serif`/`mono`), logo URL, favicon URL, social image,
   hero/footer/blog text — plus editable templates under `templates/`.
@@ -216,10 +219,12 @@ while running need an admin action or restart).
   `excerpt`, `meta_title`, `meta_description`, `date`, `categories`, `tags`);
   no external media download, 500 KB per import, dry-run + explicit
   confirmation. Full database restore is via `tools/restore.sh`/`pg_dump`.
-- No comments (native moderated or external), 2FA, RSS, referrer/UTM analytics,
-  external analytics snippet or extension/theme API yet; contact form messages
-  are stored in PostgreSQL and must be checked in `/admin/messages` (no e-mail
-  notification).
+- No comments (native moderated or external), RSS, referrer/UTM analytics,
+  external analytics snippet, admin UI TSV translation or extension/theme API
+  yet; contact form messages are stored in PostgreSQL and must be checked in
+  `/admin/messages` (no e-mail notification). 2FA has no backup/recovery codes
+  or admin-side reset for another user yet; TOTP secrets are stored in the DB
+  (restrict DB access/encryption at rest).
 - Public HTML cache is file-backed (`data/cache/`); old `.html` files are
   pruned on admin mutations. Template/i18n files are cached in a process-local
   shared page that is invalidated on admin mutations/restart; template edits
