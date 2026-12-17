@@ -74,8 +74,9 @@ Read this file before working on SeedPress.
   script URLs. GA4 init must stay a local JS route with validated ID (no inline
   script). UTM/referrer storage keeps only sanitized components/host.
 - Themes: only trusted local files under `SEEDPRESS_THEMES_DIR`; keep theme
-  slug validation/path allowlist, activation under `cms.settings` + CSRF and
-  cache bump; never add archive upload/extraction without a new security review.
+  slug validation/path allowlist, ZIP upload limits/allowlist before writes,
+  activation under `cms.settings` + CSRF and cache bump; never add archive
+  extraction outside the validated stored-ZIP parser without a new review.
 - Comments stay disabled by default; submissions are pending until approved,
   rendered escaped, never cached, and moderated under `cms.write` + CSRF.
 - 2FA: never log TOTP secrets/codes/recovery codes; recovery codes are hashed,

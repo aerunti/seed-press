@@ -84,8 +84,10 @@ x86-64, PostgreSQL, loopback HTTP behind a TLS reverse proxy.
   signature (HTTP/HTTPS, 3 s timeout, failures logged only). In-process plugin
   API and theme upload/marketplace are not implemented.
 - **Local themes**: `/admin/themes` (`cms.settings`) lists local packages under
-  `themes/<slug>/` (`theme.toml` + optional `templates/` overrides) and lets
-  administrators activate one; activation is audited and invalidates caches.
+  `themes/<slug>/` (`theme.toml` + optional `templates/` overrides), supports
+  secure uncompressed ZIP upload/validation (`theme.toml` + allowlisted
+  `templates/`, ≤256 KB, no traversal/duplicates/compression) and activation;
+  actions are audited and invalidate caches.
   `SEEDPRESS_THEMES_DIR` overrides the themes directory. No remote marketplace
   or runtime plugin/hook API yet.
 - **Theme/customization**: site name, tagline, URL, `#RRGGBB` theme color,
@@ -245,7 +247,7 @@ while running need an admin action or restart).
   confirmation. Full database restore is via `tools/restore.sh`/`pg_dump`.
 - No external comment integration (webhooks can be used), RSS,
   runtime plugin/hook/extension API yet (local theme packages with template
-  overrides exist); only pt-BR/en UI catalogs exist (admin templates and common
+  overrides, ZIP upload/validation and event webhooks exist); only pt-BR/en UI catalogs exist (admin templates and common
   validation errors are translated); contact/comments are moderated in
   `/admin/messages` and `/admin/comments` and can notify via SMTP. 2FA includes 8 single-use hashed
   recovery codes and admin reset for another user in `/admin/users`; TOTP

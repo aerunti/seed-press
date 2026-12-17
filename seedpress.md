@@ -262,7 +262,7 @@ delta/earlier runs documented in `docs/LOAD_TEST.md`).
 ## Known limitations / pending roadmap
 
 Additional locales beyond pt-BR/en, RSS/privacy helpers, in-process plugin API
-and theme upload/marketplace, media post-processing/malware scan, external
+and public theme marketplace, media post-processing/malware scan, external
 security audit and production validation. Markdown subset has no raw HTML, tables, footnotes or image
 resizing. SMTP reset delivery is wired via env (`SEEDPRESS_SMTP_*`, implicit
 TLS only, CA file) and verified end-to-end by `tools/smtp-test.sh`;
