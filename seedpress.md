@@ -1,59 +1,79 @@
 ---
 name: seedpress
-description: Practical guide for AI agents working on SeedPress (Seed + SeedWeb CMS): architecture, data model, routes/RBAC, admin/WYSIWYG Markdown flow, customization, build/migrate/bootstrap/tests, and security rules.
+description: Practical guide for AI agents working on SeedPress (Seed + SeedWeb CMS): architecture, data model, routes/RBAC, admin/WYSIWYG Markdown flow, media/SEO/users/analytics, customization, build/migrate/bootstrap/tests, and security rules.
 ---
 
 # SeedPress AI agent skill
 
 SeedPress is a basic CMS built on Seed + SeedWeb: an institutional site
 template (predefined briefing/layout), pages and blog posts stored in
-PostgreSQL as Markdown, an authenticated admin with RBAC, and theme settings.
-It is an MVP/adaptable starting point, not a hardened product release.
+PostgreSQL as Markdown, an authenticated admin with RBAC, a media library,
+editorial workflow, SEO and theme settings. It is an adaptable starting point,
+not a hardened stable release.
 
-Read this file, `docs/PRD.md` (product priorities), `docs/SPECS.md`
-(technical target contracts), `docs/ROADMAP.md` (sequence/gates) and
+Read this file, `docs/PRD.md`, `docs/SPECS.md`, `docs/ROADMAP.md` and
 `docs/SECURITY.md` before changing code. Read `docs/ADMIN.md` for
-account/bootstrap procedures and `docs/CODEMAP.md` for the file/route map.
+account/bootstrap/backup operations and `docs/CODEMAP.md` for the file/route
+map.
 
 ## Project layout
 
-- `src/main.sd` — server entry point (from SeedWeb generated starter): applies
-  identity + CMS migrations, opens one DB connection per request, loads
-  session/permissions, resolves routes via `WebModuleRegistry`, dispatches
-  handlers to `cms_handle`, writes responses with security headers.
+- `src/main.sd` — server entry point: applies identity + CMS migrations, opens
+  one DB connection per request, loads session/permissions, resolves routes via
+  `WebModuleRegistry`, dispatches handlers to `cms_handle`, adds security
+  headers (CSP, frame deny, referrer policy, nosniff, no-store) and records
+  public pageviews via `cms_analytics_record`.
 - `src/modules/cms.sd` — CMS module:
   - `cms_module_register`: module `cms` (depends on `identity`); permissions
-    `cms.read`, `cms.write`, `cms.settings`; public + admin routes.
-  - `cms_migrations_register`: migration `cms-initial` (version 1) creating
-    `seedpress_pages`, `seedpress_posts`, `seedpress_settings` and seeding the
-    default briefing content. Never edit applied migration SQL; add version 2+.
-  - `cms_markdown_html`: safe server-side Markdown → HTML renderer.
-  - `cms_handle`: public page rendering + admin CRUD/settings handlers.
-- `src/modules/identity.sd` — `/login` GET/POST, `/logout` POST, optional OIDC
-  routes from config.
+    `cms.read`, `cms.write`, `cms.settings`, `cms.users`; public/admin routes.
+  - `cms_migrations_register`: `cms-initial` (v1) and `cms-content-v2` (v2:
+    lifecycle/meta columns, revisions, redirects, categories/tags/mappings,
+    media, menu items, audit log, password resets, extra settings, admin
+    `cms.users` grant). Never edit applied migration SQL; add version 3+.
+  - Public: home/blog/page/post, archive/search, media, sitemap, robots,
+    favicon, login, password reset; safe `cms_markdown_html`; JSON-LD; analytics
+    dashboard; JSON export.
+  - Admin: content CRUD, preview, trash/restore, revisions/restore, media
+    upload/alt/delete, taxonomies, menus, users/roles/sessions/reset links,
+    settings/theme, analytics, export.
+- `src/analytics/` — vendored `seed-libs/analytics` package (raw log format and
+  stateless `analytics_append_event` helper).
+- `src/modules/identity.sd` — `/login`, `/logout`, optional OIDC routes.
 - `src/modules/operations.sd` — `/health/live`, `/health/ready`.
 - `templates/` — customizable application source:
-  - `layout.html` (contains `<!--CONTENT-->`), `home.html`, `page.html`,
-    `post.html` (`<!--BODY-->` marker), `blog.html`, `login.html`.
-  - `admin_dashboard.html`, `admin_page_form.html`, `admin_post_form.html`,
-    `admin_settings.html`, `admin_editor.js`, `style.css`.
+  - public: `layout.html` (`<!--CONTENT-->`), `home.html`, `page.html`/
+    `post.html` (`<!--BODY-->`), `blog.html`, `archive.html`, `search.html`,
+    `login.html`, `reset_password.html`, `favicon.svg`, `style.css`.
+  - admin: `admin_dashboard.html`, `admin_page_form.html`,
+    `admin_post_form.html`, `admin_settings.html`, `admin_media.html`,
+    `admin_taxonomies.html`, `admin_menus.html`, `admin_users.html`,
+    `admin_revisions.html`, `admin_analytics.html`, `admin_editor.js`,
+    `admin_media.js`.
 - `tools/` — `build.sh`, `migrate.sh`, `auth-bootstrap.sh`, `auth-server.sh`,
-  `smoke-test.sh`, `load-test.sh`, `load_client.sd`, config loader.
-- `examples/auth_server/bootstrap.sd` — creates users and roles
-  (`admin`/`editor`), enforces password length 12..1024 bytes.
+  `smoke-test.sh`, `load-test.sh`, `load_client.sd`, `backup.sh`,
+  `restore.sh`, `backup-drill.sh`, config/identity helpers.
+- `examples/auth_server/bootstrap.sd` — creates users/roles (`admin`/`editor`),
+  enforces password length 12..1024 bytes from stdin.
 - `src/<package>/` — vendored SeedWeb/seed-libs packages (`seed.lock`,
-  `VENDORED`). Do not make application changes there; put reusable changes in
-  seed-libs/seed-web first and re-vendor.
+  `VENDORED`, including `analytics`). Do not make application changes there;
+  put reusable changes in seed-libs/seed-web first and re-vendor.
 
 ## Data model
 
 - `seedpress_pages`: `id`, unique `slug`, `title`, `body` (Markdown),
-  `published` (0/1), `created_at`, `updated_at`.
-- `seedpress_posts`: `id`, unique `slug`, `title`, `excerpt`, `body`
-  (Markdown), `published`, `created_at`, `updated_at`.
+  `published`, `published_at` (nullable schedule), `deleted_at` (trash),
+  `created_by`/`updated_by`, `meta_title`, `meta_description`, `og_image`,
+  `created_at`/`updated_at`.
+- `seedpress_posts`: same as pages plus `excerpt` and `featured_media_id`.
 - `seedpress_settings`: `key` PK, `value`; keys: `site_name`, `tagline`,
-  `theme_color` (`#RRGGBB`), `hero_title`, `hero_text`, `footer_text`,
-  `blog_title`.
+  `site_url`, `theme_color` (`#RRGGBB`), `font_family` (`system`/`serif`/
+  `mono`), `logo_url`, `favicon_url`, `social_image`, `hero_title`,
+  `hero_text`, `footer_text`, `blog_title`, `default_locale` (`pt-BR`),
+  `supported_locales` (`pt-BR,en`).
+- Supporting tables: `seedpress_revisions`, `seedpress_redirects`,
+  `seedpress_categories`/`seedpress_tags` + `seedpress_post_categories`/
+  `seedpress_post_tags`, `seedpress_media`, `seedpress_menu_items`,
+  `seedpress_audit_log`, `seedpress_password_resets`.
 
 Slugs: lowercase `a-z`, `0-9`, hyphen; max 80; no leading/trailing hyphen.
 Limits in `cms.sd`: title 200 bytes, excerpt 500, body 100000, setting 500.
@@ -64,90 +84,123 @@ request data into SQL.
 
 | Route | Handler | Permission |
 |---|---|---|
-| `GET /`, `/blog`, `/blog/:slug`, `/pages/:slug`, `/style.css`, `/admin-editor.js` | public CMS | none |
-| `GET /admin` | dashboard | `cms.read` |
-| `GET /admin/pages/new`, `/admin/pages/edit`, `POST /admin/pages` | page CRUD | `cms.write` |
-| `GET /admin/posts/new`, `/admin/posts/edit`, `POST /admin/posts` | post CRUD | `cms.write` |
-| `GET/POST /admin/settings` | settings | `cms.settings` |
+| `GET /`, `/blog`, `/blog/:slug`, `/pages/:slug`, `/search`, `/category/:slug`, `/tag/:slug` | public CMS (default locale) | none |
+| `GET /en...` and `/pt-br...` variants (home/blog/post/page/search/category/tag) | same handlers with path locale | none |
+| `GET /media/:name`, `/style.css`, `/admin-editor.js`, `/admin-media.js`, `/favicon.svg`, `/sitemap.xml`, `/robots.txt` | public assets | none |
 | `GET/POST /login`, `POST /logout` | identity | public / signed-in + CSRF |
+| `GET/POST /reset-password` | one-time token reset | public capability token |
+| `GET/POST /admin/pages*`, `/admin/posts*` (incl. delete/restore, preview, revisions) | lifecycle | `cms.write` |
+| `GET /admin/media`, `POST /admin/media*` (upload/alt/delete) | media | `cms.write` |
+| `GET/POST /admin/taxonomies`, `/admin/menus` | taxonomies/nav | `cms.write` |
+| `GET/POST /admin/settings` | brand/theme/SEO | `cms.settings` |
+| `GET /admin`, `/admin/analytics`, `/admin/export` | dashboard/stats/export | `cms.read` |
+| `GET/POST /admin/users` | users/roles/status/sessions/reset links | `cms.users` (admin only) |
 | `GET /health/live`, `/health/ready` | operations | none |
 
-Roles created by bootstrap: `admin` = read + write + settings; `editor` = read
-+ write (denied settings with 403). Unauthenticated access to a protected route
-redirects `303` to `/login`. Admin POST handlers validate:
-- registry permission (via `WebModuleRegistry`),
-- signed-in session (loaded from DB per request),
-- `application/x-www-form-urlencoded` content type,
-- session CSRF token in the `seedweb_csrf` cookie matching `csrf_hash`,
-- submitted `csrf` form field matching `csrf_hash`.
+Roles: `admin` = read + write + settings + users; `editor` = read + write
+(settings/users return 403). Protected routes redirect guests `303` to
+`/login`. Admin POST handlers validate registry permission, signed-in session,
+`application/x-www-form-urlencoded` content-type, CSRF cookie + submitted token.
+`/reset-password` uses the unguessable single-use token as capability; keep
+tokens secret/short-lived. Login has persistent per-IP throttling.
 
-## Content editing (WYSIWYG → Markdown → HTML)
+## Content editing, media and analytics
 
-1. Admin form includes `templates/admin_editor.js`, a dependency-free
-   `contenteditable` WYSIWYG toolbar (B, I, H2, H3, paragraph, lists, quote,
-   link, clear).
-2. JS renders Markdown to safe DOM nodes on load and serializes edited HTML
-   back to Markdown in hidden `textarea#body-input[name=body]`.
-3. Server stores the raw Markdown in `seedpress_pages.body` /
-   `seedpress_posts.body` (never HTML).
-4. Public page/post handlers call `cms_markdown_html(body)` which escapes all
-   literal text and link labels, allows only `http://`, `https://`, `mailto:`,
-   `/` and `#` URLs with no quotes/angle brackets/spaces, and emits a small
-   Markdown subset: `#`..`####` headings, `**bold**`, `*italic*`, inline
-   `` `code` ``, `[label](url)`, `- `/`* ` and `1. ` lists, `> ` blockquotes,
-   `---`/`***` rules, fenced code blocks, paragraphs/`<br>`.
-   Raw HTML is never passed through.
+1. WYSIWYG editor (`templates/admin_editor.js`): `contenteditable` toolbar
+   (B, I, H2, H3, paragraph, lists, quote, link, image, clear) that converts
+   edited HTML to Markdown in hidden `textarea#body-input[name=body]`.
+2. Server stores Markdown in `body`/`excerpt`. Public pages call
+   `cms_markdown_html(body)`, which escapes literal text/labels and allows only
+   `http://`, `https://`, `mailto:`, `/`, `#` URLs (no quotes/angle/space) and
+   outputs headings, bold/italic, inline code, links/images, lists, quotes,
+   code fences, paragraphs; raw HTML never passes through.
+3. Media: admin form posts urlencoded hex (`filedata`) built by
+   `admin_media.js`; server decodes hex, validates magic bytes (PNG/JPEG/GIF/
+   WebP/PDF; SVG/executables rejected), caps at 500 KB, stores random names in
+   `MEDIA_DIR` (default `data/media`), inserts `seedpress_media`, serves
+   `/media/<stored-name>` with stored MIME. Alt text and featured image on posts
+   are supported.
+4. Backup/export: `GET /admin/export` JSON; `tools/backup.sh` (pg_dump custom
+   + media tar + checksums), `tools/restore.sh`, `tools/backup-drill.sh`.
+5. Internal analytics: `cms_analytics_record` records public GET content views
+   by appending one line via `analytics_append_event` to
+   `SEEDPRESS_ANALYTICS_LOG` (default `data/analytics.log`); excludes
+   admin/login/health/assets and common bot UAs; visitor key is a truncated
+   SHA-256 of day + user-agent (no raw IP). Dashboard `/admin/analytics` reads
+   via `analytics_open`/`analytics_paths_sort`. External snippets and
+   retention/compaction scheduling are not implemented yet.
 
 ## Build, run, test
 
 ```sh
-# PostgreSQL configured in config/identity.env; use ~/.pgpass (0600) for wrappers
+# PostgreSQL in config/identity.env; wrappers read password from ~/.pgpass (0600)
 bash tools/build.sh          # seed_project verify/check/build + bootstrap/link helpers
-bash tools/migrate.sh        # applies identity + cms migration/seed
-read -s PW; printf '%s\n' "$PW" | \
-  bash tools/auth-bootstrap.sh admin@example.test Admin admin
+bash tools/migrate.sh        # applies identity + cms migrations/seed
+read -rs -p "Senha do admin: " PW; echo
+printf '%s\n' "$PW" | bash tools/auth-bootstrap.sh admin@example.test Admin admin
 bash tools/auth-server.sh    # default http://127.0.0.1:8081
-bash tools/smoke-test.sh     # disposable PostgreSQL; full functional/security flow
+bash tools/smoke-test.sh     # disposable PostgreSQL; full P0/security flow
 bash tools/load-test.sh 32 250 /   # throughput/latency to DB-backed home
+bash tools/backup-drill.sh          # backup/restore drill
+bash tools/backup.sh [OUT_DIR]
+bash tools/restore.sh BACKUP_DIR [CONNINFO]
 ```
 
-Password for `auth-bootstrap.sh` must be 12..1024 bytes read from stdin (never
-pass on argv). Editable area/demo URLs: `/`, `/pages/:slug`, `/blog`,
-`/blog/:slug`, `/login`, `/admin`, `/admin/settings`.
+Password must be 12..1024 bytes from stdin. Set `site_url` in `/admin/settings`
+to the public origin so canonical/OG/sitemap/reset links are correct. Current
+verified baseline: smoke passes full P0 flow; backup drill ok; load after
+analytics/SEO is 725.8 req/s p95 56 ms (0 errors; delta documented in
+`docs/LOAD_TEST.md`).
+
+## i18n
+
+- UI catalogs: `i18n/pt-BR.tsv` and `i18n/en.tsv` (flat `key<TAB>text`, loaded
+  as `t_<key>` context keys; public templates use `{{t_key}}`). Admin UI
+  strings are still pt-BR.
+- Locale routing: default locale is unprefixed; `/en/...` and `/pt-br/...`
+  prefixes select locale and handlers also emit localized canonical/OG/sitemap
+  URLs/slug redirects. `default_locale` and `supported_locales` settings
+  allowlist `pt-BR`/`en`.
+- Content translations: `seedpress_page_translations` /
+  `seedpress_post_translations`; admin edit forms accept `?locale=pt-BR|en`
+  and show PT-BR/EN links; saving a non-default locale upserts only the
+  translation (slug/publication/taxonomies stay on default content). Public
+  pages/posts/lists/search/archives use translated fields when present and
+  fall back to default content; layout has language switcher links.
 
 ## Customization
 
-- Brand/theme settings: `/admin/settings` (stored in DB) — site name, tagline,
-  `#RRGGBB` theme color, hero title/text, footer, blog title.
-- Templates/CSS: edit files in `templates/`; `layout.html` inserts content at
+- Brand/theme via `/admin/settings` (stored in DB): name, tagline, site URL,
+  theme color, font family, logo/favicon/social URLs, hero, footer, blog title.
+- Templates/CSS/JS editable in `templates/`: `layout.html` inserts content at
   `<!--CONTENT-->`; `page.html`/`post.html` insert rendered Markdown at
   `<!--BODY-->`. Templates are trusted source; dynamic values are escaped by
-  `web_template`. Never put untrusted input into template source or bypass
-  `web_template`.
-- Seed briefing content is in the `cms-initial` migration inserts in
-  `src/modules/cms.sd`; for existing deployments add a new migration version
-  instead of editing applied SQL.
+  `web_template`. Never bypass escaping or add raw HTML passthrough.
+- Seeded briefing content is in `cms-initial` migration inserts; for existing
+  deployments add a new migration version instead of editing applied SQL.
 
 ## Security invariants (do not weaken)
 
-- Keep all CMS/admin routes registered with their permissions and keep
-  `cms_handle`'s `signed_in` check.
-- Every state-changing admin/login/logout POST must keep form content-type and
-  CSRF validation; keep `SameSite=Lax`, `HttpOnly` cookies and `Secure` when
-  `COOKIE_SECURE=true`.
-- Keep `http_header_add` security headers in `main.sd` (nosniff, `DENY` frame,
-  Referrer-Policy, CSP, `Cache-Control: no-store`).
-- Keep Markdown output escaped and URL allowlist strict; do not add raw HTML
-  passthrough or `innerHTML` with user content in JS.
-- Production: serve behind TLS reverse proxy with `COOKIE_SECURE=true` and
-  explicit `TRUSTED_PROXIES`; never commit `config/identity.env` or `.pgpass`;
-  rotate the demo accounts/passwords from this repository's demo run.
-- No external security audit has been performed yet; SeedPress uses vendored
-  SeedWeb/seed-libs code. Follow `docs/SECURITY.md` for open risks.
+- Keep RBAC route permissions, `cms_handle`'s signed-in check, CSRF on every
+  admin/login/logout mutation, and the `cms.users` last-admin/self-deactivation
+  guards.
+- Keep security headers in `main.sd` (nosniff, frame deny, Referrer-Policy,
+  CSP, no-store). Keep Markdown output escaped with URL allowlist; never use
+  `innerHTML` with user content in JS.
+- Media: keep magic-byte allowlist, 500 KB cap, random stored names, path-free
+  serving lookup and `nosniff`; never trust client MIME/filename.
+- Never commit real `config/identity.env`, `.pgpass`, passwords, backups or
+  `data/`; backup artifacts are sensitive. Use `.pgpass`/env, not argv, in
+  production.
+- Production: TLS reverse proxy with `COOKIE_SECURE=true` and explicit
+  `TRUSTED_PROXIES`; remove demo credentials. External security audit and
+  production-scale validation remain open gates.
 
-## Known limitations
+## Known limitations / pending roadmap
 
-No media/image upload, comments, deletion, revisions, user-management/role UI,
-audit log, per-page translations, cache/pooling. Markdown subset only (no raw
-HTML, tables, images, footnotes). Public reads hit PostgreSQL per request and
-open one DB connection per request (measured ~0.8k req/s on the lab host).
+SMTP delivery for reset links (currently admin copies a one-time link), content
+import/WordPress WXR, comments/contact form, content i18n, audit-log UI/2FA,
+RSS/privacy helpers, extension/theme API, media post-processing/malware scan,
+analytics retention/7d-30d/UTM/export, connection pooling/template caching
+(≥2× throughput target), external security audit and production validation.
+Markdown subset has no raw HTML, tables, footnotes or image resizing.

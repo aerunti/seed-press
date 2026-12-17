@@ -1,0 +1,44 @@
+<section class="admin">
+  <p><a class="text-link" href="/admin">← Voltar ao painel</a></p>
+  <div class="admin-head">
+    <div>
+      <p class="eyebrow">Biblioteca</p>
+      <h1>Mídia</h1>
+      <p class="muted">Envie imagens (PNG, JPEG, GIF, WebP) ou PDFs até 500 KB. Os arquivos são servidos em <code>/media/arquivo</code>.</p>
+    </div>
+  </div>
+  {{#if error}}<p class="alert error">{{error}}</p>{{/if}}
+  <div class="surface form-card">
+    <h2>Enviar arquivo</h2>
+    <form id="media-upload-form" method="post" action="/admin/media">
+      <input type="hidden" name="csrf" value="{{csrf}}">
+      <input type="hidden" id="media-filedata" name="filedata" value="">
+      <input type="hidden" id="media-filename" name="filename" value="">
+      <label>Arquivo <input id="media-file" type="file" accept="image/png,image/jpeg,image/gif,image/webp,application/pdf" required></label>
+      <label>Texto alternativo (alt) <input name="alt" maxlength="300" placeholder="Descrição da imagem"></label>
+      <div class="form-actions"><button class="btn" type="submit">Enviar</button></div>
+      <p id="media-upload-status" class="muted small" role="status"></p>
+    </form>
+    <script src="/admin-media.js" defer></script>
+  </div>
+  <div class="media-grid">
+    {{#each media}}<article class="surface panel media-card">
+      <div class="media-preview"><img src="{{media.url}}" alt="{{media.alt}}" loading="lazy"></div>
+      <p class="item-title">{{media.filename}}</p>
+      <code>{{media.mime}} · {{media.bytes}} bytes</code>
+      <p class="muted small">{{media.markdown}}</p>
+      <form method="post" action="/admin/media/alt" class="inline-form">
+        <input type="hidden" name="csrf" value="{{csrf}}">
+        <input type="hidden" name="id" value="{{media.id}}">
+        <input name="alt" value="{{media.alt}}" maxlength="300" placeholder="Texto alternativo" aria-label="Texto alternativo">
+        <button class="btn ghost" type="submit">Salvar alt</button>
+      </form>
+      <form method="post" action="/admin/media/delete" class="inline-form">
+        <input type="hidden" name="csrf" value="{{csrf}}">
+        <input type="hidden" name="id" value="{{media.id}}">
+        <button class="btn ghost danger" type="submit">Excluir</button>
+        <a class="text-link" href="{{media.url}}" target="_blank" rel="noopener">Abrir</a>
+      </form>
+    </article>{{/each}}
+  </div>
+</section>

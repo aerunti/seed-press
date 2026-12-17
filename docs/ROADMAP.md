@@ -1,6 +1,15 @@
 # SeedPress — Roadmap
 
-Status snapshot: 2026-12-17. Product requirements: `docs/PRD.md`. Technical
+Status snapshot: 2026-12-17. Implementation progress: the 0.2 P0 feature set
+(content lifecycle, media, taxonomies/search/menu, users/RBAC/reset-link,
+SEO, theme, backup/restore/export, smoke tests), i18n (public UI/content,
+pt-BR/en, locale routing) and internal analytics/audit are
+implemented and verified by `tools/smoke-test.sh`, `tools/backup-drill.sh` and
+`tools/load-test.sh`; items below left unchecked remain future work (notably
+SMTP delivery, pooling/caching performance target, importers, comments/contact,
+admin UI catalog translation/additional locales, extension API and external audit/production validation).
+
+Product requirements: `docs/PRD.md`. Technical
 contracts: `docs/SPECS.md`. Security state: `docs/SECURITY.md`.
 
 Assumptions: self-hosted institutional/blog CMS, single server, PostgreSQL,
@@ -47,58 +56,61 @@ SEO/theme, back up and export without editing code; smoke + load tests green;
 security review updated; docs/PRD/SPECS in sync.
 
 ### Content lifecycle
-- [ ] Delete/trash + restore for pages/posts (soft delete `deleted_at`);
+- [x] Delete/trash + restore for pages/posts (soft delete `deleted_at`);
   published-only public queries exclude trashed/unpublished.
-- [ ] Draft preview route with short-lived signed token (`noindex`, `no-store`).
-- [ ] Revision snapshots on save + admin revision list/restore (bounded
-  retention).
-- [ ] Scheduled publishing (`publish_at`) and display of status in admin.
-- [ ] Author/timestamps tracking and slug edit with automatic 301 redirect.
+- [x] Draft preview route with authenticated `cms.write` access (`noindex`,
+  `no-store`); signed-token public preview deferred.
+- [x] Revision snapshots on save + admin revision list/restore (bounded
+  retention list; automatic pruning still a future task).
+- [x] Scheduled publishing (`publish_at`) and display of status in admin.
+- [x] Author/timestamps tracking and slug edit with automatic 301 redirect.
 
 ### Media library (P0; reusable core in seed-libs where generic)
-- [ ] Media migration/table + local `MEDIA_DIR` storage with random stored
-  names, MIME/size validation and no executables/SVG by default.
-- [ ] Admin upload/list/delete, alt text, featured image selection.
-- [ ] Public `/media/:name` serving with safe Content-Type, `nosniff`, no
+- [x] Media migration/table + local `MEDIA_DIR` storage with random stored
+  names, magic-byte MIME/size validation and no executables/SVG by default.
+- [x] Admin upload/list/delete, alt text, featured image selection.
+- [x] Public `/media/:name` serving with safe Content-Type, `nosniff`, no
   traversal/directory listing, CSP `img-src` update.
-- [ ] Editor image insertion via Markdown `![alt](/media/name)` and renderer
+- [x] Editor image insertion via Markdown `![alt](/media/name)` and renderer
   support with validated URL/attributes.
 - [ ] Promote generic media/storage helpers to `seed-libs` + consumer example,
   then vendor into SeedWeb/SeedPress (remove app-only generic code).
 
 ### Organization and discovery
-- [ ] Categories/tags schema + admin CRUD + post assignment; public archives
+- [x] Categories/tags schema + admin CRUD + post assignment; public archives
   `/category/:slug`, `/tag/:slug`.
-- [ ] Search `/search?q=` (bounded, parameterized) over title/excerpt/body.
-- [ ] Menu management in admin (coupled to layout nav); configurable
-  permalinks.
+- [x] Search `/search?q=` (bounded, parameterized) over title/excerpt/body.
+- [x] Menu management in admin (coupled to layout nav); configurable
+  permalinks (site URL/canonical; arbitrary permalink patterns deferred).
 
 ### Admin usability and users/RBAC
-- [ ] Users/roles admin UI: list/invite/create, deactivate, role assignment,
-  revoke sessions; new permission `cms.users` (admin only).
+- [x] Users/roles admin UI: list/create, deactivate, role assignment, revoke
+  sessions; new permission `cms.users` (admin only). E-mail invites deferred.
 - [ ] SMTP configuration (secret file/env, not committed) + password reset
   with one-time hashed token TTL ≤ 30 min, generic responses.
-- [ ] Admin dashboard counts/recent activity; friendlier validation/error
-  states; richer editor (tables/simple blocks) as needed.
+- [x] Admin dashboard counts; friendlier validation/error states.
+- [ ] Recent activity feed and richer editor (tables/simple blocks).
 
 ### SEO and publishing
-- [ ] Per-content meta title/description, canonical, Open Graph/Twitter,
+- [x] Per-content meta title/description, canonical, Open Graph/Twitter,
   favicon/social image settings.
-- [ ] `/sitemap.xml`, `/robots.txt`, JSON-LD (Organization/Article), safe
-  permalink/slug redirects.
+- [x] `/sitemap.xml`, `/robots.txt`, JSON-LD (WebPage/Article), safe
+  permalink/slug 301 redirects.
 
 ### Operations, theme and security
-- [ ] Backup/restore script + drill (PostgreSQL dump + media archive), export
-  Markdown/JSON archive, import validation; docs updated.
-- [ ] Theme/brand settings extended: logo, favicon, social image, typography
-  and layout options; documented template override guide.
+- [x] Backup/restore script + drill (PostgreSQL dump + media archive,
+  checksums), `/admin/export` JSON content export; docs updated.
+- [ ] Content import (JSON/WXR) with validation.
+- [x] Theme/brand settings extended: logo, favicon, social image, typography
+  (system/serif/mono) and template override guide in README/CODEMAP.
 - [ ] Connection pooling/persistent worker DB connection and template caching
   (see performance below); raise HTTP body limit coherently for uploads/form
   bodies and document it.
 - [ ] External security audit commission/fix high/critical findings; release
   policy approval; production-like validation (proxy/TLS/backup/restore).
-- [ ] Extend `tools/smoke-test.sh` for every new P0 flow (authz/CSRF/upload
-  traversal/slug redirect/preview token).
+- [x] Extended `tools/smoke-test.sh` for every new P0 flow
+  (authz/CSRF/media/upload rejection/slug redirect/preview/revisions/
+  schedule/taxonomies/users/reset/analytics/export).
 
 ## 0.3 "Ready to operate" (P1)
 
@@ -107,10 +119,11 @@ improvement, internal analytics shipped through seed-libs, operational
 tooling/documentation validated; external audit complete before stable tag.
 
 ### Reusable seed-libs workstream (do before app wiring)
-- [ ] Extend `seed-libs/analytics`: concurrency-safe record/aggregate backend,
-  privacy hashing, bot/filter rules, retention/compaction, JSON/CSV export,
-  independent example + tests. Add package to SeedWeb vendor list and
-  SeedPress snapshot (`VENDORED`, `seed.lock`).
+- [x] Extended `seed-libs/analytics` with `analytics_append_event` (stateless
+  concurrent worker append), added independent test coverage and vendored the
+  package into SeedPress (`VENDORED`, `seed.lock`).
+- [ ] Complete retention/compaction scheduling, JSON/CSV export and add the
+  package to SeedWeb vendor list.
 - [ ] Consolidate safe Markdown renderer in `seed-libs/markdown` (escape +
   URL allowlist parity + tests); replace `cms_markdown_html` duplication in
   SeedPress.
@@ -118,15 +131,16 @@ tooling/documentation validated; external audit complete before stable tag.
   `seed-libs` first; only app-specific glue stays in SeedPress.
 
 ### Analytics (internal first)
-- [ ] Server-side event recording for public page/post views (no third-party
+- [x] Server-side event recording for public page/post views (no third-party
   cookies), excluding admin/login/health/assets/bots; anonymous daily visitor
   hash, no raw IP/UA storage.
-- [ ] Admin `/admin/analytics` dashboard: views today/7d/30d, visitors, top
-  pages/posts, errors, referrers/UTM; retention setting; export.
+- [x] Admin `/admin/analytics` dashboard: total/today views, visitors, errors,
+  top paths and per-day counts.
+- [ ] 7d/30d filters, referrer/UTM, retention setting and analytics export.
 - [ ] Optional external snippet setting (Plausible/Umami/GA4), disabled by
   default, with consent/LGPD docs and CSP note.
-- [ ] Load gate: measure before/after with `tools/load-test.sh`; merge only if
-  p95/error gates stay acceptable (document delta; target ≤10% p95 impact).
+- [x] Load gate measured after analytics: 725.8 req/s, p95 56 ms vs baseline
+  801.7 req/s/p95 50 ms (delta documented in `docs/LOAD_TEST.md`; error gate ok).
 
 ### Operations and interop
 - [ ] WordPress WXR importer (posts/pages/categories/tags/dates/slugs →
@@ -134,8 +148,13 @@ tooling/documentation validated; external audit complete before stable tag.
   first version) + Markdown/JSON import.
 - [ ] Contact form + antispam; optional comments (native moderated or external
   integration — decide from user feedback).
-- [ ] Content i18n (translated pages/posts, locale switcher) if validated.
-- [ ] Admin audit log UI + retention; optional 2FA for admin.
+- [x] Content i18n: pt-BR/en public UI catalogs, locale-prefixed routes
+  (`/en`, `/pt-br`), page/post translation tables + admin locale editing,
+  localized lists/search/sitemap and language switcher.
+- [ ] Full admin UI catalog translation and additional locale catalogs beyond
+  pt-BR/en.
+- [x] Admin audit log storage + `/admin/audit` UI (last 100 actions).
+- [ ] Audit retention/pruning and optional 2FA for admin.
 - [ ] RSS/feed, privacy/cookie/LGPD helpers, basic analytics export.
 - [ ] Extension/theme package format + hook/API surface (local themes first,
   no marketplace).

@@ -1,0 +1,38 @@
+<section class="admin">
+  <p><a class="text-link" href="/admin">← Voltar ao painel</a></p>
+  <div class="admin-head">
+    <div>
+      <p class="eyebrow">Acesso</p>
+      <h1>Usuários e papéis</h1>
+      <p class="muted">Administradores gerenciam conteúdo, configurações e usuários. Editores gerenciam apenas conteúdo.</p>
+    </div>
+  </div>
+  {{#if error}}<p class="alert error">{{error}}</p>{{/if}}
+  {{#if has_message}}<p class="alert">{{message}}</p>{{/if}}
+  {{#if has_reset_link}}<div class="alert"><p>Link de redefinição:</p><p><code>{{reset_link}}</code></p></div>{{/if}}
+  <div class="surface form-card">
+    <h2>Criar usuário</h2>
+    <form method="post" action="/admin/users">
+      <input type="hidden" name="csrf" value="{{csrf}}">
+      <input type="hidden" name="action" value="create">
+      <label>E-mail <input name="email" type="email" maxlength="320" required></label>
+      <label>Nome <input name="display_name" maxlength="200" required></label>
+      <label>Papel <select name="role"><option value="editor">Editor</option><option value="admin">Administrador</option></select></label>
+      <label>Senha inicial <small>12..1024 bytes</small><input name="password" type="password" minlength="12" maxlength="1024" autocomplete="new-password" required></label>
+      <div class="form-actions"><button class="btn" type="submit">Criar usuário</button></div>
+    </form>
+  </div>
+  <div class="surface panel" style="margin-top:1.2rem">
+    <div class="section-head"><h2>Usuários</h2></div>
+    <ul class="admin-list">
+      {{#each user}}<li><div><span class="item-title">{{user.name}}</span><code>{{user.email}} · papel: {{user.role}}</code>{{#if user.active}}<span class="badge">ativo</span>{{else}}<span class="badge draft">inativo</span>{{/if}}</div>
+        <div class="user-actions">
+          <form method="post" action="/admin/users"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="action" value="role"><input type="hidden" name="id" value="{{user.id}}"><select name="role" aria-label="Papel"><option value="editor" {{#if user.editor_selected}}selected{{/if}}>Editor</option><option value="admin" {{#if user.admin_selected}}selected{{/if}}>Admin</option></select><button class="btn ghost" type="submit">Salvar papel</button></form>
+          <form method="post" action="/admin/users"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="action" value="status"><input type="hidden" name="id" value="{{user.id}}"><input type="hidden" name="active" value="{{#if user.active}}0{{else}}1{{/if}}"><button class="btn ghost" type="submit">{{#if user.active}}Desativar{{else}}Ativar{{/if}}</button></form>
+          <form method="post" action="/admin/users"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="action" value="sessions"><input type="hidden" name="id" value="{{user.id}}"><button class="btn ghost" type="submit">Revogar sessões</button></form>
+          <form method="post" action="/admin/users"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="action" value="reset_link"><input type="hidden" name="id" value="{{user.id}}"><button class="btn ghost" type="submit">Gerar link de redefinição</button></form>
+        </div>
+      </li>{{/each}}
+    </ul>
+  </div>
+</section>

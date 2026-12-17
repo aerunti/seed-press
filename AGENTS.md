@@ -23,6 +23,11 @@ Read this file before working on SeedPress.
 
 - Portuguese is the default UI language; code identifiers, technical comments
   and code key names are in English.
+- i18n is a core requirement: UI catalogs live in `i18n/<locale>.tsv`
+  (`pt-BR`, `en`; public templates use `{{t_key}}`), and page/post translations
+  live in the translation tables with `/en` and `/pt-br` route prefixes.
+  Keep both locale UI and content editing working when adding fields/routes;
+  admin UI strings are still pt-BR pending catalog migration.
 - Public content (pages and posts) is Markdown in PostgreSQL; raw HTML is not
   accepted. The `cms_markdown_html` renderer escapes text and validates URLs;
   the visual editor (`templates/admin_editor.js`) only converts edited HTML
@@ -36,7 +41,12 @@ Read this file before working on SeedPress.
   snapshot.
 - Do not commit real `config/identity.env`, `.pgpass`, passwords or `build/`
   artifacts. Do not use the demo credentials in production.
-- Before finishing a change, run `bash tools/smoke-test.sh` and, if touching
-  public routes or workers, `bash tools/load-test.sh`. Update README, the
-  skill, `docs/SECURITY.md` and `docs/CODEMAP.md` when the change affects them.
+- Before finishing a change, run `bash tools/smoke-test.sh`, and `bash
+  tools/backup-drill.sh` when touching backup/restore; if touching public
+  routes, analytics or workers run `bash tools/load-test.sh` and record the
+  delta. Update README, the skill, `docs/SECURITY.md`, `docs/CODEMAP.md` and
+  `docs/ROADMAP.md` when the change affects them.
+- Keep generic reusable features in `seed-libs` first (e.g. analytics append
+  primitives) and app-specific CMS code here; do not add raw HTML passthrough
+  or trust uploaded filenames/MIME from clients.
 - Do not create tags or publish releases without explicit review.

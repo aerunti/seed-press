@@ -1,0 +1,15 @@
+<section class="admin">
+  <p><a class="text-link" href="/admin">← Voltar ao painel</a></p>
+  <div class="admin-head">
+    <div>
+      <p class="eyebrow">Segurança</p>
+      <h1>Log de auditoria</h1>
+      <p class="muted">Últimas 100 ações administrativas registradas (sem senhas ou segredos).</p>
+    </div>
+  </div>
+  <div class="surface panel">
+    <ul class="admin-list">
+      {{#each entry}}<li><div><span class="item-title">{{entry.action}}</span><code>{{entry.created_at}} · {{entry.author}} · {{entry.target}}</code>{{#if entry.detail}}<span class="muted small">{{entry.detail}}</span>{{/if}}</div></li>{{/each}}
+    </ul>
+  </div>
+</section>

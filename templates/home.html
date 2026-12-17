@@ -1,56 +1,54 @@
 <section class="hero">
   <div class="hero-copy">
-    <p class="eyebrow light">Site institucional</p>
+    <p class="eyebrow light">{{t_home_eyebrow}}</p>
     <h1>{{hero_title}}</h1>
     <p class="hero-text">{{hero_text}}</p>
     <div class="hero-actions">
-      <a class="btn light" href="/blog">Ler o blog</a>
-      <a class="btn outline-light" href="/pages/sobre">Conheça o projeto</a>
+      <a class="btn light" href="{{locale_prefix}}/blog">{{t_home_btn_blog}}</a>
+      <a class="btn outline-light" href="{{locale_prefix}}/pages/sobre">{{t_home_btn_about}}</a>
     </div>
   </div>
 </section>
-
-<section class="features" aria-label="Destaques">
+<section class="features" aria-label="{{t_home_pages_title}}">
   <article class="feature-card">
     <span class="feature-icon">01</span>
-    <h2>Páginas institucionais</h2>
-    <p>Conteúdo editável no painel e armazenado em PostgreSQL, pronto para apresentar sua organização.</p>
+    <h2>{{t_home_feat1_title}}</h2>
+    <p>{{t_home_feat1_text}}</p>
   </article>
   <article class="feature-card">
     <span class="feature-icon">02</span>
-    <h2>Blog integrado</h2>
-    <p>Artigos com resumo, rascunho e publicação, servidos pelo mesmo layout do site.</p>
+    <h2>{{t_home_feat2_title}}</h2>
+    <p>{{t_home_feat2_text}}</p>
   </article>
   <article class="feature-card">
     <span class="feature-icon">03</span>
-    <h2>Personalização fácil</h2>
-    <p>Ajuste marca, cor e textos no painel ou adapte os templates HTML e o CSS do projeto.</p>
+    <h2>{{t_home_feat3_title}}</h2>
+    <p>{{t_home_feat3_text}}</p>
   </article>
 </section>
-
 <section class="section split">
   <div class="surface panel">
     <div class="section-head">
       <div>
-        <p class="eyebrow">Institucional</p>
-        <h2>Páginas</h2>
+        <p class="eyebrow">{{t_home_pages_eyebrow}}</p>
+        <h2>{{t_home_pages_title}}</h2>
       </div>
-      <a class="text-link" href="/pages/sobre">Ver todas →</a>
+      <a class="text-link" href="{{locale_prefix}}/pages/sobre">{{t_home_pages_link}}</a>
     </div>
     <ul class="link-list">
-      {{#each page}}<li><a href="/pages/{{page.slug}}"><span>{{page.title}}</span><span aria-hidden="true">→</span></a></li>{{/each}}
+      {{#each page}}<li><a href="{{locale_prefix}}/pages/{{page.slug}}"><span>{{page.title}}</span><span aria-hidden="true">→</span></a></li>{{/each}}
     </ul>
   </div>
   <div class="surface panel">
     <div class="section-head">
       <div>
-        <p class="eyebrow">Publicações</p>
-        <h2>Últimos artigos</h2>
+        <p class="eyebrow">{{t_home_posts_eyebrow}}</p>
+        <h2>{{t_home_posts_title}}</h2>
       </div>
-      <a class="text-link" href="/blog">Ir para o blog →</a>
+      <a class="text-link" href="{{locale_prefix}}/blog">{{t_home_posts_link}}</a>
     </div>
     <div class="post-list">
-      {{#each post}}<article class="post-card"><h3><a href="/blog/{{post.slug}}">{{post.title}}</a></h3><p>{{post.excerpt}}</p></article>{{/each}}
+      {{#each post}}<article class="post-card"><h3><a href="{{locale_prefix}}/blog/{{post.slug}}">{{post.title}}</a></h3><p>{{post.excerpt}}</p></article>{{/each}}
     </div>
   </div>
 </section>

@@ -1,45 +1,80 @@
 # SeedPress code map
 
-- `src/main.sd` — starts the server, applies identity + CMS migrations,
+- `src/main.sd` — server entry point: applies identity + CMS migrations,
   validates the module registry (identity, operations, cms), loads sessions and
-  permissions per request, dispatches handler keys with a 32-worker pool.
-- `src/modules/cms.sd` — CMS module: `cms` migration (`cms-initial` seeds
-  settings/pages/posts), permissions `cms.read`/`cms.write`/`cms.settings`,
-  public handlers (`cms.home`, `cms.blog`, `cms.post`, `cms.page`, `cms.css`),
-  admin handlers (`cms.admin*`), validation, parameterized SQL, CSRF checks.
-- `src/modules/identity.sd` — `/login` GET/POST and `/logout` POST; optional
-  OIDC start/callback routes when configured.
-- `src/modules/operations.sd` — `/health/live` and `/health/ready`.
-- `templates/` — public and admin HTML templates + `style.css` +
-  `admin_editor.js` (WYSIWYG edits HTML, submits Markdown in hidden `body`);
-  customizable application source. `layout.html` splits at `<!--CONTENT-->`;
-  `page.html`/`post.html` split at `<!--BODY-->` for server-rendered Markdown.
+  permissions per request, dispatches handler keys with a 32-worker pool,
+  writes security headers and records public pageviews for internal analytics.
+- `src/modules/cms.sd` — CMS module:
+  - `cms_module_register`: module `cms` (depends on `identity`); permissions
+    `cms.read`, `cms.write`, `cms.settings`, `cms.users`; public/admin routes.
+  - `cms_migrations_register`: `cms-initial` (v1: pages/posts/settings/seeds)
+    and `cms-content-v2` (v2: lifecycle columns, revisions, redirects,
+    categories/tags/mappings, media, menu items, audit log, password resets,
+    extra settings, admin `cms.users` grant).
+  - Public renderers: home/blog/page/post, taxonomy archives
+    (`/category/:slug`, `/tag/:slug`), search, media, sitemap, robots, favicon,
+    login, password reset.
+  - Safe Markdown subset renderer (`cms_markdown_html`), JSON-LD helpers,
+    analytics event append/dashboard, JSON export.
+  - Admin handlers: content CRUD, preview, trash/restore, revisions/restore,
+    media upload/alt/delete, taxonomies, menus, users/roles/sessions/reset
+    links, settings/theme, analytics, export.
+- `src/modules/identity.sd` — `/login` GET/POST, `/logout` POST, optional OIDC
+  routes when configured.
+- `src/modules/operations.sd` — `/health/live`, `/health/ready`.
+- `src/analytics/` — vendored `seed-libs/analytics` package (raw log format +
+  `analytics_append_event` used by the worker/server analytics hook).
+- `templates/` — customizable application source:
+  - `i18n/pt-BR.tsv`, `i18n/en.tsv` — UI message catalogs loaded as `t_*` keys.
+  - public: `layout.html` (`<!--CONTENT-->`), `home.html`, `page.html`/`post.html`
+    (`<!--BODY-->`), `blog.html`, `archive.html`, `search.html`, `login.html`,
+    `reset_password.html`, `favicon.svg`, `style.css`.
+  - admin: `admin_dashboard.html`, `admin_page_form.html`,
+    `admin_post_form.html`, `admin_settings.html`, `admin_media.html`,
+    `admin_taxonomies.html`, `admin_menus.html`, `admin_users.html`,
+    `admin_revisions.html`, `admin_analytics.html`, `admin_editor.js`,
+    `admin_media.js`.
 - `examples/auth_server/bootstrap.sd` — account bootstrap and role setup
-  (`admin`: read/write/settings; `editor`: read/write).
+  (`admin`: read/write/settings/users; `editor`: read/write; password 12..1024
+  bytes from stdin).
 - `examples/auth_server/link_identity.sd` — explicit OIDC identity linking.
 - `tools/` — `build.sh`, `migrate.sh`, `auth-bootstrap.sh`,
   `auth-server.sh`, `smoke-test.sh`, `load-test.sh`, `load_client.sd`,
-  `identity-config.sh`, `auth-link-identity.sh`.
+  `backup.sh`, `restore.sh`, `backup-drill.sh`, `identity-config.sh`,
+  `auth-link-identity.sh`, `load-test.sh`.
 - `src/<package>/` — vendored SeedWeb/seed-libs snapshot (`seed.lock`,
   `VENDORED`); do not edit application logic there.
 
 ## Data
 
-| Table | Columns |
+| Table | Purpose |
 |---|---|
-| `seedpress_pages` | `id`, `slug` (unique), `title`, `body`, `published`, `created_at`, `updated_at` |
-| `seedpress_posts` | `id`, `slug` (unique), `title`, `excerpt`, `body`, `published`, `created_at`, `updated_at` |
-| `seedpress_settings` | `key` (PK), `value` |
+| `seedpress_pages` | page content/Markdown + slug, published, `published_at`, `deleted_at`, meta title/description/OG image, author/timestamps |
+| `seedpress_posts` | post content/excerpt/Markdown + same fields + `featured_media_id` |
+| `seedpress_settings` | key/value site settings (brand, SEO defaults, font, site URL) |
+| `seedpress_revisions` | snapshots created before content updates/restores |
+| `seedpress_redirects` | old path → new path 301 redirects after slug changes |
+| `seedpress_categories`, `seedpress_tags`, `seedpress_post_categories`, `seedpress_post_tags` | post taxonomies |
+| `seedpress_media` | uploaded file metadata (`stored_name` unique, MIME, bytes, alt) |
+| `seedpress_menu_items` | main navigation items (label, path, position) |
+| `seedpress_audit_log` | admin action audit rows (user, action, target, time) |
+| `seedpress_password_resets` | one-time hashed password reset tokens (30 min) |
+| `seedpress_page_translations` / `seedpress_post_translations` | per-locale translated title/body/excerpt/meta rows (migration `cms-i18n-v3`) |
 
-## Routes
+## Routes and permissions
 
 | Method + path | Handler | Permission |
 |---|---|---|
-| `GET /` | `cms.home` | public |
-| `GET /blog`, `GET /blog/:slug` | `cms.blog`, `cms.post` | public |
-| `GET /pages/:slug`, `GET /style.css` | `cms.page`, `cms.css` | public |
-| `GET /admin` | `cms.admin` | `cms.read` |
-| `GET/POST /admin/pages*`, `/admin/posts*` | `cms.admin.page.*`, `cms.admin.post.*` | `cms.write` |
-| `GET/POST /admin/settings` | `cms.admin.settings*` | `cms.settings` |
+| `GET /`, `/blog`, `/blog/:slug`, `/pages/:slug`, `/search`, `/category/:slug`, `/tag/:slug` | public CMS (default locale) | none |
+| `GET /en`, `/en/blog`, `/en/blog/:slug`, `/en/pages/:slug`, `/en/search`, `/en/category/:slug`, `/en/tag/:slug` (and `/pt-br/...`) | same handlers with locale prefix | none |
+| `GET /media/:name`, `/style.css`, `/admin-editor.js`, `/admin-media.js`, `/favicon.svg`, `/sitemap.xml`, `/robots.txt` | public assets | none |
 | `GET/POST /login`, `POST /logout` | identity | public / signed-in + CSRF |
-| `GET /health/live`, `/health/ready` | operations | public |
+| `GET/POST /reset-password` | one-time token reset | public (capability token) |
+| `GET /health/live`, `/health/ready` | operations | none |
+| `GET /admin` | dashboard | `cms.read` |
+| `GET/POST /admin/pages*`, `/admin/posts*` (incl. delete/restore, preview, revisions) | content lifecycle | `cms.write` |
+| `GET /admin/media`, `POST /admin/media*` (upload/alt/delete) | media | `cms.write` |
+| `GET/POST /admin/taxonomies`, `/admin/menus` | organization/navigation | `cms.write` |
+| `GET/POST /admin/settings` | brand/theme/SEO settings | `cms.settings` |
+| `GET /admin/analytics`, `/admin/export` | stats/export | `cms.read` |
+| `GET/POST /admin/users` | users, roles, status, sessions, reset links | `cms.users` |

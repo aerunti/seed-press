@@ -1,8 +1,8 @@
 <section class="page-head">
-  <p class="eyebrow">Publicações</p>
+  <p class="eyebrow">{{t_blog_eyebrow}}</p>
   <h1>{{blog_title}}</h1>
-  <p class="lead">Ideias, novidades e conteúdos da nossa equipe.</p>
+  <p class="lead">{{t_blog_lead}}</p>
 </section>
 <section class="post-grid">
-  {{#each post}}<article class="surface post-card"><p class="post-meta">Artigo</p><h2><a href="/blog/{{post.slug}}">{{post.title}}</a></h2><p>{{post.excerpt}}</p><a class="text-link" href="/blog/{{post.slug}}">Ler artigo →</a></article>{{/each}}
+  {{#each post}}<article class="surface post-card"><p class="post-meta">{{t_blog_meta}}</p><h2><a href="{{locale_prefix}}/blog/{{post.slug}}">{{post.title}}</a></h2><p>{{post.excerpt}}</p><a class="text-link" href="{{locale_prefix}}/blog/{{post.slug}}">{{t_blog_read}}</a></article>{{/each}}
 </section>

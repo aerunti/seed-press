@@ -1,0 +1,66 @@
+nav_home	Início
+nav_blog	Blog
+nav_admin	Painel
+nav_search_placeholder	Buscar...
+nav_search_aria	Buscar no site
+footer_home	Início
+footer_blog	Blog
+footer_sitemap	Sitemap
+footer_login	Entrar
+lang_ptbr	PT
+lang_en	EN
+home_eyebrow	Site institucional
+home_btn_blog	Ler o blog
+home_btn_about	Conheça o projeto
+home_feat1_title	Páginas institucionais
+home_feat1_text	Conteúdo editável no painel e armazenado em PostgreSQL, pronto para apresentar sua organização.
+home_feat2_title	Blog integrado
+home_feat2_text	Artigos com resumo, rascunho e publicação, servidos pelo mesmo layout do site.
+home_feat3_title	Personalização fácil
+home_feat3_text	Ajuste marca, cor e textos no painel ou adapte os templates HTML e o CSS do projeto.
+home_pages_eyebrow	Institucional
+home_pages_title	Páginas
+home_pages_link	Ver todas →
+home_posts_eyebrow	Publicações
+home_posts_title	Últimos artigos
+home_posts_link	Ir para o blog →
+blog_eyebrow	Publicações
+blog_lead	Ideias, novidades e conteúdos da nossa equipe.
+blog_meta	Artigo
+blog_read	Ler artigo →
+archive_eyebrow	Arquivo
+archive_meta	Artigo
+archive_read	Ler artigo →
+page_eyebrow	Página
+page_back	← Voltar para a página inicial
+post_eyebrow	Blog
+post_back	← Voltar ao blog
+search_eyebrow	Busca
+search_title	Buscar no site
+search_placeholder	Digite uma palavra-chave...
+search_button	Buscar
+search_pages	Páginas
+search_posts	Artigos
+search_empty	Nenhum resultado encontrado para a busca.
+login_eyebrow	Área restrita
+login_title	Acessar o painel
+login_intro	Entre com sua conta para gerenciar páginas, artigos e configurações do site.
+login_email	E-mail
+login_email_placeholder	voce@exemplo.com
+login_password	Senha
+login_password_placeholder	Sua senha
+login_submit	Entrar
+login_oidc	Entrar com a conta corporativa
+login_back	← Voltar ao site
+login_invalid	E-mail ou senha inválidos. Verifique os dados e tente novamente.
+reset_eyebrow	Acesso
+reset_title	Redefinir senha
+reset_intro	Escolha uma nova senha com 12..1024 bytes. Após salvar, todos os logins antigos serão encerrados.
+reset_password	Nova senha
+reset_password2	Repita a nova senha
+reset_submit	Salvar nova senha
+reset_back	← Ir para o login
+reset_invalid	Link inválido ou expirado
+reset_error	A senha deve ter 12..1024 bytes e ser igual nos dois campos.
+admin_eyebrow	Administração
+t_or	ou

@@ -49,3 +49,33 @@ cache or reverse proxy edge.
 Artifacts: `build/load-latest.txt` (local, gitignored); reproduce with the
 command above. `tools/smoke-test.sh` verifies the functional CMS flow
 (`build/smoke-latest.txt`).
+
+## Update — after P0 features and internal analytics (2026-12-17)
+
+Command: `bash tools/load-test.sh 32 250 /` (same host/Podman PostgreSQL 16,
+32 workers; home now includes SEO/meta/layout changes and internal analytics
+append per public request).
+
+- 8000/8000 ok, 0 bad/err; p50/p95/p99 **43/56/63 ms**
+- elapsed 11022 ms, throughput **725.8 req/s**; `wrk -t2 -c20 -d5s` **710.84 req/s**
+- peak RSS **82 MiB** (10 MiB before load)
+- delta vs pre-P0 baseline (801.7 req/s, p95 50 ms): **-9.5% throughput,
+  +6 ms p95 (~+12%)** due to extra DB queries/SEO/layout keys and the
+  per-pageview analytics file append. Error gate remains ok.
+- This is within the documented load gate for the MVP (<1% errors; p95 <<
+  1000 ms) but slightly above the 0.3 performance target of ≤10% p95 impact;
+  pooling/caching remains required to reach the ≥2× throughput target.
+
+## Update — after i18n and audit (2026-12-17)
+
+Command: `bash tools/load-test.sh 32 250 /` (same host; home now loads the
+locale UI catalog and joins translation tables for pages/posts, plus audit and
+analytics on public requests).
+
+- 8000/8000 ok, 0 bad/err; p50/p95/p99 **50/63/72 ms**
+- elapsed 12895 ms, throughput **620.4 req/s**; `wrk -t2 -c20 -d5s` **583.19 req/s**
+- peak RSS **96 MiB**
+- delta vs original pre-P0 baseline: 801.7 → 620.4 req/s (-22.6%),
+  p95 50 → 63 ms (+13 ms). Heap growth is mostly per-request i18n catalog load
+  and translation joins; pooling/template/i18n caching is the next performance
+  workstream (target remains ≥2× baseline).

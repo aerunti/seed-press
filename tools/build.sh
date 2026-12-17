@@ -10,7 +10,9 @@ SEEDC="$SEED_LANG/.build/seedc"
 cd "$ROOT"
 SEEDC="$SEEDC" SEEDDEPS="$SEEDDEPS" "$SEEDPROJECT" pkg verify .
 SEEDC="$SEEDC" SEEDDEPS="$SEEDDEPS" "$SEEDPROJECT" check .
-SEEDC="$SEEDC" SEEDDEPS="$SEEDDEPS" "$SEEDPROJECT" build .
+# Compile the application entry point directly: seed_project build cache can
+# reuse a stale artifact when only imported application modules change.
+"$SEEDC" src/main.sd "build/seedpress"
 "$SEEDC" examples/auth_server/bootstrap.sd "build/auth-bootstrap"
 "$SEEDC" examples/auth_server/link_identity.sd "build/auth-link-identity"
 "$SEEDC" examples/route_params/main.sd "build/route-params"

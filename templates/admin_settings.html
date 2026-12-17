@@ -9,7 +9,14 @@
       <input type="hidden" name="csrf" value="{{csrf}}">
       <label>Nome do site <input name="site_name" value="{{site_name}}" maxlength="200" required></label>
       <label>Assinatura <input name="tagline" value="{{tagline}}" maxlength="200"></label>
+      <label>URL do site <small>ex.: https://www.exemplo.com (sem barra final)</small><input name="site_url" value="{{site_url}}" maxlength="500" required></label>
       <label>Cor do tema (#RRGGBB) <input name="theme_color" value="{{theme_color}}" pattern="#[0-9A-Fa-f]{6}" required></label>
+      <label>Fonte <select name="font_family"><option value="system" {{#if font_system}}selected{{/if}}>Sistema</option><option value="serif" {{#if font_serif}}selected{{/if}}>Serifada</option><option value="mono" {{#if font_mono}}selected{{/if}}>Monoespaçada</option></select></label>
+      <label>Idioma padrão <select name="default_locale"><option value="pt-BR" {{#if locale_pt_selected}}selected{{/if}}>Português (pt-BR)</option><option value="en" {{#if locale_en_selected}}selected{{/if}}>English (en)</option></select></label>
+      <label>Idiomas suportados <small>separados por vírgula; disponíveis: pt-BR,en</small><input name="supported_locales" value="{{supported_locales}}" maxlength="100" required></label>
+      <label>URL do logo <small>opcional; use /media/... após enviar em Mídia</small><input name="logo_url" value="{{logo_url}}" maxlength="1000"></label>
+      <label>URL do favicon <small>opcional; padrão /favicon.svg</small><input name="favicon_url" value="{{favicon_url}}" maxlength="1000"></label>
+      <label>Imagem social padrão (URL) <input name="social_image" value="{{social_image}}" maxlength="1000"></label>
       <label>Título do destaque <input name="hero_title" value="{{hero_title}}" maxlength="200"></label>
       <label>Texto do destaque <input name="hero_text" value="{{hero_text}}" maxlength="500"></label>
       <label>Rodapé <input name="footer_text" value="{{footer_text}}" maxlength="500"></label>

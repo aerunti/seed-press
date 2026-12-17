@@ -1,0 +1,22 @@
+<section class="page-head">
+  <p class="eyebrow">{{t_search_eyebrow}}</p>
+  <h1>{{t_search_title}}</h1>
+  <form class="search-big" method="get" action="{{search_url}}">
+    <input name="q" type="search" value="{{query}}" maxlength="100" placeholder="{{t_search_placeholder}}" aria-label="{{t_nav_search_aria}}">
+    <button class="btn" type="submit">{{t_search_button}}</button>
+  </form>
+</section>
+{{#if has_results}}
+<section class="split">
+  <div class="surface panel">
+    <div class="section-head"><h2>{{t_search_pages}}</h2></div>
+    <ul class="link-list">{{#each page}}<li><a href="{{locale_prefix}}/pages/{{page.slug}}"><span>{{page.title}}</span><span aria-hidden="true">→</span></a></li>{{/each}}</ul>
+  </div>
+  <div class="surface panel">
+    <div class="section-head"><h2>{{t_search_posts}}</h2></div>
+    <div class="post-list">{{#each post}}<article class="post-card"><h3><a href="{{locale_prefix}}/blog/{{post.slug}}">{{post.title}}</a></h3><p>{{post.excerpt}}</p></article>{{/each}}</div>
+  </div>
+</section>
+{{else}}
+<div class="surface panel"><p class="muted">{{t_search_empty}}</p></div>
+{{/if}}

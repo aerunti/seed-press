@@ -1,0 +1,31 @@
+<section class="admin">
+  <p><a class="text-link" href="/admin">← Voltar ao painel</a></p>
+  <div class="admin-head">
+    <div>
+      <p class="eyebrow">Estatísticas</p>
+      <h1>Analytics interno</h1>
+      <p class="muted">Coleta server-side sem cookies de terceiros. Visitantes são um hash diário anônimo (sem IP bruto); admin, login, health, assets e bots conhecidos são ignorados.</p>
+    </div>
+  </div>
+  <div class="stats-grid">
+    <div class="surface stat-card"><span class="muted small">Views totais</span><strong>{{metric_total}}</strong></div>
+    <div class="surface stat-card"><span class="muted small">Views hoje</span><strong>{{metric_today_views}}</strong></div>
+    <div class="surface stat-card"><span class="muted small">Visitantes hoje</span><strong>{{metric_today_visitors}}</strong></div>
+    <div class="surface stat-card"><span class="muted small">Erros 4xx/5xx</span><strong>{{metric_errors}}</strong></div>
+  </div>
+  <div class="split" style="margin-top:1.2rem">
+    <div class="surface panel">
+      <div class="section-head"><h2>Páginas mais vistas</h2></div>
+      <ul class="admin-list">
+        {{#each path}}<li><div><code>{{path.path}}</code></div><span class="badge">{{path.views}} views</span></li>{{/each}}
+      </ul>
+    </div>
+    <div class="surface panel">
+      <div class="section-head"><h2>Por dia</h2></div>
+      <ul class="admin-list">
+        {{#each day}}<li><div><code>dia {{day.day}}</code></div><span class="muted small">{{day.views}} views · {{day.visitors}} visitantes</span></li>{{/each}}
+      </ul>
+    </div>
+  </div>
+  <p class="muted small" style="margin-top:1rem">Arquivo local: <code>data/analytics.log</code> (retenção/compactação operacional; integração externa opcional ainda não configurada).</p>
+</section>

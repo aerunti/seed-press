@@ -4,6 +4,7 @@ version = "0.1.0"
 kind = "bin"
 
 [dependencies]
+analytics = "src/analytics"
 asn1 = "src/asn1"
 bignum = "src/bignum"
 crypto = "src/crypto"

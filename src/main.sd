@@ -617,7 +617,7 @@ fn handle(db: int, secure: bool, trusted_proxy: string,
                   time_now_seconds(), 900) {
                 Result.Ok(attempts) => {
                   let login_page = cms_login_page(db, csrf, oidc.enabled,
-                      "E-mail ou senha inválidos. Verifique os dados e tente novamente.");
+                      "__invalid__");
                   status = 401; reason = "Unauthorized";
                   content_type = login_page.content_type; body = login_page.body;
                 }
@@ -699,6 +699,7 @@ fn handle(db: int, secure: bool, trusted_proxy: string,
     Result.Ok(sent) => { }
     Result.Err(error) => { }
   }
+  cms_analytics_record(request, status);
   print(web_framework_request_log_json(request_id, request.method,
       log_route, status));
   close(socket);

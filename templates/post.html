@@ -1,9 +1,10 @@
 <article class="surface prose">
-  <p class="eyebrow">Blog</p>
+  <p class="eyebrow">{{t_post_eyebrow}}</p>
   <h1>{{title}}</h1>
   {{#if excerpt}}<p class="lead">{{excerpt}}</p>{{/if}}
+  {{#if featured_image}}<figure class="featured"><img src="{{featured_image}}" alt="{{title}}" loading="lazy"></figure>{{/if}}
   <div class="prose-body">
     <!--BODY-->
   </div>
-  <div class="prose-footer"><a class="text-link" href="/blog">← Voltar ao blog</a></div>
+  <div class="prose-footer"><a class="text-link" href="{{locale_prefix}}/blog">{{t_post_back}}</a></div>
 </article>

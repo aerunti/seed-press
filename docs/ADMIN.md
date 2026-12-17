@@ -69,6 +69,18 @@ SELECT id, 'editor', CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT)
 ON CONFLICT (user_id, role_key) DO NOTHING;
 ```
 
+## 3.1 Managing users in the admin UI
+
+`/admin/users` requires `cms.users` (granted to `admin`; editors receive `403`).
+Administrators can create accounts (password 12..1024 bytes), switch roles
+between `admin`/`editor`, deactivate/reactivate (self-deactivation and removing
+the last active admin are refused), revoke all sessions, and generate a
+single-use password reset link valid for 30 minutes. The reset link is shown
+once on the users page for the admin to copy/send; SMTP delivery is not wired
+yet. The user opens `/reset-password?token=...`, sets a new password, and all
+old sessions are revoked. Tokens are stored hashed and rejected after use,
+expiry or account deactivation.
+
 ## 4. Login and operations
 
 - `GET /login` shows the form in the site layout; `POST /login` requires CSRF
@@ -76,9 +88,32 @@ ON CONFLICT (user_id, role_key) DO NOTHING;
   creates an 8-hour revocable session.
 - Unauthenticated access to `/admin*` redirects `303` to `/login`.
 - `POST /logout` requires CSRF and ends the session; it then redirects to `/`.
-- The panel (`/admin`) lists pages/posts, allows creating/editing (the WYSIWYG
-  editor saves Markdown) and changing site settings (name, tagline, `#RRGGBB`
-  theme color, hero, footer, blog title).
+- **i18n**: settings `default_locale` and `supported_locales` (currently
+  `pt-BR`, `en`) select the unprefixed default language and available locales.
+  Public routes are also available under `/pt-br/...` and `/en/...`; the content
+  edit form exposes PT-BR/EN links to edit translations (stored in translation
+  tables) and preview them. UI catalogs live in `i18n/<locale>.tsv`.
+- The panel (`/admin`) lists pages/posts (with scheduled/draft/published
+  status and trash restore), media library, categories/tags, menu, users,
+  analytics and JSON export. The WYSIWYG editor saves Markdown; pages/posts
+  support scheduled publishing, preview, revisions, soft delete/restore, slug
+  change 301 redirects and SEO/OG metadata. Settings cover site name, tagline,
+  site URL, `#RRGGBB` theme color, font family, logo/favicon/social image URLs,
+  hero, footer and blog title.
+- Media uploads accept PNG/JPEG/GIF/WebP/PDF up to 500 KB (magic bytes checked;
+  SVG/executables rejected), stored under `data/media` (`MEDIA_DIR` override)
+  and served at `/media/<stored-name>`; the admin form uses `admin_media.js`
+  to hex-encode the file for the urlencoded POST.
+- Internal analytics lives at `/admin/analytics` (`cms.read`), reading
+  `data/analytics.log` (`SEEDPRESS_ANALYTICS_LOG` override): total/today
+  views, anonymous daily visitors, errors, top paths and per-day counts.
+- Backup/restore: `bash tools/backup.sh [OUT_DIR]` writes `db.dump`,
+  optional `media.tar.gz` and `checksums.sha256`; `bash tools/restore.sh
+  BACKUP_DIR [CONNINFO]` verifies checksums and restores DB + media;
+  `bash tools/backup-drill.sh` exercises the full flow with a disposable
+  PostgreSQL container. Use matching `pg_dump`/`pg_restore` versions in
+  production (the script tolerates only the known PG18 `transaction_timeout`
+  skew against PG16).
 - Start the service with `bash tools/auth-server.sh` (port/config in
   `config/identity.env`) or run `tools/auth-server.sh` under supervision. In
   production use `COOKIE_SECURE=true` and `TRUSTED_PROXIES` behind the TLS
@@ -92,7 +127,7 @@ secret and `redirect_uri`, and point `OIDC_CONFIG_FILE` in
 linked by an operator via `tools/auth-link-identity.sh` (never matches by
 email).
 
-## 5. Demo credentials
+## 4.1 Demo credentials
 
 The local demo in this workspace uses `admin@example.test` /
 `seedpress-demo` and `editor@example.test` / `seedpress-demo`, with a

@@ -21,6 +21,7 @@ fn setup_role(conn: int, role_key: string, display_name: string,
     return false;
   }
   if admin && !grant(conn, role_key, "cms.settings") { return false; }
+  if admin && !grant(conn, role_key, "cms.users") { return false; }
   return true;
 }
 

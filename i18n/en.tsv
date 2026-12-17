@@ -1,0 +1,66 @@
+nav_home	Home
+nav_blog	Blog
+nav_admin	Admin
+nav_search_placeholder	Search...
+nav_search_aria	Search the site
+footer_home	Home
+footer_blog	Blog
+footer_sitemap	Sitemap
+footer_login	Sign in
+lang_ptbr	PT
+lang_en	EN
+home_eyebrow	Institutional site
+home_btn_blog	Read the blog
+home_btn_about	About the project
+home_feat1_title	Institutional pages
+home_feat1_text	Editable content in the admin, stored in PostgreSQL and ready to present your organization.
+home_feat2_title	Integrated blog
+home_feat2_text	Posts with excerpts, drafts and publishing, served by the same site layout.
+home_feat3_title	Easy customization
+home_feat3_text	Adjust branding, color and text in the admin or adapt the HTML templates and CSS.
+home_pages_eyebrow	Institutional
+home_pages_title	Pages
+home_pages_link	View all →
+home_posts_eyebrow	Publications
+home_posts_title	Latest posts
+home_posts_link	Go to the blog →
+blog_eyebrow	Publications
+blog_lead	Ideas, news and content from our team.
+blog_meta	Article
+blog_read	Read article →
+archive_eyebrow	Archive
+archive_meta	Article
+archive_read	Read article →
+page_eyebrow	Page
+page_back	← Back to the home page
+post_eyebrow	Blog
+post_back	← Back to the blog
+search_eyebrow	Search
+search_title	Search the site
+search_placeholder	Type a keyword...
+search_button	Search
+search_pages	Pages
+search_posts	Posts
+search_empty	No results found for your search.
+login_eyebrow	Restricted area
+login_title	Sign in to the admin
+login_intro	Sign in to manage pages, posts and site settings.
+login_email	Email
+login_email_placeholder	you@example.com
+login_password	Password
+login_password_placeholder	Your password
+login_submit	Sign in
+login_oidc	Sign in with corporate account
+login_back	← Back to the site
+login_invalid	Invalid email or password. Check your details and try again.
+reset_eyebrow	Access
+reset_title	Reset password
+reset_intro	Choose a new password with 12..1024 bytes. After saving, all previous logins will be revoked.
+reset_password	New password
+reset_password2	Repeat the new password
+reset_submit	Save new password
+reset_back	← Go to login
+reset_invalid	Invalid or expired link
+reset_error	The password must be 12..1024 bytes and match in both fields.
+admin_eyebrow	Administration
+t_or	or

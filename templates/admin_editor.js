@@ -70,6 +70,24 @@
           continue;
         }
       }
+      if (ch === '!' && text[i + 1] === '[') {
+        var imgCloseLabel = text.indexOf(']', i + 2);
+        if (imgCloseLabel > i + 2 && text[imgCloseLabel + 1] === '(') {
+          var imgCloseUrl = text.indexOf(')', imgCloseLabel + 2);
+          if (imgCloseUrl > imgCloseLabel + 2) {
+            var imgUrl = text.slice(imgCloseLabel + 2, imgCloseUrl);
+            if (safeUrl(imgUrl)) {
+              flush();
+              var img = document.createElement('img');
+              img.setAttribute('src', imgUrl.trim());
+              img.setAttribute('alt', text.slice(i + 2, imgCloseLabel));
+              parent.appendChild(img);
+              i = imgCloseUrl + 1;
+              continue;
+            }
+          }
+        }
+      }
       if (ch === '[') {
         var closeLabel = text.indexOf(']', i + 1);
         if (closeLabel > i + 1 && text[closeLabel + 1] === '(') {
@@ -221,6 +239,11 @@
       var label = inlineChildren(node) || href;
       return href ? '[' + label + '](' + href + ')' : label;
     }
+    if (tag === 'img') {
+      var src = node.getAttribute('src') || '';
+      var alt = node.getAttribute('alt') || '';
+      return '![' + alt + '](' + src + ')';
+    }
     return inlineChildren(node);
   }
 
@@ -318,6 +341,15 @@
           return;
         }
         document.execCommand('createLink', false, url.trim());
+      } else if (command === 'image') {
+        var imgUrl = window.prompt('URL da imagem (use /media/... ou https://...)');
+        if (imgUrl === null) return;
+        if (!safeUrl(imgUrl)) {
+          window.alert('URL inválida. Use https://, http://, / ou /media/....');
+          return;
+        }
+        var imgAlt = window.prompt('Texto alternativo (alt) da imagem:') || '';
+        document.execCommand('insertHTML', false, '<img src="' + imgUrl.trim().replace(/"/g, '&quot;') + '" alt="' + imgAlt.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;') + '">');
       } else if (command === 'formatBlock') {
         document.execCommand('formatBlock', false, arg);
       } else {

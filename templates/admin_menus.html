@@ -1,0 +1,29 @@
+<section class="admin">
+  <p><a class="text-link" href="/admin">← Voltar ao painel</a></p>
+  <div class="admin-head">
+    <div>
+      <p class="eyebrow">Navegação</p>
+      <h1>Menu principal</h1>
+      <p class="muted">Itens exibidos no cabeçalho do site. Se a lista estiver vazia, o menu usa as páginas publicadas.</p>
+    </div>
+  </div>
+  {{#if error}}<p class="alert error">{{error}}</p>{{/if}}
+  <div class="surface form-card">
+    <h2>Adicionar item</h2>
+    <form method="post" action="/admin/menus">
+      <input type="hidden" name="csrf" value="{{csrf}}">
+      <input type="hidden" name="action" value="save">
+      <input type="hidden" name="id" value="0">
+      <label>Rótulo <input name="label" maxlength="100" required></label>
+      <label>Caminho <small>ex.: /pages/sobre ou /blog</small><input name="path" maxlength="200" required pattern="/.*"></label>
+      <label>Posição <input name="position" type="number" min="0" max="100000" value="10"></label>
+      <div class="form-actions"><button class="btn" type="submit">Adicionar</button></div>
+    </form>
+  </div>
+  <div class="surface panel" style="margin-top:1.2rem">
+    <div class="section-head"><h2>Itens atuais</h2></div>
+    <ul class="admin-list">
+      {{#each menu}}<li><form method="post" action="/admin/menus" class="menu-edit-form"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="id" value="{{menu.id}}"><input name="label" value="{{menu.label}}" maxlength="100" aria-label="Rótulo" required><input name="path" value="{{menu.path}}" maxlength="200" aria-label="Caminho" required><input name="position" type="number" value="{{menu.position}}" min="0" max="100000" aria-label="Posição"><button class="btn ghost" type="submit" name="action" value="save">Salvar</button><button class="btn ghost danger" type="submit" name="action" value="delete">Excluir</button></form></li>{{/each}}
+    </ul>
+  </div>
+</section>

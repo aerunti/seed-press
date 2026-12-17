@@ -48,7 +48,7 @@ fn cms_get_value(keys: List[string], values: List[string], wanted: string) -> st
   return "";
 }
 
-fn cms_ensure(keys: List[string], values: List[string], key: string, fallback: string) {
+fn cms_ensure(ref keys: List[string], ref values: List[string], key: string, fallback: string) {
   if cms_list_has(keys, key) { return; }
   push(ref keys, key);
   push(ref values, fallback);
@@ -67,7 +67,9 @@ pub fn cms_module_register(ref registry: WebModuleRegistry) -> bool {
      !web_framework_registry_permission_add(ref registry, "cms",
       "cms.write", "permission.cms.write") ||
      !web_framework_registry_permission_add(ref registry, "cms",
-      "cms.settings", "permission.cms.settings") {
+      "cms.settings", "permission.cms.settings") ||
+     !web_framework_registry_permission_add(ref registry, "cms",
+      "cms.users", "permission.cms.users") {
     return false;
   }
   if !web_framework_registry_route_add(ref registry, "cms", "GET", "/",
@@ -82,6 +84,36 @@ pub fn cms_module_register(ref registry: WebModuleRegistry) -> bool {
       "/style.css", "cms.css", "") ||
      !web_framework_registry_route_add(ref registry, "cms", "GET",
       "/admin-editor.js", "cms.editor.js", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/admin-media.js", "cms.admin.media.js", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET", "/en",
+      "cms.home", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET", "/en/blog",
+      "cms.blog", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/en/blog/:slug", "cms.post", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/en/pages/:slug", "cms.page", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET", "/en/search",
+      "cms.search", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/en/category/:slug", "cms.category", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/en/tag/:slug", "cms.tag", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET", "/pt-br",
+      "cms.home", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/pt-br/blog", "cms.blog", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/pt-br/blog/:slug", "cms.post", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/pt-br/pages/:slug", "cms.page", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/pt-br/search", "cms.search", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/pt-br/category/:slug", "cms.category", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/pt-br/tag/:slug", "cms.tag", "") ||
      !web_framework_registry_route_add(ref registry, "cms", "GET",
       "/admin", "cms.admin", "cms.read") ||
      !web_framework_registry_route_add(ref registry, "cms", "GET",
@@ -99,7 +131,65 @@ pub fn cms_module_register(ref registry: WebModuleRegistry) -> bool {
      !web_framework_registry_route_add(ref registry, "cms", "GET",
       "/admin/settings", "cms.admin.settings", "cms.settings") ||
      !web_framework_registry_route_add(ref registry, "cms", "POST",
-      "/admin/settings", "cms.admin.settings.save", "cms.settings") {
+      "/admin/settings", "cms.admin.settings.save", "cms.settings") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/media/:name", "cms.media", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/favicon.svg", "cms.favicon", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/sitemap.xml", "cms.sitemap", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/robots.txt", "cms.robots", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/search", "cms.search", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/category/:slug", "cms.category", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/tag/:slug", "cms.tag", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/reset-password", "cms.reset", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "POST",
+      "/reset-password", "cms.reset.submit", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/admin/preview", "cms.admin.preview", "cms.write") ||
+     !web_framework_registry_route_add(ref registry, "cms", "POST",
+      "/admin/pages/delete", "cms.admin.page.delete", "cms.write") ||
+     !web_framework_registry_route_add(ref registry, "cms", "POST",
+      "/admin/pages/restore", "cms.admin.page.restore", "cms.write") ||
+     !web_framework_registry_route_add(ref registry, "cms", "POST",
+      "/admin/posts/delete", "cms.admin.post.delete", "cms.write") ||
+     !web_framework_registry_route_add(ref registry, "cms", "POST",
+      "/admin/posts/restore", "cms.admin.post.restore", "cms.write") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/admin/revisions", "cms.admin.revisions", "cms.write") ||
+     !web_framework_registry_route_add(ref registry, "cms", "POST",
+      "/admin/revisions/restore", "cms.admin.revisions.restore", "cms.write") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/admin/media", "cms.admin.media", "cms.write") ||
+     !web_framework_registry_route_add(ref registry, "cms", "POST",
+      "/admin/media", "cms.admin.media.upload", "cms.write") ||
+     !web_framework_registry_route_add(ref registry, "cms", "POST",
+      "/admin/media/alt", "cms.admin.media.alt", "cms.write") ||
+     !web_framework_registry_route_add(ref registry, "cms", "POST",
+      "/admin/media/delete", "cms.admin.media.delete", "cms.write") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/admin/taxonomies", "cms.admin.taxonomies", "cms.write") ||
+     !web_framework_registry_route_add(ref registry, "cms", "POST",
+      "/admin/taxonomies", "cms.admin.taxonomies.save", "cms.write") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/admin/menus", "cms.admin.menus", "cms.write") ||
+     !web_framework_registry_route_add(ref registry, "cms", "POST",
+      "/admin/menus", "cms.admin.menus.save", "cms.write") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/admin/users", "cms.admin.users", "cms.users") ||
+     !web_framework_registry_route_add(ref registry, "cms", "POST",
+      "/admin/users", "cms.admin.users.save", "cms.users") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/admin/analytics", "cms.admin.analytics", "cms.read") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/admin/audit", "cms.admin.audit", "cms.users") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/admin/export", "cms.admin.export", "cms.read") {
     return false;
   }
   return true;
@@ -122,9 +212,57 @@ pub fn cms_migrations_register(ref module_names: List[string],
       "INSERT INTO seedpress_pages (slug, title, body, published, created_at, updated_at) VALUES ('sobre', 'Sobre', 'O SeedPress é um CMS básico em Seed puro, pensado como ponto de partida para sites institucionais.\n\nTodo o conteúdo desta página fica no PostgreSQL e pode ser editado pelo painel administrativo.', 1, CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT), CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT)), ('servicos', 'Serviços', 'Publicação de páginas institucionais e artigos de blog com um layout modelo.\n\nPersonalize o tema pelo painel ou adapte os arquivos em templates/ para a identidade do seu projeto.', 1, CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT), CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT)), ('contato', 'Contato', 'Este é um site modelo: troque este texto pelo endereço, e-mail e canais de atendimento da sua organização.\n\nUse o painel em /admin para atualizar esta página.', 1, CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT), CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT)) ON CONFLICT (slug) DO NOTHING");
   push(ref sql,
       "INSERT INTO seedpress_posts (slug, title, excerpt, body, published, created_at, updated_at) VALUES ('bem-vindo-ao-seedpress', 'Bem-vindo ao SeedPress', 'Um exemplo de artigo guardado no banco e publicado pelo CMS.', 'Este é o primeiro artigo do SeedPress.\n\nO painel administrativo permite criar e editar artigos do blog e páginas institucionais.\n\nAdapte o layout em templates/ e as configurações em /admin/settings para começar.', 1, CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT), CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT)) ON CONFLICT (slug) DO NOTHING");
+  if !web_modules_postgres_libpq_migration_register(ref module_names,
+      ref versions, ref migration_keys, ref statement_starts,
+      ref statement_counts, ref statements, "cms", 1, "cms-initial", sql) {
+    return false;
+  }
+  let v2 = List[string]();
+  push(ref v2,
+      "ALTER TABLE seedpress_pages ADD COLUMN published_at BIGINT, ADD COLUMN deleted_at BIGINT, ADD COLUMN created_by BIGINT, ADD COLUMN updated_by BIGINT, ADD COLUMN meta_title TEXT NOT NULL DEFAULT '', ADD COLUMN meta_description TEXT NOT NULL DEFAULT '', ADD COLUMN og_image TEXT NOT NULL DEFAULT ''");
+  push(ref v2,
+      "ALTER TABLE seedpress_posts ADD COLUMN published_at BIGINT, ADD COLUMN deleted_at BIGINT, ADD COLUMN created_by BIGINT, ADD COLUMN updated_by BIGINT, ADD COLUMN meta_title TEXT NOT NULL DEFAULT '', ADD COLUMN meta_description TEXT NOT NULL DEFAULT '', ADD COLUMN og_image TEXT NOT NULL DEFAULT '', ADD COLUMN featured_media_id BIGINT");
+  push(ref v2,
+      "CREATE TABLE seedpress_revisions (id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, content_type TEXT NOT NULL, content_id BIGINT NOT NULL, title TEXT NOT NULL, excerpt TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '', created_by BIGINT, created_at BIGINT NOT NULL)");
+  push(ref v2,
+      "CREATE INDEX seedpress_revisions_content_idx ON seedpress_revisions (content_type, content_id, created_at DESC, id DESC)");
+  push(ref v2,
+      "CREATE TABLE seedpress_redirects (id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, from_path TEXT NOT NULL UNIQUE, to_path TEXT NOT NULL, created_at BIGINT NOT NULL)");
+  push(ref v2,
+      "CREATE TABLE seedpress_categories (id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, slug TEXT NOT NULL UNIQUE, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', created_at BIGINT NOT NULL)");
+  push(ref v2,
+      "CREATE TABLE seedpress_tags (id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, slug TEXT NOT NULL UNIQUE, name TEXT NOT NULL, created_at BIGINT NOT NULL)");
+  push(ref v2,
+      "CREATE TABLE seedpress_post_categories (post_id BIGINT NOT NULL, category_id BIGINT NOT NULL, PRIMARY KEY (post_id, category_id))");
+  push(ref v2,
+      "CREATE TABLE seedpress_post_tags (post_id BIGINT NOT NULL, tag_id BIGINT NOT NULL, PRIMARY KEY (post_id, tag_id))");
+  push(ref v2,
+      "CREATE TABLE seedpress_media (id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, filename TEXT NOT NULL, stored_name TEXT NOT NULL UNIQUE, mime TEXT NOT NULL, bytes BIGINT NOT NULL, width BIGINT, height BIGINT, alt TEXT NOT NULL DEFAULT '', created_by BIGINT, created_at BIGINT NOT NULL)");
+  push(ref v2,
+      "CREATE TABLE seedpress_menu_items (id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, label TEXT NOT NULL, path TEXT NOT NULL, position INTEGER NOT NULL DEFAULT 0, created_at BIGINT NOT NULL)");
+  push(ref v2,
+      "CREATE TABLE seedpress_audit_log (id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, user_id BIGINT, action TEXT NOT NULL, target_type TEXT NOT NULL DEFAULT '', target_id BIGINT, detail TEXT NOT NULL DEFAULT '', created_at BIGINT NOT NULL)");
+  push(ref v2,
+      "CREATE TABLE seedpress_password_resets (id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, user_id BIGINT NOT NULL, token_hash TEXT NOT NULL UNIQUE, expires_at BIGINT NOT NULL, used_at BIGINT, created_at BIGINT NOT NULL)");
+  push(ref v2,
+      "INSERT INTO seedpress_settings (key, value) VALUES ('site_url', 'http://127.0.0.1:8081'), ('logo_url', ''), ('favicon_url', ''), ('social_image', ''), ('font_family', 'system') ON CONFLICT (key) DO NOTHING");
+  push(ref v2,
+      "INSERT INTO seedweb_role_permissions (role_key, permission_key, created_at) SELECT 'admin', 'cms.users', CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT) WHERE EXISTS (SELECT 1 FROM seedweb_roles WHERE role_key = 'admin') ON CONFLICT (role_key, permission_key) DO NOTHING");
+  if !web_modules_postgres_libpq_migration_register(ref module_names,
+      ref versions, ref migration_keys, ref statement_starts,
+      ref statement_counts, ref statements, "cms", 2, "cms-content-v2", v2) {
+    return false;
+  }
+  let v3 = List[string]();
+  push(ref v3,
+      "CREATE TABLE seedpress_page_translations (page_id BIGINT NOT NULL, locale TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '', meta_title TEXT NOT NULL DEFAULT '', meta_description TEXT NOT NULL DEFAULT '', updated_at BIGINT NOT NULL, PRIMARY KEY (page_id, locale))");
+  push(ref v3,
+      "CREATE TABLE seedpress_post_translations (post_id BIGINT NOT NULL, locale TEXT NOT NULL, title TEXT NOT NULL, excerpt TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '', meta_title TEXT NOT NULL DEFAULT '', meta_description TEXT NOT NULL DEFAULT '', updated_at BIGINT NOT NULL, PRIMARY KEY (post_id, locale))");
+  push(ref v3,
+      "INSERT INTO seedpress_settings (key, value) VALUES ('default_locale', 'pt-BR'), ('supported_locales', 'pt-BR,en') ON CONFLICT (key) DO NOTHING");
   return web_modules_postgres_libpq_migration_register(ref module_names,
       ref versions, ref migration_keys, ref statement_starts,
-      ref statement_counts, ref statements, "cms", 1, "cms-initial", sql);
+      ref statement_counts, ref statements, "cms", 3, "cms-i18n-v3", v3);
 }
 
 // ---- validation and persistence -------------------------------------------
@@ -166,6 +304,85 @@ fn cms_parse_id(raw: string, ref id: int) -> bool {
   return true;
 }
 
+fn cms_set_ctx(ref keys: List[string], ref values: List[string], key: string,
+    value: string) {
+  let i = 0;
+  while i < len(keys) {
+    if get(ref keys, i) == key { set(ref values, i, value); return; }
+    i = i + 1;
+  }
+  push(ref keys, key);
+  push(ref values, value);
+}
+
+fn cms_base_url(keys: List[string], values: List[string]) -> string {
+  let url = cms_get_value(keys, values, "site_url");
+  while len(url) > 0 && byte_at(url, len(url) - 1) == 47 {
+    url = url[0..len(url) - 1];
+  }
+  if len(url) == 0 { url = "http://127.0.0.1:8081"; }
+  return url;
+}
+
+fn cms_site_url_valid(s: string) -> bool {
+  if len(s) == 0 || len(s) > 500 { return false; }
+  if !cms_starts_with(s, "http://") && !cms_starts_with(s, "https://") {
+    return false;
+  }
+  return cms_safe_url(s);
+}
+
+fn cms_asset_url_valid(s: string) -> bool {
+  if len(s) == 0 { return true; }
+  if len(s) > 1000 { return false; }
+  if byte_at(s, 0) == 47 && len(s) > 1 && byte_at(s, 1) != 47 { return true; }
+  return cms_safe_url(s);
+}
+
+fn cms_two(n: int) -> string {
+  if n < 10 { return "0" + str(n); }
+  return str(n);
+}
+
+fn cms_format_datetime_local(epoch: int) -> string {
+  if epoch <= 0 { return ""; }
+  let dt = datetime_from_unix(epoch);
+  return str(dt.year) + "-" + cms_two(dt.month) + "-" + cms_two(dt.day) +
+      "T" + cms_two(dt.hour) + ":" + cms_two(dt.minute) + ":" +
+      cms_two(dt.second);
+}
+
+fn cms_parse_datetime_local(raw: string, ref epoch: int) -> bool {
+  let value = cms_trim_ws(raw);
+  epoch = 0;
+  if len(value) == 0 { return true; }
+  if len(value) == 16 { value = value + ":00"; }
+  let dt = DateTime { year: 1970, month: 1, day: 1, hour: 0, minute: 0, second: 0 };
+  if !datetime_parse(value, ref dt) { return false; }
+  epoch = datetime_to_unix(dt);
+  return epoch >= 0;
+}
+
+fn cms_audit(conn: int, user_id: int, action: string, target_type: string,
+    target_id: int, detail: string) -> bool {
+  let params = List[DbValue]();
+  push(ref params, db_int(user_id));
+  push(ref params, db_text(action));
+  push(ref params, db_text(target_type));
+  push(ref params, db_int(target_id));
+  push(ref params, db_text(detail));
+  push(ref params, db_int(time_now_seconds()));
+  let result = pgf_run(conn,
+      "INSERT INTO seedpress_audit_log (user_id, action, target_type, target_id, detail, created_at) VALUES ($1, $2, $3, $4, $5, $6)",
+      params);
+  return db_result_ok(ref result);
+}
+
+fn cms_reply_redirect(status: int, reason: string, location: string) -> CmsReply {
+  return CmsReply { status: status, reason: reason,
+      content_type: "text/html; charset=utf-8", body: "", redirect: location };
+}
+
 fn cms_settings_load(conn: int, ref keys: List[string], ref values: List[string]) -> bool {
   let params = List[DbValue]();
   let result = pgf_run(conn,
@@ -180,32 +397,211 @@ fn cms_settings_load(conn: int, ref keys: List[string], ref values: List[string]
   return true;
 }
 
-fn cms_base_context(conn: int, ref keys: List[string],
-    ref values: List[string]) -> bool {
+fn cms_locale_valid(locale: string) -> bool {
+  return locale == "pt-BR" || locale == "en";
+}
+
+fn cms_setting_get(conn: int, key: string, fallback: string) -> string {
+  let p = List[DbValue]();
+  push(ref p, db_text(key));
+  let r = pgf_run(conn, "SELECT value FROM seedpress_settings WHERE key = $1 LIMIT 1", p);
+  if db_result_ok(ref r) && db_result_row_count(ref r) == 1 {
+    return db_as_text(db_result_value(ref r, 0, 0));
+  }
+  return fallback;
+}
+
+fn cms_default_locale(conn: int) -> string {
+  let loc = cms_setting_get(conn, "default_locale", "pt-BR");
+  if !cms_locale_valid(loc) { loc = "pt-BR"; }
+  return loc;
+}
+
+fn cms_supported_locales(conn: int, ref out: List[string]) -> bool {
+  let raw = cms_setting_get(conn, "supported_locales", "pt-BR,en");
+  let start = 0; let i = 0;
+  while i <= len(raw) {
+    if i == len(raw) || byte_at(raw, i) == 44 {
+      let item = cms_trim_ws(raw[start..i]);
+      if cms_locale_valid(item) && !cms_list_has(out, item) { push(ref out, item); }
+      start = i + 1;
+    }
+    i = i + 1;
+  }
+  if len(out) == 0 { push(ref out, "pt-BR"); }
+  return true;
+}
+
+fn cms_ui_load_file(path: string, ref keys: List[string], ref values: List[string]) -> bool {
+  match try_read_file(path) {
+    Result.Ok(text) => {
+      let lines = text_lines(text);
+      let i = 0;
+      while i < len(lines) {
+        let line = get(ref lines, i);
+        if len(line) > 0 && byte_at(line, 0) != 35 {
+          let tab = cms_find_sub(line, "\t", 0);
+          if tab > 0 {
+            cms_set_ctx(ref keys, ref values, "t_" + line[0..tab], line[tab + 1..len(line)]);
+          }
+        }
+        i = i + 1;
+      }
+      return true;
+    }
+    Result.Err(error) => { return false; }
+  }
+}
+
+fn cms_ui_load(locale: string, ref keys: List[string], ref values: List[string]) -> bool {
+  let _base = cms_ui_load_file("i18n/pt-BR.tsv", ref keys, ref values);
+  if locale != "pt-BR" { let _loc = cms_ui_load_file("i18n/" + locale + ".tsv", ref keys, ref values); }
+  return true;
+}
+
+fn cms_path_locale(path: string) -> string {
+  if path == "/en" || cms_starts_with(path, "/en/") { return "en"; }
+  if path == "/pt-br" || cms_starts_with(path, "/pt-br/") { return "pt-BR"; }
+  return "";
+}
+
+fn cms_context_locale(conn: int, context: WebRequestContext) -> string {
+  let loc = cms_path_locale(context.path);
+  if len(loc) == 0 { loc = cms_default_locale(conn); }
+  return loc;
+}
+
+fn cms_strip_locale(path: string) -> string {
+  if path == "/en" { return "/"; }
+  if cms_starts_with(path, "/en/") { return path[3..len(path)]; }
+  if path == "/pt-br" { return "/"; }
+  if cms_starts_with(path, "/pt-br/") { return path[6..len(path)]; }
+  return path;
+}
+
+fn cms_locale_prefix(locale: string, default_locale: string) -> string {
+  if locale == default_locale { return ""; }
+  if locale == "en" { return "/en"; }
+  if locale == "pt-BR" { return "/pt-br"; }
+  return "";
+}
+
+fn cms_prefix_path(path: string, prefix: string) -> string {
+  if len(prefix) == 0 { return path; }
+  if len(path) == 0 { return prefix; }
+  if byte_at(path, 0) != 47 { return path; }
+  if path == "/" { return prefix; }
+  return prefix + path;
+}
+
+fn cms_localized_path(path: string, locale: string, default_locale: string) -> string {
+  let base = cms_strip_locale(path);
+  if len(base) == 0 { base = "/"; }
+  return cms_prefix_path(base, cms_locale_prefix(locale, default_locale));
+}
+
+fn cms_set_lang_links(path: string, locale: string, default_locale: string,
+    supported: List[string], ref keys: List[string], ref values: List[string]) {
+  let pfx = cms_locale_prefix(locale, default_locale);
+  cms_set_ctx(ref keys, ref values, "locale_prefix", pfx);
+  cms_set_ctx(ref keys, ref values, "home_url", pfx);
+  if len(pfx) == 0 { cms_set_ctx(ref keys, ref values, "home_url", "/"); }
+  cms_set_ctx(ref keys, ref values, "blog_url", cms_prefix_path("/blog", pfx));
+  cms_set_ctx(ref keys, ref values, "search_url", cms_prefix_path("/search", pfx));
+  let base_path = cms_strip_locale(path);
+  let lang_pt = cms_prefix_path(base_path, cms_locale_prefix("pt-BR", default_locale));
+  let lang_en = cms_prefix_path(base_path, cms_locale_prefix("en", default_locale));
+  cms_set_ctx(ref keys, ref values, "lang_ptbr_url", lang_pt);
+  cms_set_ctx(ref keys, ref values, "lang_en_url", lang_en);
+  cms_set_ctx(ref keys, ref values, "has_ptbr", "0");
+  cms_set_ctx(ref keys, ref values, "has_en", "0");
+  if cms_list_has(supported, "pt-BR") { cms_set_ctx(ref keys, ref values, "has_ptbr", "1"); }
+  if cms_list_has(supported, "en") { cms_set_ctx(ref keys, ref values, "has_en", "1"); }
+  cms_set_ctx(ref keys, ref values, "lang_ptbr_active", "0");
+  cms_set_ctx(ref keys, ref values, "lang_en_active", "0");
+  if locale == "pt-BR" { cms_set_ctx(ref keys, ref values, "lang_ptbr_active", "1"); }
+  if locale == "en" { cms_set_ctx(ref keys, ref values, "lang_en_active", "1"); }
+}
+
+fn cms_base_context_locale(conn: int, locale: string, path: string,
+    ref keys: List[string], ref values: List[string]) -> bool {
   if !cms_settings_load(conn, ref keys, ref values) { return false; }
-  cms_ensure(keys, values, "site_name", "SeedPress");
-  cms_ensure(keys, values, "tagline", "");
-  cms_ensure(keys, values, "theme_color", "#1d4ed8");
-  cms_ensure(keys, values, "hero_title", "");
-  cms_ensure(keys, values, "hero_text", "");
-  cms_ensure(keys, values, "footer_text", "");
-  cms_ensure(keys, values, "blog_title", "Blog");
+  cms_ensure(ref keys, ref values, "site_name", "SeedPress");
+  cms_ensure(ref keys, ref values, "tagline", "");
+  cms_ensure(ref keys, ref values, "theme_color", "#1d4ed8");
+  cms_ensure(ref keys, ref values, "hero_title", "");
+  cms_ensure(ref keys, ref values, "hero_text", "");
+  cms_ensure(ref keys, ref values, "footer_text", "");
+  cms_ensure(ref keys, ref values, "blog_title", "Blog");
+  cms_ensure(ref keys, ref values, "site_url", "http://127.0.0.1:8081");
+  cms_ensure(ref keys, ref values, "logo_url", "");
+  cms_ensure(ref keys, ref values, "favicon_url", "");
+  cms_ensure(ref keys, ref values, "social_image", "");
+  cms_ensure(ref keys, ref values, "font_family", "system");
+  cms_ensure(ref keys, ref values, "default_locale", "pt-BR");
+  cms_ensure(ref keys, ref values, "supported_locales", "pt-BR,en");
+  let default_locale = cms_default_locale(conn);
+  if !cms_locale_valid(locale) { locale = default_locale; }
+  let supported = List[string]();
+  cms_supported_locales(conn, ref supported);
+  cms_set_ctx(ref keys, ref values, "current_locale", locale);
+  cms_set_ctx(ref keys, ref values, "html_lang", locale);
+  cms_set_ctx(ref keys, ref values, "default_locale", default_locale);
+  let _ui = cms_ui_load(locale, ref keys, ref values);
+  let site_name = cms_get_value(keys, values, "site_name");
+  let tagline = cms_get_value(keys, values, "tagline");
+  let def_title = site_name;
+  if len(tagline) > 0 { def_title = site_name + " — " + tagline; }
+  cms_ensure(ref keys, ref values, "meta_title", def_title);
+  cms_ensure(ref keys, ref values, "meta_description", tagline);
+  cms_ensure(ref keys, ref values, "og_title", def_title);
+  cms_ensure(ref keys, ref values, "og_description", tagline);
+  cms_ensure(ref keys, ref values, "og_image", cms_get_value(keys, values, "social_image"));
+  cms_ensure(ref keys, ref values, "canonical", cms_base_url(keys, values) + "/");
+  cms_ensure(ref keys, ref values, "og_url", cms_get_value(keys, values, "canonical"));
+  cms_ensure(ref keys, ref values, "noindex", "");
+  cms_ensure(ref keys, ref values, "featured_image", "");
+  cms_set_lang_links(path, locale, default_locale, supported, ref keys, ref values);
   let params = List[DbValue]();
-  let nav = pgf_run(conn,
-      "SELECT slug, title FROM seedpress_pages WHERE published = 1 ORDER BY created_at ASC, id ASC LIMIT 20",
+  let menu = pgf_run(conn,
+      "SELECT label, path FROM seedpress_menu_items ORDER BY position ASC, id ASC LIMIT 20",
       params);
-  if !db_result_ok(ref nav) { return false; }
+  if !db_result_ok(ref menu) { return false; }
   let i = 0;
+  let pfx = cms_get_value(keys, values, "locale_prefix");
+  if db_result_row_count(ref menu) > 0 {
+    while i < db_result_row_count(ref menu) {
+      let prefix = "nav_" + str(i);
+      push(ref keys, prefix + ".path");
+      push(ref values, cms_prefix_path(db_as_text(db_result_value(ref menu, i, 1)), pfx));
+      push(ref keys, prefix + ".label");
+      push(ref values, db_as_text(db_result_value(ref menu, i, 0)));
+      i = i + 1;
+    }
+    return true;
+  }
+  let nav_params = List[DbValue]();
+  push(ref nav_params, db_text(locale));
+  let nav = pgf_run(conn,
+      "SELECT p.slug, COALESCE(NULLIF(t.title, ''), p.title) FROM seedpress_pages p LEFT JOIN seedpress_page_translations t ON t.page_id = p.id AND t.locale = $1 WHERE p.published = 1 AND p.deleted_at IS NULL AND (p.published_at IS NULL OR p.published_at <= CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT)) ORDER BY p.created_at ASC, p.id ASC LIMIT 20",
+      nav_params);
+  if !db_result_ok(ref nav) { return false; }
   while i < db_result_row_count(ref nav) {
     let prefix = "nav_" + str(i);
     push(ref keys, prefix + ".path");
-    push(ref values, "/pages/" +
-        db_as_text(db_result_value(ref nav, i, 0)));
+    push(ref values, cms_prefix_path("/pages/" +
+        db_as_text(db_result_value(ref nav, i, 0)), pfx));
     push(ref keys, prefix + ".label");
     push(ref values, db_as_text(db_result_value(ref nav, i, 1)));
     i = i + 1;
   }
   return true;
+}
+
+fn cms_base_context(conn: int, ref keys: List[string],
+    ref values: List[string]) -> bool {
+  let locale = cms_default_locale(conn);
+  return cms_base_context_locale(conn, locale, "/", ref keys, ref values);
 }
 
 fn cms_add_paragraphs(body: string, ref keys: List[string],
@@ -284,22 +680,60 @@ fn cms_layout_render(content: string, keys: List[string],
   return true;
 }
 
+fn cms_sha256_hex(value: string) -> string {
+  return text_hex_encode_string(sha256(bytes(value)));
+}
+
+fn cms_media_dir() -> string {
+  let dir = env("MEDIA_DIR");
+  if len(dir) == 0 { dir = "data/media"; }
+  return dir;
+}
+
+fn cms_media_name_valid(name: string) -> bool {
+  if len(name) == 0 || len(name) > 100 { return false; }
+  if name == "." || name == ".." { return false; }
+  let i = 0;
+  while i < len(name) {
+    let c = byte_at(name, i);
+    if !((c >= 97 && c <= 122) || (c >= 48 && c <= 57) ||
+         c == 46 || c == 45 || c == 95) { return false; }
+    i = i + 1;
+  }
+  if byte_at(name, 0) == 46 { return false; }
+  return true;
+}
+
+fn cms_media_url_for_id(conn: int, id: int, ref url: string) -> bool {
+  url = "";
+  if id <= 0 { return true; }
+  let params = List[DbValue]();
+  push(ref params, db_int(id));
+  let result = pgf_run(conn,
+      "SELECT stored_name FROM seedpress_media WHERE id = $1 LIMIT 1", params);
+  if !db_result_ok(ref result) || db_result_row_count(ref result) != 1 {
+    return false;
+  }
+  url = "/media/" + db_as_text(db_result_value(ref result, 0, 0));
+  return true;
+}
+
 // ---- public rendering ------------------------------------------------------
 
-fn cms_public_home(conn: int) -> CmsReply {
-  let keys = List[string]();
-  let values = List[string]();
-  if !cms_base_context(conn, ref keys, ref values) {
-    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
-        "Conteúdo indisponível");
+fn cms_public_home(conn: int, context: WebRequestContext) -> CmsReply {
+  let locale = cms_context_locale(conn, context);
+  let default_locale = cms_default_locale(conn);
+  let keys = List[string](); let values = List[string]();
+  if !cms_base_context_locale(conn, locale, context.path, ref keys, ref values) {
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
   }
   let params = List[DbValue]();
+  push(ref params, db_text(locale));
   let pages = pgf_run(conn,
-      "SELECT slug, title FROM seedpress_pages WHERE published = 1 ORDER BY created_at ASC, id ASC LIMIT 20",
+      "SELECT p.slug, COALESCE(NULLIF(t.title, ''), p.title) FROM seedpress_pages p LEFT JOIN seedpress_page_translations t ON t.page_id = p.id AND t.locale = $1 WHERE p.published = 1 AND p.deleted_at IS NULL AND (p.published_at IS NULL OR p.published_at <= CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT)) ORDER BY p.created_at ASC, p.id ASC LIMIT 20",
       params);
   if !db_result_ok(ref pages) {
-    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
-        "Conteúdo indisponível");
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
   }
   let i = 0;
   while i < db_result_row_count(ref pages) {
@@ -311,11 +745,10 @@ fn cms_public_home(conn: int) -> CmsReply {
     i = i + 1;
   }
   let posts = pgf_run(conn,
-      "SELECT slug, title, excerpt FROM seedpress_posts WHERE published = 1 ORDER BY created_at DESC, id DESC LIMIT 5",
+      "SELECT p.slug, COALESCE(NULLIF(t.title, ''), p.title), COALESCE(NULLIF(t.excerpt, ''), p.excerpt) FROM seedpress_posts p LEFT JOIN seedpress_post_translations t ON t.post_id = p.id AND t.locale = $1 WHERE p.published = 1 AND p.deleted_at IS NULL AND (p.published_at IS NULL OR p.published_at <= CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT)) ORDER BY p.created_at DESC, p.id DESC LIMIT 5",
       params);
   if !db_result_ok(ref posts) {
-    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
-        "Conteúdo indisponível");
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
   }
   i = 0;
   while i < db_result_row_count(ref posts) {
@@ -328,33 +761,34 @@ fn cms_public_home(conn: int) -> CmsReply {
     push(ref values, db_as_text(db_result_value(ref posts, i, 2)));
     i = i + 1;
   }
+  let canonical = cms_base_url(keys, values) + cms_localized_path("/", locale, default_locale);
+  cms_set_ctx(ref keys, ref values, "canonical", canonical);
+  cms_set_ctx(ref keys, ref values, "og_url", canonical);
   let content = "";
   if !cms_render_template("home.html", keys, values, ref content) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8",
-        "Falha ao renderizar a página inicial");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar a página inicial");
   }
   let html = "";
   if !cms_layout_render(content, keys, values, ref html) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8",
-        "Falha ao renderizar o layout");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
   }
   return cms_reply(200, "OK", "text/html; charset=utf-8", html);
 }
 
-fn cms_public_blog(conn: int) -> CmsReply {
-  let keys = List[string]();
-  let values = List[string]();
-  if !cms_base_context(conn, ref keys, ref values) {
-    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
-        "Conteúdo indisponível");
+fn cms_public_blog(conn: int, context: WebRequestContext) -> CmsReply {
+  let locale = cms_context_locale(conn, context);
+  let default_locale = cms_default_locale(conn);
+  let keys = List[string](); let values = List[string]();
+  if !cms_base_context_locale(conn, locale, context.path, ref keys, ref values) {
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
   }
   let params = List[DbValue]();
+  push(ref params, db_text(locale));
   let posts = pgf_run(conn,
-      "SELECT slug, title, excerpt FROM seedpress_posts WHERE published = 1 ORDER BY created_at DESC, id DESC LIMIT 50",
+      "SELECT p.slug, COALESCE(NULLIF(t.title, ''), p.title), COALESCE(NULLIF(t.excerpt, ''), p.excerpt) FROM seedpress_posts p LEFT JOIN seedpress_post_translations t ON t.post_id = p.id AND t.locale = $1 WHERE p.published = 1 AND p.deleted_at IS NULL AND (p.published_at IS NULL OR p.published_at <= CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT)) ORDER BY p.created_at DESC, p.id DESC LIMIT 50",
       params);
   if !db_result_ok(ref posts) {
-    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
-        "Conteúdo indisponível");
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
   }
   let i = 0;
   while i < db_result_row_count(ref posts) {
@@ -367,99 +801,493 @@ fn cms_public_blog(conn: int) -> CmsReply {
     push(ref values, db_as_text(db_result_value(ref posts, i, 2)));
     i = i + 1;
   }
+  let blog_title = cms_get_value(keys, values, "blog_title");
+  let site_name = cms_get_value(keys, values, "site_name");
+  let pfx = cms_get_value(keys, values, "locale_prefix");
+  let canonical = cms_base_url(keys, values) + cms_prefix_path("/blog", pfx);
+  cms_set_ctx(ref keys, ref values, "meta_title", blog_title + " — " + site_name);
+  cms_set_ctx(ref keys, ref values, "og_title", blog_title + " — " + site_name);
+  cms_set_ctx(ref keys, ref values, "canonical", canonical);
+  cms_set_ctx(ref keys, ref values, "og_url", canonical);
   let content = "";
   if !cms_render_template("blog.html", keys, values, ref content) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8",
-        "Falha ao renderizar o blog");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o blog");
   }
   let html = "";
   if !cms_layout_render(content, keys, values, ref html) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8",
-        "Falha ao renderizar o layout");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
   }
   return cms_reply(200, "OK", "text/html; charset=utf-8", html);
 }
 
-fn cms_public_page(conn: int, slug: string) -> CmsReply {
+fn cms_public_page(conn: int, context: WebRequestContext, slug: string) -> CmsReply {
   if !cms_slug_valid(slug) {
-    return cms_reply(404, "Not Found", "text/html; charset=utf-8",
-        "<h1>404</h1>");
+    return cms_reply(404, "Not Found", "text/html; charset=utf-8", "<h1>404</h1>");
   }
+  let locale = cms_context_locale(conn, context);
+  let default_locale = cms_default_locale(conn);
   let params = List[DbValue]();
   push(ref params, db_text(slug));
   let result = pgf_run(conn,
-      "SELECT title, body FROM seedpress_pages WHERE slug = $1 AND published = 1 LIMIT 1",
+      "SELECT id, title, body, meta_title, meta_description, og_image FROM seedpress_pages WHERE slug = $1 AND published = 1 AND deleted_at IS NULL AND (published_at IS NULL OR published_at <= CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT)) LIMIT 1",
       params);
   if !db_result_ok(ref result) {
-    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
-        "Conteúdo indisponível");
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
   }
   if db_result_row_count(ref result) != 1 {
-    return cms_reply(404, "Not Found", "text/html; charset=utf-8",
-        "<h1>404</h1>");
+    let redir = List[DbValue]();
+    push(ref redir, db_text("/pages/" + slug));
+    let target = pgf_run(conn,
+        "SELECT to_path FROM seedpress_redirects WHERE from_path = $1 LIMIT 1", redir);
+    if db_result_ok(ref target) && db_result_row_count(ref target) == 1 {
+      let to_path = db_as_text(db_result_value(ref target, 0, 0));
+      let pfx = cms_locale_prefix(locale, default_locale);
+      return cms_reply_redirect(301, "Moved Permanently", cms_prefix_path(to_path, pfx));
+    }
+    return cms_reply(404, "Not Found", "text/html; charset=utf-8", "<h1>404</h1>");
   }
-  let title = db_as_text(db_result_value(ref result, 0, 0));
-  let body = db_as_text(db_result_value(ref result, 0, 1));
-  let keys = List[string]();
-  let values = List[string]();
-  if !cms_base_context(conn, ref keys, ref values) {
-    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
-        "Conteúdo indisponível");
-  }
-  push(ref keys, "title");
-  push(ref values, title);
-  let body_html = cms_markdown_html(body);
-  let content = "";
-  if !cms_render_body_template("page.html", keys, values, body_html,
-      ref content) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8",
-        "Falha ao renderizar a página");
-  }
-  let html = "";
-  if !cms_layout_render(content, keys, values, ref html) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8",
-        "Falha ao renderizar o layout");
-  }
-  return cms_reply(200, "OK", "text/html; charset=utf-8", html);
-}
-
-fn cms_public_post(conn: int, slug: string) -> CmsReply {
-  if !cms_slug_valid(slug) {
-    return cms_reply(404, "Not Found", "text/html; charset=utf-8",
-        "<h1>404</h1>");
-  }
-  let params = List[DbValue]();
-  push(ref params, db_text(slug));
-  let result = pgf_run(conn,
-      "SELECT title, excerpt, body FROM seedpress_posts WHERE slug = $1 AND published = 1 LIMIT 1",
-      params);
-  if !db_result_ok(ref result) {
-    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
-        "Conteúdo indisponível");
-  }
-  if db_result_row_count(ref result) != 1 {
-    return cms_reply(404, "Not Found", "text/html; charset=utf-8",
-        "<h1>404</h1>");
-  }
-  let title = db_as_text(db_result_value(ref result, 0, 0));
-  let excerpt = db_as_text(db_result_value(ref result, 0, 1));
+  let page_id = db_as_int(db_result_value(ref result, 0, 0));
+  let title = db_as_text(db_result_value(ref result, 0, 1));
   let body = db_as_text(db_result_value(ref result, 0, 2));
+  let meta_title = db_as_text(db_result_value(ref result, 0, 3));
+  let meta_desc = db_as_text(db_result_value(ref result, 0, 4));
+  let og_image = db_as_text(db_result_value(ref result, 0, 5));
+  if locale != default_locale {
+    let tp = List[DbValue]();
+    push(ref tp, db_int(page_id)); push(ref tp, db_text(locale));
+    let tr = pgf_run(conn,
+        "SELECT title, body, meta_title, meta_description FROM seedpress_page_translations WHERE page_id = $1 AND locale = $2 LIMIT 1", tp);
+    if db_result_ok(ref tr) && db_result_row_count(ref tr) == 1 {
+      title = db_as_text(db_result_value(ref tr, 0, 0));
+      body = db_as_text(db_result_value(ref tr, 0, 1));
+      meta_title = db_as_text(db_result_value(ref tr, 0, 2));
+      meta_desc = db_as_text(db_result_value(ref tr, 0, 3));
+    }
+  }
+  let keys = List[string](); let values = List[string]();
+  if !cms_base_context_locale(conn, locale, context.path, ref keys, ref values) {
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+  }
+  let site_name = cms_get_value(keys, values, "site_name");
+  if len(meta_title) == 0 { meta_title = title + " — " + site_name; }
+  let pfx = cms_get_value(keys, values, "locale_prefix");
+  let canonical = cms_base_url(keys, values) + cms_prefix_path("/pages/" + slug, pfx);
+  if len(og_image) == 0 { og_image = cms_get_value(keys, values, "social_image"); }
+  cms_set_ctx(ref keys, ref values, "title", title);
+  cms_set_ctx(ref keys, ref values, "meta_title", meta_title);
+  cms_set_ctx(ref keys, ref values, "meta_description", meta_desc);
+  cms_set_ctx(ref keys, ref values, "og_title", meta_title);
+  cms_set_ctx(ref keys, ref values, "og_description", meta_desc);
+  cms_set_ctx(ref keys, ref values, "og_image", og_image);
+  cms_set_ctx(ref keys, ref values, "og_url", canonical);
+  cms_set_ctx(ref keys, ref values, "canonical", canonical);
+  let body_html = cms_markdown_html(body) + cms_jsonld_page(title, canonical, meta_desc);
+  let content = "";
+  if !cms_render_body_template("page.html", keys, values, body_html, ref content) {
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar a página");
+  }
+  let html = "";
+  if !cms_layout_render(content, keys, values, ref html) {
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
+  }
+  return cms_reply(200, "OK", "text/html; charset=utf-8", html);
+}
+
+fn cms_public_post(conn: int, context: WebRequestContext, slug: string) -> CmsReply {
+  if !cms_slug_valid(slug) {
+    return cms_reply(404, "Not Found", "text/html; charset=utf-8", "<h1>404</h1>");
+  }
+  let locale = cms_context_locale(conn, context);
+  let default_locale = cms_default_locale(conn);
+  let params = List[DbValue]();
+  push(ref params, db_text(slug));
+  let result = pgf_run(conn,
+      "SELECT id, title, excerpt, body, meta_title, meta_description, og_image, COALESCE(featured_media_id, 0) FROM seedpress_posts WHERE slug = $1 AND published = 1 AND deleted_at IS NULL AND (published_at IS NULL OR published_at <= CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT)) LIMIT 1",
+      params);
+  if !db_result_ok(ref result) {
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+  }
+  if db_result_row_count(ref result) != 1 {
+    let redir = List[DbValue]();
+    push(ref redir, db_text("/blog/" + slug));
+    let target = pgf_run(conn,
+        "SELECT to_path FROM seedpress_redirects WHERE from_path = $1 LIMIT 1", redir);
+    if db_result_ok(ref target) && db_result_row_count(ref target) == 1 {
+      let to_path = db_as_text(db_result_value(ref target, 0, 0));
+      let pfx = cms_locale_prefix(locale, default_locale);
+      return cms_reply_redirect(301, "Moved Permanently", cms_prefix_path(to_path, pfx));
+    }
+    return cms_reply(404, "Not Found", "text/html; charset=utf-8", "<h1>404</h1>");
+  }
+  let post_id = db_as_int(db_result_value(ref result, 0, 0));
+  let title = db_as_text(db_result_value(ref result, 0, 1));
+  let excerpt = db_as_text(db_result_value(ref result, 0, 2));
+  let body = db_as_text(db_result_value(ref result, 0, 3));
+  let meta_title = db_as_text(db_result_value(ref result, 0, 4));
+  let meta_desc = db_as_text(db_result_value(ref result, 0, 5));
+  let og_image = db_as_text(db_result_value(ref result, 0, 6));
+  let featured_id = db_as_int(db_result_value(ref result, 0, 7));
+  if locale != default_locale {
+    let tp = List[DbValue]();
+    push(ref tp, db_int(post_id)); push(ref tp, db_text(locale));
+    let tr = pgf_run(conn,
+        "SELECT title, excerpt, body, meta_title, meta_description FROM seedpress_post_translations WHERE post_id = $1 AND locale = $2 LIMIT 1", tp);
+    if db_result_ok(ref tr) && db_result_row_count(ref tr) == 1 {
+      title = db_as_text(db_result_value(ref tr, 0, 0));
+      excerpt = db_as_text(db_result_value(ref tr, 0, 1));
+      body = db_as_text(db_result_value(ref tr, 0, 2));
+      meta_title = db_as_text(db_result_value(ref tr, 0, 3));
+      meta_desc = db_as_text(db_result_value(ref tr, 0, 4));
+    }
+  }
+  let keys = List[string](); let values = List[string]();
+  if !cms_base_context_locale(conn, locale, context.path, ref keys, ref values) {
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+  }
+  let site_name = cms_get_value(keys, values, "site_name");
+  if len(meta_title) == 0 { meta_title = title + " — " + site_name; }
+  if len(meta_desc) == 0 { meta_desc = excerpt; }
+  let pfx = cms_get_value(keys, values, "locale_prefix");
+  let canonical = cms_base_url(keys, values) + cms_prefix_path("/blog/" + slug, pfx);
+  if len(og_image) == 0 { og_image = cms_get_value(keys, values, "social_image"); }
+  let featured_url = "";
+  let _fu = cms_media_url_for_id(conn, featured_id, ref featured_url);
+  if len(featured_url) == 0 { featured_url = og_image; }
+  cms_set_ctx(ref keys, ref values, "title", title);
+  cms_set_ctx(ref keys, ref values, "excerpt", excerpt);
+  cms_set_ctx(ref keys, ref values, "featured_image", featured_url);
+  cms_set_ctx(ref keys, ref values, "meta_title", meta_title);
+  cms_set_ctx(ref keys, ref values, "meta_description", meta_desc);
+  cms_set_ctx(ref keys, ref values, "og_title", meta_title);
+  cms_set_ctx(ref keys, ref values, "og_description", meta_desc);
+  cms_set_ctx(ref keys, ref values, "og_image", og_image);
+  cms_set_ctx(ref keys, ref values, "og_url", canonical);
+  cms_set_ctx(ref keys, ref values, "canonical", canonical);
+  let body_html = cms_markdown_html(body) + cms_jsonld_article(title, canonical, meta_desc);
+  let content = "";
+  if !cms_render_body_template("post.html", keys, values, body_html, ref content) {
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o artigo");
+  }
+  let html = "";
+  if !cms_layout_render(content, keys, values, ref html) {
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
+  }
+  return cms_reply(200, "OK", "text/html; charset=utf-8", html);
+}
+
+fn cms_public_search(conn: int, context: WebRequestContext) -> CmsReply {
+  let locale = cms_context_locale(conn, context);
+  let default_locale = cms_default_locale(conn);
+  let query = "";
+  let found = web_framework_request_query_parameter(context, "q", ref query);
+  if found == -1 {
+    return cms_reply(400, "Bad Request", "text/html; charset=utf-8", "<h1>400</h1>");
+  }
+  query = cms_trim_ws(query);
+  if len(query) > 100 { query = query[0..100]; }
+  let keys = List[string](); let values = List[string]();
+  if !cms_base_context_locale(conn, locale, context.path, ref keys, ref values) {
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+  }
+  let site_name = cms_get_value(keys, values, "site_name");
+  let pfx = cms_get_value(keys, values, "locale_prefix");
+  let canonical = cms_base_url(keys, values) + cms_prefix_path("/search", pfx);
+  cms_set_ctx(ref keys, ref values, "query", query);
+  cms_set_ctx(ref keys, ref values, "meta_title", cms_get_value(keys, values, "t_search_title") + " — " + site_name);
+  cms_set_ctx(ref keys, ref values, "og_title", cms_get_value(keys, values, "meta_title"));
+  cms_set_ctx(ref keys, ref values, "canonical", canonical);
+  cms_set_ctx(ref keys, ref values, "og_url", canonical);
+  let count = 0;
+  if len(query) > 0 {
+    let params = List[DbValue]();
+    push(ref params, db_text(locale));
+    push(ref params, db_text("%" + query + "%"));
+    let pages = pgf_run(conn,
+        "SELECT p.slug, COALESCE(NULLIF(t.title, ''), p.title) FROM seedpress_pages p LEFT JOIN seedpress_page_translations t ON t.page_id = p.id AND t.locale = $1 WHERE p.published = 1 AND p.deleted_at IS NULL AND (p.published_at IS NULL OR p.published_at <= CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT)) AND (LOWER(COALESCE(NULLIF(t.title, ''), p.title)) LIKE LOWER($2) OR LOWER(COALESCE(NULLIF(t.body, ''), p.body)) LIKE LOWER($2)) ORDER BY p.created_at DESC LIMIT 50",
+        params);
+    if !db_result_ok(ref pages) {
+      return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+    }
+    let i = 0;
+    while i < db_result_row_count(ref pages) {
+      let prefix = "page_" + str(count);
+      push(ref keys, prefix + ".slug");
+      push(ref values, db_as_text(db_result_value(ref pages, i, 0)));
+      push(ref keys, prefix + ".title");
+      push(ref values, db_as_text(db_result_value(ref pages, i, 1)));
+      count = count + 1;
+      i = i + 1;
+    }
+    let posts = pgf_run(conn,
+        "SELECT p.slug, COALESCE(NULLIF(t.title, ''), p.title), COALESCE(NULLIF(t.excerpt, ''), p.excerpt) FROM seedpress_posts p LEFT JOIN seedpress_post_translations t ON t.post_id = p.id AND t.locale = $1 WHERE p.published = 1 AND p.deleted_at IS NULL AND (p.published_at IS NULL OR p.published_at <= CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT)) AND (LOWER(COALESCE(NULLIF(t.title, ''), p.title)) LIKE LOWER($2) OR LOWER(COALESCE(NULLIF(t.excerpt, ''), p.excerpt)) LIKE LOWER($2) OR LOWER(COALESCE(NULLIF(t.body, ''), p.body)) LIKE LOWER($2)) ORDER BY p.created_at DESC LIMIT 50",
+        params);
+    if !db_result_ok(ref posts) {
+      return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+    }
+    i = 0;
+    while i < db_result_row_count(ref posts) {
+      let prefix = "post_" + str(i);
+      push(ref keys, prefix + ".slug");
+      push(ref values, db_as_text(db_result_value(ref posts, i, 0)));
+      push(ref keys, prefix + ".title");
+      push(ref values, db_as_text(db_result_value(ref posts, i, 1)));
+      push(ref keys, prefix + ".excerpt");
+      push(ref values, db_as_text(db_result_value(ref posts, i, 2)));
+      count = count + 1;
+      i = i + 1;
+    }
+  }
+  cms_set_ctx(ref keys, ref values, "has_results", "0");
+  if count > 0 { cms_set_ctx(ref keys, ref values, "has_results", "1"); }
+  let content = "";
+  if !cms_render_template("search.html", keys, values, ref content) {
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar a busca");
+  }
+  let html = "";
+  if !cms_layout_render(content, keys, values, ref html) {
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
+  }
+  return cms_reply(200, "OK", "text/html; charset=utf-8", html);
+}
+
+fn cms_public_taxonomy(conn: int, kind: string, slug: string,
+    context: WebRequestContext) -> CmsReply {
+  if !cms_slug_valid(slug) {
+    return cms_reply(404, "Not Found", "text/html; charset=utf-8", "<h1>404</h1>");
+  }
+  let locale = cms_context_locale(conn, context);
+  let keys = List[string](); let values = List[string]();
+  if !cms_base_context_locale(conn, locale, context.path, ref keys, ref values) {
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+  }
+  let name = ""; let desc = "";
+  let params = List[DbValue]();
+  push(ref params, db_text(slug));
+  if kind == "category" {
+    let tax = pgf_run(conn,
+        "SELECT name, description FROM seedpress_categories WHERE slug = $1 LIMIT 1", params);
+    if !db_result_ok(ref tax) {
+      return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+    }
+    if db_result_row_count(ref tax) != 1 {
+      return cms_reply(404, "Not Found", "text/html; charset=utf-8", "<h1>404</h1>");
+    }
+    name = db_as_text(db_result_value(ref tax, 0, 0));
+    desc = db_as_text(db_result_value(ref tax, 0, 1));
+  } else {
+    let tax = pgf_run(conn,
+        "SELECT name FROM seedpress_tags WHERE slug = $1 LIMIT 1", params);
+    if !db_result_ok(ref tax) {
+      return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+    }
+    if db_result_row_count(ref tax) != 1 {
+      return cms_reply(404, "Not Found", "text/html; charset=utf-8", "<h1>404</h1>");
+    }
+    name = db_as_text(db_result_value(ref tax, 0, 0));
+  }
+  let qparams = List[DbValue]();
+  push(ref qparams, db_text(slug));
+  push(ref qparams, db_text(locale));
+  let posts = db_result_empty();
+  if kind == "category" {
+    posts = pgf_run(conn,
+        "SELECT p.slug, COALESCE(NULLIF(t.title, ''), p.title), COALESCE(NULLIF(t.excerpt, ''), p.excerpt) FROM seedpress_posts p JOIN seedpress_post_categories pc ON pc.post_id = p.id JOIN seedpress_categories c ON c.id = pc.category_id LEFT JOIN seedpress_post_translations t ON t.post_id = p.id AND t.locale = $2 WHERE c.slug = $1 AND p.published = 1 AND p.deleted_at IS NULL AND (p.published_at IS NULL OR p.published_at <= CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT)) ORDER BY p.created_at DESC, p.id DESC LIMIT 50",
+        qparams);
+  } else {
+    posts = pgf_run(conn,
+        "SELECT p.slug, COALESCE(NULLIF(t.title, ''), p.title), COALESCE(NULLIF(t.excerpt, ''), p.excerpt) FROM seedpress_posts p JOIN seedpress_post_tags pt ON pt.post_id = p.id JOIN seedpress_tags tg ON tg.id = pt.tag_id LEFT JOIN seedpress_post_translations t ON t.post_id = p.id AND t.locale = $2 WHERE tg.slug = $1 AND p.published = 1 AND p.deleted_at IS NULL AND (p.published_at IS NULL OR p.published_at <= CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT)) ORDER BY p.created_at DESC, p.id DESC LIMIT 50",
+        qparams);
+  }
+  if !db_result_ok(ref posts) {
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+  }
+  let i = 0;
+  while i < db_result_row_count(ref posts) {
+    let prefix = "post_" + str(i);
+    push(ref keys, prefix + ".slug");
+    push(ref values, db_as_text(db_result_value(ref posts, i, 0)));
+    push(ref keys, prefix + ".title");
+    push(ref values, db_as_text(db_result_value(ref posts, i, 1)));
+    push(ref keys, prefix + ".excerpt");
+    push(ref values, db_as_text(db_result_value(ref posts, i, 2)));
+    i = i + 1;
+  }
+  let site_name = cms_get_value(keys, values, "site_name");
+  let pfx = cms_get_value(keys, values, "locale_prefix");
+  let canonical = cms_base_url(keys, values) + cms_prefix_path("/" + kind + "/" + slug, pfx);
+  cms_set_ctx(ref keys, ref values, "archive_title", name);
+  cms_set_ctx(ref keys, ref values, "archive_description", desc);
+  cms_set_ctx(ref keys, ref values, "meta_title", name + " — " + site_name);
+  cms_set_ctx(ref keys, ref values, "og_title", name + " — " + site_name);
+  cms_set_ctx(ref keys, ref values, "meta_description", desc);
+  cms_set_ctx(ref keys, ref values, "og_description", desc);
+  cms_set_ctx(ref keys, ref values, "canonical", canonical);
+  cms_set_ctx(ref keys, ref values, "og_url", canonical);
+  let content = "";
+  if !cms_render_template("archive.html", keys, values, ref content) {
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o arquivo");
+  }
+  let html = "";
+  if !cms_layout_render(content, keys, values, ref html) {
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
+  }
+  return cms_reply(200, "OK", "text/html; charset=utf-8", html);
+}
+
+fn cms_public_media(conn: int, name: string) -> CmsReply {
+  if !cms_media_name_valid(name) {
+    return cms_reply(404, "Not Found", "text/plain; charset=utf-8", "Not found");
+  }
+  let params = List[DbValue]();
+  push(ref params, db_text(name));
+  let result = pgf_run(conn,
+      "SELECT mime, stored_name FROM seedpress_media WHERE stored_name = $1 LIMIT 1",
+      params);
+  if !db_result_ok(ref result) || db_result_row_count(ref result) != 1 {
+    return cms_reply(404, "Not Found", "text/plain; charset=utf-8", "Not found");
+  }
+  let mime = db_as_text(db_result_value(ref result, 0, 0));
+  let stored = db_as_text(db_result_value(ref result, 0, 1));
+  let contents = "";
+  match try_read_file(cms_media_dir() + "/" + stored) {
+    Result.Ok(value) => { contents = value; }
+    Result.Err(error) => {
+      return cms_reply(404, "Not Found", "text/plain; charset=utf-8", "Not found");
+    }
+  }
+  return cms_reply(200, "OK", mime, contents);
+}
+
+fn cms_public_favicon() -> CmsReply {
+  let text = "";
+  match try_read_file("templates/favicon.svg") {
+    Result.Ok(value) => { text = value; }
+    Result.Err(error) => { text = "<svg xmlns=\\\"http://www.w3.org/2000/svg\\\" viewBox=\\\"0 0 64 64\\\"><rect width=\\\"64\\\" height=\\\"64\\\" rx=\\\"14\\\" fill=\\\"#1d4ed8\\\"/><text x=\\\"32\\\" y=\\\"42\\\" font-size=\\\"28\\\" font-family=\\\"sans-serif\\\" font-weight=\\\"700\\\" text-anchor=\\\"middle\\\" fill=\\\"white\\\">SP</text></svg>"; }
+  }
+  return cms_reply(200, "OK", "image/svg+xml; charset=utf-8", text);
+}
+
+fn cms_public_sitemap(conn: int) -> CmsReply {
   let keys = List[string]();
   let values = List[string]();
   if !cms_base_context(conn, ref keys, ref values) {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
         "Conteúdo indisponível");
   }
-  push(ref keys, "title");
-  push(ref values, title);
-  push(ref keys, "excerpt");
-  push(ref values, excerpt);
-  let body_html = cms_markdown_html(body);
+  let base = cms_base_url(keys, values);
+  let nl = "\n";
+  let xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" + nl +
+      "<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">" + nl;
+  xml = xml + "<url><loc>" + cms_html_escape(base) + "/</loc></url>" + nl;
+  xml = xml + "<url><loc>" + cms_html_escape(base) + "/blog</loc></url>" + nl;
+  let params = List[DbValue]();
+  let pages = pgf_run(conn,
+      "SELECT slug, TO_CHAR(TO_TIMESTAMP(COALESCE(updated_at, created_at)), 'YYYY-MM-DD') FROM seedpress_pages WHERE published = 1 AND deleted_at IS NULL AND (published_at IS NULL OR published_at <= CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT)) ORDER BY id ASC",
+      params);
+  if !db_result_ok(ref pages) { return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível"); }
+  let i = 0;
+  while i < db_result_row_count(ref pages) {
+    xml = xml + "<url><loc>" + cms_html_escape(base) + "/pages/" +
+        cms_html_escape(db_as_text(db_result_value(ref pages, i, 0))) +
+        "</loc><lastmod>" +
+        cms_html_escape(db_as_text(db_result_value(ref pages, i, 1))) +
+        "</lastmod></url>" + nl;
+    i = i + 1;
+  }
+  let posts = pgf_run(conn,
+      "SELECT slug, TO_CHAR(TO_TIMESTAMP(COALESCE(updated_at, created_at)), 'YYYY-MM-DD') FROM seedpress_posts WHERE published = 1 AND deleted_at IS NULL AND (published_at IS NULL OR published_at <= CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT)) ORDER BY created_at DESC, id DESC",
+      params);
+  if !db_result_ok(ref posts) { return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível"); }
+  i = 0;
+  while i < db_result_row_count(ref posts) {
+    xml = xml + "<url><loc>" + cms_html_escape(base) + "/blog/" +
+        cms_html_escape(db_as_text(db_result_value(ref posts, i, 0))) +
+        "</loc><lastmod>" +
+        cms_html_escape(db_as_text(db_result_value(ref posts, i, 1))) +
+        "</lastmod></url>" + nl;
+    i = i + 1;
+  }
+  let default_loc = cms_default_locale(conn);
+  let ptr = pgf_run(conn,
+      "SELECT t.locale, p.slug, TO_CHAR(TO_TIMESTAMP(COALESCE(t.updated_at, p.updated_at, p.created_at)), 'YYYY-MM-DD') FROM seedpress_page_translations t JOIN seedpress_pages p ON p.id = t.page_id WHERE p.published = 1 AND p.deleted_at IS NULL AND (p.published_at IS NULL OR p.published_at <= CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT))",
+      params);
+  i = 0;
+  while db_result_ok(ref ptr) && i < db_result_row_count(ref ptr) {
+    let loc = db_as_text(db_result_value(ref ptr, i, 0));
+    let path = cms_prefix_path("/pages/" + db_as_text(db_result_value(ref ptr, i, 1)), cms_locale_prefix(loc, default_loc));
+    xml = xml + "<url><loc>" + cms_html_escape(base) + cms_html_escape(path) +
+        "</loc><lastmod>" + cms_html_escape(db_as_text(db_result_value(ref ptr, i, 2))) +
+        "</lastmod></url>" + nl;
+    i = i + 1;
+  }
+  let postr = pgf_run(conn,
+      "SELECT t.locale, p.slug, TO_CHAR(TO_TIMESTAMP(COALESCE(t.updated_at, p.updated_at, p.created_at)), 'YYYY-MM-DD') FROM seedpress_post_translations t JOIN seedpress_posts p ON p.id = t.post_id WHERE p.published = 1 AND p.deleted_at IS NULL AND (p.published_at IS NULL OR p.published_at <= CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT))",
+      params);
+  i = 0;
+  while db_result_ok(ref postr) && i < db_result_row_count(ref postr) {
+    let loc = db_as_text(db_result_value(ref postr, i, 0));
+    let path = cms_prefix_path("/blog/" + db_as_text(db_result_value(ref postr, i, 1)), cms_locale_prefix(loc, default_loc));
+    xml = xml + "<url><loc>" + cms_html_escape(base) + cms_html_escape(path) +
+        "</loc><lastmod>" + cms_html_escape(db_as_text(db_result_value(ref postr, i, 2))) +
+        "</lastmod></url>" + nl;
+    i = i + 1;
+  }
+  xml = xml + "</urlset>" + nl;
+  return cms_reply(200, "OK", "application/xml; charset=utf-8", xml);
+}
+
+fn cms_public_robots(conn: int) -> CmsReply {
+  let keys = List[string]();
+  let values = List[string]();
+  if !cms_base_context(conn, ref keys, ref values) {
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
+        "Conteúdo indisponível");
+  }
+  let nl = "\n";
+  let text = "User-agent: *" + nl + "Allow: /" + nl + "Disallow: /admin" +
+      nl + "Disallow: /login" + nl + "Disallow: /reset-password" + nl +
+      "Sitemap: " + cms_base_url(keys, values) + "/sitemap.xml" + nl;
+  return cms_reply(200, "OK", "text/plain; charset=utf-8", text);
+}
+
+fn cms_reset_lookup(conn: int, token: string, ref user_id: int,
+    ref reset_id: int) -> bool {
+  if len(token) < 20 || len(token) > 256 { return false; }
+  let params = List[DbValue]();
+  push(ref params, db_text(cms_sha256_hex(token)));
+  push(ref params, db_int(time_now_seconds()));
+  let result = pgf_run(conn,
+      "SELECT r.id, r.user_id FROM seedpress_password_resets r JOIN seedweb_users u ON u.id = r.user_id WHERE r.token_hash = $1 AND r.used_at IS NULL AND r.expires_at > $2 AND u.is_active = 1 LIMIT 1",
+      params);
+  if !db_result_ok(ref result) || db_result_row_count(ref result) != 1 {
+    return false;
+  }
+  reset_id = db_as_int(db_result_value(ref result, 0, 0));
+  user_id = db_as_int(db_result_value(ref result, 0, 1));
+  return true;
+}
+
+fn cms_public_reset(conn: int, context: WebRequestContext) -> CmsReply {
+  let token = "";
+  let found = web_framework_request_query_parameter(context, "token", ref token);
+  let user_id = 0; let reset_id = 0;
+  if found != 1 || !cms_reset_lookup(conn, token, ref user_id, ref reset_id) {
+    return cms_reply(400, "Bad Request", "text/html; charset=utf-8",
+        "<h1>" + cms_default_text(conn, "reset_invalid") + "</h1>");
+  }
+  let keys = List[string](); let values = List[string]();
+  if !cms_base_context(conn, ref keys, ref values) {
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
+        "Conteúdo indisponível");
+  }
+  cms_set_ctx(ref keys, ref values, "token", token);
+  cms_set_ctx(ref keys, ref values, "error", "");
+  cms_set_ctx(ref keys, ref values, "meta_title", "Redefinir senha");
+  cms_set_ctx(ref keys, ref values, "og_title", "Redefinir senha");
   let content = "";
-  if !cms_render_body_template("post.html", keys, values, body_html,
-      ref content) {
+  if !cms_render_template("reset_password.html", keys, values, ref content) {
     return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8",
-        "Falha ao renderizar o artigo");
+        "Falha ao renderizar");
   }
   let html = "";
   if !cms_layout_render(content, keys, values, ref html) {
@@ -467,6 +1295,79 @@ fn cms_public_post(conn: int, slug: string) -> CmsReply {
         "Falha ao renderizar o layout");
   }
   return cms_reply(200, "OK", "text/html; charset=utf-8", html);
+}
+
+fn cms_public_reset_submit(conn: int, context: WebRequestContext) -> CmsReply {
+  let form = context.request.body;
+  let token = ""; let password = ""; let password2 = "";
+  if cms_form_value(form, "token", ref token) != 1 ||
+     cms_form_value(form, "password", ref password) != 1 ||
+     cms_form_value(form, "password2", ref password2) != 1 {
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8",
+        "Campos obrigatórios ausentes");
+  }
+  let user_id = 0; let reset_id = 0;
+  if !cms_reset_lookup(conn, token, ref user_id, ref reset_id) {
+    return cms_reply(400, "Bad Request", "text/html; charset=utf-8",
+        "<h1>" + cms_default_text(conn, "reset_invalid") + "</h1>");
+  }
+  if len(password) < 12 || len(password) > 1024 || password != password2 {
+    let keys = List[string](); let values = List[string]();
+    if !cms_base_context(conn, ref keys, ref values) {
+      return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
+          "Conteúdo indisponível");
+    }
+    cms_set_ctx(ref keys, ref values, "token", token);
+    cms_set_ctx(ref keys, ref values, "error", cms_get_value(keys, values, "t_reset_error"));
+    cms_set_ctx(ref keys, ref values, "meta_title", "Redefinir senha");
+    cms_set_ctx(ref keys, ref values, "og_title", "Redefinir senha");
+    let content = "";
+    if !cms_render_template("reset_password.html", keys, values, ref content) {
+      return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar");
+    }
+    let html = "";
+    if !cms_layout_render(content, keys, values, ref html) {
+      return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
+    }
+    return cms_reply(422, "Unprocessable Entity", "text/html; charset=utf-8", html);
+  }
+  let encoded = "";
+  match password_hash(password) {
+    Result.Ok(value) => { encoded = value; }
+    Result.Err(error) => {
+      return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
+          "Não foi possível salvar a senha");
+    }
+  }
+  let now = time_now_seconds();
+  let params = List[DbValue]();
+  push(ref params, db_text(encoded));
+  push(ref params, db_int(user_id));
+  let updated = pgf_run(conn,
+      "UPDATE seedweb_users SET password_hash = $1 WHERE id = $2 AND is_active = 1",
+      params);
+  if !db_result_ok(ref updated) {
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
+        "Não foi possível salvar a senha");
+  }
+  let used = List[DbValue]();
+  push(ref used, db_int(now));
+  push(ref used, db_int(reset_id));
+  let mark = pgf_run(conn,
+      "UPDATE seedpress_password_resets SET used_at = $1 WHERE id = $2 AND used_at IS NULL",
+      used);
+  if !db_result_ok(ref mark) {
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
+        "Não foi possível concluir a redefinição");
+  }
+  let revoke = List[DbValue]();
+  push(ref revoke, db_int(user_id));
+  push(ref revoke, db_int(now));
+  let _rev = pgf_run(conn,
+      "UPDATE seedweb_sessions SET revoked_at = $2 WHERE user_id = $1 AND revoked_at IS NULL",
+      revoke);
+  let _audit = cms_audit(conn, user_id, "password_reset", "user", user_id, "");
+  return cms_reply_redirect(303, "See Other", "/login");
 }
 
 pub fn cms_login_page(conn: int, csrf: string, oidc_enabled: bool,
@@ -476,6 +1377,9 @@ pub fn cms_login_page(conn: int, csrf: string, oidc_enabled: bool,
   if !cms_base_context(conn, ref keys, ref values) {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
         "Conteúdo indisponível");
+  }
+  if error_text == "__invalid__" {
+    error_text = cms_get_value(keys, values, "t_login_invalid");
   }
   push(ref keys, "csrf");
   push(ref values, csrf);
@@ -508,6 +1412,17 @@ fn cms_public_editor_js() -> CmsReply {
   return cms_reply(200, "OK", "application/javascript; charset=utf-8", text);
 }
 
+fn cms_public_admin_media_js() -> CmsReply {
+  let text = "";
+  match try_read_file("templates/admin_media.js") {
+    Result.Ok(value) => { text = value; }
+    Result.Err(error) => {
+      return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "JS indisponível");
+    }
+  }
+  return cms_reply(200, "OK", "application/javascript; charset=utf-8", text);
+}
+
 fn cms_public_css() -> CmsReply {
   let text = "";
   match try_read_file("templates/style.css") {
@@ -535,6 +1450,83 @@ fn cms_csrf_ok(context: WebRequestContext, have_csrf: bool, csrf: string,
       web_auth_postgres_libpq_csrf_valid(csrf_hash, submitted);
 }
 
+fn cms_slug_char(b: int) -> string {
+  if b == 161 || b == 160 || b == 162 || b == 163 || b == 164 || b == 128 || b == 129 || b == 130 || b == 131 || b == 132 { return "a"; }
+  if b == 167 || b == 135 { return "c"; }
+  if b == 169 || b == 168 || b == 170 || b == 171 || b == 136 || b == 137 || b == 138 || b == 139 { return "e"; }
+  if b == 173 || b == 172 || b == 174 || b == 175 || b == 140 || b == 141 || b == 142 || b == 143 { return "i"; }
+  if b == 177 || b == 145 { return "n"; }
+  if b == 179 || b == 178 || b == 180 || b == 181 || b == 182 || b == 147 || b == 146 || b == 148 || b == 149 || b == 150 { return "o"; }
+  if b == 186 || b == 185 || b == 187 || b == 188 || b == 154 || b == 153 || b == 155 || b == 156 { return "u"; }
+  if b == 189 || b == 157 || b == 159 { return "y"; }
+  return "";
+}
+
+fn cms_slugify(name: string, ref slug: string) -> bool {
+  let lowered = "";
+  let i = 0;
+  while i < len(name) {
+    let c = byte_at(name, i);
+    if c == 195 && i + 1 < len(name) {
+      let mapped = cms_slug_char(byte_at(name, i + 1));
+      if len(mapped) > 0 { lowered = lowered + mapped; }
+      i = i + 2;
+      continue;
+    }
+    if c >= 65 && c <= 90 { c = c + 32; }
+    if c >= 97 && c <= 122 { lowered = lowered + name[i..i + 1]; }
+    else if c >= 48 && c <= 57 { lowered = lowered + name[i..i + 1]; }
+    else if len(lowered) > 0 && byte_at(lowered, len(lowered) - 1) != 45 {
+      lowered = lowered + "-";
+    }
+    i = i + 1;
+  }
+  while len(lowered) > 0 && byte_at(lowered, len(lowered) - 1) == 45 {
+    lowered = lowered[0..len(lowered) - 1];
+  }
+  if len(lowered) > CMS_SLUG_MAX { lowered = lowered[0..CMS_SLUG_MAX]; }
+  while len(lowered) > 0 && byte_at(lowered, len(lowered) - 1) == 45 {
+    lowered = lowered[0..len(lowered) - 1];
+  }
+  if !cms_slug_valid(lowered) { return false; }
+  slug = lowered;
+  return true;
+}
+
+fn cms_optional_field(form: string, name: string, ref value: string) -> bool {
+  value = "";
+  let found = http_form_value_unique(form, name, ref value);
+  return found == 0 || found == 1;
+}
+
+fn cms_required_field(form: string, name: string, ref value: string) -> bool {
+  value = "";
+  return http_form_value_unique(form, name, ref value) == 1;
+}
+
+fn cms_add_media_options(conn: int, selected_id: int, ref keys: List[string],
+    ref values: List[string]) -> bool {
+  let params = List[DbValue]();
+  let result = pgf_run(conn,
+      "SELECT id, filename, COALESCE(NULLIF(alt, ''), filename) FROM seedpress_media ORDER BY id DESC LIMIT 100",
+      params);
+  if !db_result_ok(ref result) { return false; }
+  let i = 0;
+  while i < db_result_row_count(ref result) {
+    let prefix = "media_" + str(i);
+    let id = db_as_int(db_result_value(ref result, i, 0));
+    push(ref keys, prefix + ".id");
+    push(ref values, str(id));
+    push(ref keys, prefix + ".label");
+    push(ref values, db_as_text(db_result_value(ref result, i, 1)) + " — " +
+        db_as_text(db_result_value(ref result, i, 2)));
+    push(ref keys, prefix + ".selected");
+    if id == selected_id { push(ref values, "1"); } else { push(ref values, "0"); }
+    i = i + 1;
+  }
+  return true;
+}
+
 fn cms_admin_dashboard(conn: int, csrf: string) -> CmsReply {
   let keys = List[string]();
   let values = List[string]();
@@ -544,10 +1536,10 @@ fn cms_admin_dashboard(conn: int, csrf: string) -> CmsReply {
   }
   let params = List[DbValue]();
   let pages = pgf_run(conn,
-      "SELECT id, slug, title, published FROM seedpress_pages ORDER BY id ASC",
+      "SELECT id, slug, title, published, CASE WHEN published = 1 AND published_at IS NOT NULL AND published_at > CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT) THEN 'agendado' WHEN published = 1 THEN 'publicado' ELSE 'rascunho' END FROM seedpress_pages WHERE deleted_at IS NULL ORDER BY id ASC",
       params);
   let posts = pgf_run(conn,
-      "SELECT id, slug, title, published FROM seedpress_posts ORDER BY id DESC",
+      "SELECT id, slug, title, published, CASE WHEN published = 1 AND published_at IS NOT NULL AND published_at > CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT) THEN 'agendado' WHEN published = 1 THEN 'publicado' ELSE 'rascunho' END FROM seedpress_posts WHERE deleted_at IS NULL ORDER BY id DESC",
       params);
   if !db_result_ok(ref pages) || !db_result_ok(ref posts) {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
@@ -564,6 +1556,8 @@ fn cms_admin_dashboard(conn: int, csrf: string) -> CmsReply {
     push(ref values, db_as_text(db_result_value(ref pages, i, 2)));
     push(ref keys, prefix + ".published");
     push(ref values, str(db_as_int(db_result_value(ref pages, i, 3))));
+    push(ref keys, prefix + ".status");
+    push(ref values, db_as_text(db_result_value(ref pages, i, 4)));
     i = i + 1;
   }
   i = 0;
@@ -577,7 +1571,52 @@ fn cms_admin_dashboard(conn: int, csrf: string) -> CmsReply {
     push(ref values, db_as_text(db_result_value(ref posts, i, 2)));
     push(ref keys, prefix + ".published");
     push(ref values, str(db_as_int(db_result_value(ref posts, i, 3))));
+    push(ref keys, prefix + ".status");
+    push(ref values, db_as_text(db_result_value(ref posts, i, 4)));
     i = i + 1;
+  }
+  let dpages = pgf_run(conn,
+      "SELECT id, title FROM seedpress_pages WHERE deleted_at IS NOT NULL ORDER BY id DESC LIMIT 50",
+      params);
+  let dposts = pgf_run(conn,
+      "SELECT id, title FROM seedpress_posts WHERE deleted_at IS NOT NULL ORDER BY id DESC LIMIT 50",
+      params);
+  if !db_result_ok(ref dpages) || !db_result_ok(ref dposts) {
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
+        "Conteúdo indisponível");
+  }
+  let trash_count = db_result_row_count(ref dpages) + db_result_row_count(ref dposts);
+  i = 0;
+  while i < db_result_row_count(ref dpages) {
+    let prefix = "dpage_" + str(i);
+    push(ref keys, prefix + ".id");
+    push(ref values, str(db_as_int(db_result_value(ref dpages, i, 0))));
+    push(ref keys, prefix + ".title");
+    push(ref values, db_as_text(db_result_value(ref dpages, i, 1)));
+    i = i + 1;
+  }
+  i = 0;
+  while i < db_result_row_count(ref dposts) {
+    let prefix = "dpost_" + str(i);
+    push(ref keys, prefix + ".id");
+    push(ref values, str(db_as_int(db_result_value(ref dposts, i, 0))));
+    push(ref keys, prefix + ".title");
+    push(ref values, db_as_text(db_result_value(ref dposts, i, 1)));
+    i = i + 1;
+  }
+  cms_set_ctx(ref keys, ref values, "has_trash", "0");
+  if trash_count > 0 { cms_set_ctx(ref keys, ref values, "has_trash", "1"); }
+  let counts = pgf_run(conn,
+      "SELECT (SELECT COUNT(*) FROM seedpress_pages WHERE deleted_at IS NULL), (SELECT COUNT(*) FROM seedpress_posts WHERE deleted_at IS NULL), (SELECT COUNT(*) FROM seedpress_media)",
+      params);
+  if db_result_ok(ref counts) && db_result_row_count(ref counts) == 1 {
+    cms_set_ctx(ref keys, ref values, "count_pages", str(db_as_int(db_result_value(ref counts, 0, 0))));
+    cms_set_ctx(ref keys, ref values, "count_posts", str(db_as_int(db_result_value(ref counts, 0, 1))));
+    cms_set_ctx(ref keys, ref values, "count_media", str(db_as_int(db_result_value(ref counts, 0, 2))));
+  } else {
+    cms_set_ctx(ref keys, ref values, "count_pages", "0");
+    cms_set_ctx(ref keys, ref values, "count_posts", "0");
+    cms_set_ctx(ref keys, ref values, "count_media", "0");
   }
   push(ref keys, "csrf");
   push(ref values, csrf);
@@ -594,7 +1633,7 @@ fn cms_admin_dashboard(conn: int, csrf: string) -> CmsReply {
   return cms_reply(200, "OK", "text/html; charset=utf-8", html);
 }
 
-fn cms_admin_form(conn: int, kind: string, id: int, csrf: string,
+fn cms_admin_form(conn: int, kind: string, id: int, locale: string, csrf: string,
     error_text: string) -> CmsReply {
   let keys = List[string]();
   let values = List[string]();
@@ -602,22 +1641,30 @@ fn cms_admin_form(conn: int, kind: string, id: int, csrf: string,
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
         "Conteúdo indisponível");
   }
+  let default_locale = cms_default_locale(conn);
+  if !cms_locale_valid(locale) { locale = default_locale; }
   let record_id = 0;
   let slug = "";
   let title = "";
   let excerpt = "";
   let body = "";
   let published = 1;
+  let meta_title = "";
+  let meta_description = "";
+  let og_image = "";
+  let published_at = 0;
+  let featured_media_id = 0;
+  let categories = "";
+  let tags = "";
   if id > 0 {
     let params = List[DbValue]();
     push(ref params, db_int(id));
     if kind == "post" {
       let result = pgf_run(conn,
-          "SELECT id, slug, title, excerpt, body, published FROM seedpress_posts WHERE id = $1 LIMIT 1",
+          "SELECT id, slug, title, excerpt, body, published, meta_title, meta_description, og_image, published_at, featured_media_id FROM seedpress_posts WHERE id = $1 LIMIT 1",
           params);
       if !db_result_ok(ref result) || db_result_row_count(ref result) != 1 {
-        return cms_reply(404, "Not Found", "text/html; charset=utf-8",
-            "<h1>404</h1>");
+        return cms_reply(404, "Not Found", "text/html; charset=utf-8", "<h1>404</h1>");
       }
       record_id = db_as_int(db_result_value(ref result, 0, 0));
       slug = db_as_text(db_result_value(ref result, 0, 1));
@@ -625,19 +1672,63 @@ fn cms_admin_form(conn: int, kind: string, id: int, csrf: string,
       excerpt = db_as_text(db_result_value(ref result, 0, 3));
       body = db_as_text(db_result_value(ref result, 0, 4));
       published = db_as_int(db_result_value(ref result, 0, 5));
+      meta_title = db_as_text(db_result_value(ref result, 0, 6));
+      meta_description = db_as_text(db_result_value(ref result, 0, 7));
+      og_image = db_as_text(db_result_value(ref result, 0, 8));
+      published_at = db_as_int(db_result_value(ref result, 0, 9));
+      featured_media_id = db_as_int(db_result_value(ref result, 0, 10));
+      let rc = pgf_run(conn,
+          "SELECT COALESCE(STRING_AGG(c.name, ', ' ORDER BY c.name), '') FROM seedpress_post_categories pc JOIN seedpress_categories c ON c.id = pc.category_id WHERE pc.post_id = $1",
+          params);
+      if db_result_ok(ref rc) && db_result_row_count(ref rc) == 1 {
+        categories = db_as_text(db_result_value(ref rc, 0, 0));
+      }
+      let rt = pgf_run(conn,
+          "SELECT COALESCE(STRING_AGG(t.name, ', ' ORDER BY t.name), '') FROM seedpress_post_tags pt JOIN seedpress_tags t ON t.id = pt.tag_id WHERE pt.post_id = $1",
+          params);
+      if db_result_ok(ref rt) && db_result_row_count(ref rt) == 1 {
+        tags = db_as_text(db_result_value(ref rt, 0, 0));
+      }
     } else {
       let result = pgf_run(conn,
-          "SELECT id, slug, title, body, published FROM seedpress_pages WHERE id = $1 LIMIT 1",
+          "SELECT id, slug, title, body, published, meta_title, meta_description, og_image, published_at FROM seedpress_pages WHERE id = $1 LIMIT 1",
           params);
       if !db_result_ok(ref result) || db_result_row_count(ref result) != 1 {
-        return cms_reply(404, "Not Found", "text/html; charset=utf-8",
-            "<h1>404</h1>");
+        return cms_reply(404, "Not Found", "text/html; charset=utf-8", "<h1>404</h1>");
       }
       record_id = db_as_int(db_result_value(ref result, 0, 0));
       slug = db_as_text(db_result_value(ref result, 0, 1));
       title = db_as_text(db_result_value(ref result, 0, 2));
       body = db_as_text(db_result_value(ref result, 0, 3));
       published = db_as_int(db_result_value(ref result, 0, 4));
+      meta_title = db_as_text(db_result_value(ref result, 0, 5));
+      meta_description = db_as_text(db_result_value(ref result, 0, 6));
+      og_image = db_as_text(db_result_value(ref result, 0, 7));
+      published_at = db_as_int(db_result_value(ref result, 0, 8));
+    }
+    if locale != default_locale {
+      let tp = List[DbValue]();
+      push(ref tp, db_int(record_id)); push(ref tp, db_text(locale));
+      if kind == "post" {
+        let tr = pgf_run(conn,
+            "SELECT title, excerpt, body, meta_title, meta_description FROM seedpress_post_translations WHERE post_id = $1 AND locale = $2 LIMIT 1", tp);
+        if db_result_ok(ref tr) && db_result_row_count(ref tr) == 1 {
+          title = db_as_text(db_result_value(ref tr, 0, 0));
+          excerpt = db_as_text(db_result_value(ref tr, 0, 1));
+          body = db_as_text(db_result_value(ref tr, 0, 2));
+          meta_title = db_as_text(db_result_value(ref tr, 0, 3));
+          meta_description = db_as_text(db_result_value(ref tr, 0, 4));
+        }
+      } else {
+        let tr = pgf_run(conn,
+            "SELECT title, body, meta_title, meta_description FROM seedpress_page_translations WHERE page_id = $1 AND locale = $2 LIMIT 1", tp);
+        if db_result_ok(ref tr) && db_result_row_count(ref tr) == 1 {
+          title = db_as_text(db_result_value(ref tr, 0, 0));
+          body = db_as_text(db_result_value(ref tr, 0, 1));
+          meta_title = db_as_text(db_result_value(ref tr, 0, 2));
+          meta_description = db_as_text(db_result_value(ref tr, 0, 3));
+        }
+      }
     }
   }
   let form_title = "Nova página";
@@ -649,31 +1740,40 @@ fn cms_admin_form(conn: int, kind: string, id: int, csrf: string,
   if id > 0 {
     if kind == "post" { form_title = "Editar artigo"; }
     else { form_title = "Editar página"; }
+    if locale != default_locale { form_title = form_title + " (" + locale + ")"; }
   }
-  push(ref keys, "form_title");
-  push(ref values, form_title);
-  push(ref keys, "form_action");
-  push(ref values, form_action);
-  push(ref keys, "back_url");
-  push(ref values, "/admin");
-  push(ref keys, "record_id");
-  push(ref values, str(record_id));
-  push(ref keys, "slug");
-  push(ref values, slug);
-  push(ref keys, "title");
-  push(ref values, title);
-  push(ref keys, "body");
-  push(ref values, body);
-  push(ref keys, "published");
-  push(ref values, str(published));
-  push(ref keys, "csrf");
-  push(ref values, csrf);
-  push(ref keys, "error");
-  push(ref values, error_text);
+  push(ref keys, "form_title"); push(ref values, form_title);
+  push(ref keys, "form_action"); push(ref values, form_action);
+  push(ref keys, "back_url"); push(ref values, "/admin");
+  push(ref keys, "record_id"); push(ref values, str(record_id));
+  push(ref keys, "slug"); push(ref values, slug);
+  push(ref keys, "title"); push(ref values, title);
+  push(ref keys, "body"); push(ref values, body);
+  push(ref keys, "published"); push(ref values, str(published));
+  push(ref keys, "edit_locale"); push(ref values, locale);
+  push(ref keys, "is_default_locale"); if locale == default_locale { push(ref values, "1"); } else { push(ref values, "0"); }
+  let supported = List[string]();
+  cms_supported_locales(conn, ref supported);
+  let base_edit = "/admin/" + kind + "s/edit?id=" + str(record_id) + "&locale=";
+  push(ref keys, "locale_pt_url"); push(ref values, base_edit + "pt-BR");
+  push(ref keys, "locale_en_url"); push(ref values, base_edit + "en");
+  push(ref keys, "locale_pt_active"); if locale == "pt-BR" { push(ref values, "1"); } else { push(ref values, "0"); }
+  push(ref keys, "locale_en_active"); if locale == "en" { push(ref values, "1"); } else { push(ref values, "0"); }
+  cms_set_ctx(ref keys, ref values, "meta_title", meta_title);
+  cms_set_ctx(ref keys, ref values, "meta_description", meta_description);
+  cms_set_ctx(ref keys, ref values, "og_image", og_image);
+  push(ref keys, "publish_at"); push(ref values, cms_format_datetime_local(published_at));
+  push(ref keys, "csrf"); push(ref values, csrf);
+  push(ref keys, "error"); push(ref values, error_text);
   let template = "admin_page_form.html";
   if kind == "post" {
-    push(ref keys, "excerpt");
-    push(ref values, excerpt);
+    push(ref keys, "excerpt"); push(ref values, excerpt);
+    push(ref keys, "featured_media_id"); push(ref values, str(featured_media_id));
+    push(ref keys, "categories"); push(ref values, categories);
+    push(ref keys, "tags"); push(ref values, tags);
+    if !cms_add_media_options(conn, featured_media_id, ref keys, ref values) {
+      return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+    }
     template = "admin_post_form.html";
   }
   let content = "";
@@ -686,11 +1786,8 @@ fn cms_admin_form(conn: int, kind: string, id: int, csrf: string,
     return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8",
         "Falha ao renderizar o layout");
   }
-  let status = 200;
-  let reason = "OK";
-  if len(error_text) > 0 {
-    status = 422; reason = "Unprocessable Entity";
-  }
+  let status = 200; let reason = "OK";
+  if len(error_text) > 0 { status = 422; reason = "Unprocessable Entity"; }
   return cms_reply(status, reason, "text/html; charset=utf-8", html);
 }
 
@@ -701,10 +1798,20 @@ fn cms_admin_settings(conn: int, csrf: string, error_text: string) -> CmsReply {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
         "Conteúdo indisponível");
   }
-  push(ref keys, "csrf");
-  push(ref values, csrf);
-  push(ref keys, "error");
-  push(ref values, error_text);
+  push(ref keys, "csrf"); push(ref values, csrf);
+  push(ref keys, "error"); push(ref values, error_text);
+  let font = cms_get_value(keys, values, "font_family");
+  cms_set_ctx(ref keys, ref values, "font_system", "0");
+  cms_set_ctx(ref keys, ref values, "font_serif", "0");
+  cms_set_ctx(ref keys, ref values, "font_mono", "0");
+  if font == "serif" { cms_set_ctx(ref keys, ref values, "font_serif", "1"); }
+  else if font == "mono" { cms_set_ctx(ref keys, ref values, "font_mono", "1"); }
+  else { cms_set_ctx(ref keys, ref values, "font_system", "1"); }
+  let dloc = cms_get_value(keys, values, "default_locale");
+  cms_set_ctx(ref keys, ref values, "locale_pt_selected", "0");
+  cms_set_ctx(ref keys, ref values, "locale_en_selected", "0");
+  if dloc == "en" { cms_set_ctx(ref keys, ref values, "locale_en_selected", "1"); }
+  else { cms_set_ctx(ref keys, ref values, "locale_pt_selected", "1"); }
   let content = "";
   if !cms_render_template("admin_settings.html", keys, values, ref content) {
     return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8",
@@ -731,58 +1838,208 @@ fn cms_setting_set(conn: int, key: string, value: string) -> bool {
 }
 
 fn cms_save_page(conn: int, id: int, slug: string, title: string,
-    body: string, published: int) -> Result[int, string] {
+    body: string, published: int, published_at: int, meta_title: string,
+    meta_description: string, og_image: string, user_id: int) -> Result[int, string] {
   let now = time_now_seconds();
   let params = List[DbValue]();
-  push(ref params, db_text(slug));
-  push(ref params, db_text(title));
-  push(ref params, db_text(body));
-  push(ref params, db_int(published));
-  push(ref params, db_int(now));
   let result = db_result_empty();
   if id > 0 {
+    let old_params = List[DbValue]();
+    push(ref old_params, db_int(id));
+    let old = pgf_run(conn,
+        "SELECT slug, title, body FROM seedpress_pages WHERE id = $1 LIMIT 1", old_params);
+    if db_result_ok(ref old) && db_result_row_count(ref old) == 1 {
+      let old_slug = db_as_text(db_result_value(ref old, 0, 0));
+      let rev = List[DbValue]();
+      push(ref rev, db_text("page"));
+      push(ref rev, db_int(id));
+      push(ref rev, db_text(db_as_text(db_result_value(ref old, 0, 1))));
+      push(ref rev, db_text(db_as_text(db_result_value(ref old, 0, 2))));
+      push(ref rev, db_int(user_id));
+      push(ref rev, db_int(now));
+      let r = pgf_run(conn,
+          "INSERT INTO seedpress_revisions (content_type, content_id, title, excerpt, body, created_by, created_at) VALUES ($1, $2, $3, '', $4, $5, $6)",
+          rev);
+      let _rr = db_result_ok(ref r);
+      if old_slug != slug {
+        let rd = List[DbValue]();
+        push(ref rd, db_text("/pages/" + old_slug));
+        push(ref rd, db_text("/pages/" + slug));
+        push(ref rd, db_int(now));
+        let _r = pgf_run(conn,
+            "INSERT INTO seedpress_redirects (from_path, to_path, created_at) VALUES ($1, $2, $3) ON CONFLICT (from_path) DO UPDATE SET to_path = EXCLUDED.to_path",
+            rd);
+      }
+    }
+    push(ref params, db_text(slug));
+    push(ref params, db_text(title));
+    push(ref params, db_text(body));
+    push(ref params, db_int(published));
+    push(ref params, db_int(published_at));
+    push(ref params, db_text(meta_title));
+    push(ref params, db_text(meta_description));
+    push(ref params, db_text(og_image));
+    push(ref params, db_int(user_id));
+    push(ref params, db_int(now));
     push(ref params, db_int(id));
     result = pgf_run(conn,
-        "UPDATE seedpress_pages SET slug = $1, title = $2, body = $3, published = $4, updated_at = $5 WHERE id = $6 RETURNING id",
+        "UPDATE seedpress_pages SET slug = $1, title = $2, body = $3, published = $4, published_at = NULLIF($5, 0), meta_title = $6, meta_description = $7, og_image = $8, updated_by = $9, updated_at = $10 WHERE id = $11 RETURNING id",
         params);
   } else {
+    push(ref params, db_text(slug));
+    push(ref params, db_text(title));
+    push(ref params, db_text(body));
+    push(ref params, db_int(published));
+    push(ref params, db_int(published_at));
+    push(ref params, db_text(meta_title));
+    push(ref params, db_text(meta_description));
+    push(ref params, db_text(og_image));
+    push(ref params, db_int(user_id));
     push(ref params, db_int(now));
     result = pgf_run(conn,
-        "INSERT INTO seedpress_pages (slug, title, body, published, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+        "INSERT INTO seedpress_pages (slug, title, body, published, published_at, meta_title, meta_description, og_image, created_by, updated_by, created_at, updated_at) VALUES ($1, $2, $3, $4, NULLIF($5, 0), $6, $7, $8, $9, $9, $10, $10) RETURNING id",
         params);
   }
   if !db_result_ok(ref result) || db_result_row_count(ref result) != 1 {
     return Result.Err("não foi possível salvar a página (slug duplicado ou dados inválidos)");
   }
-  return Result.Ok(db_as_int(db_result_value(ref result, 0, 0)));
+  let saved = db_as_int(db_result_value(ref result, 0, 0));
+  let _a = cms_audit(conn, user_id, "page.save", "page", saved, slug);
+  return Result.Ok(saved);
 }
 
 fn cms_save_post(conn: int, id: int, slug: string, title: string,
-    excerpt: string, body: string, published: int) -> Result[int, string] {
+    excerpt: string, body: string, published: int, published_at: int,
+    meta_title: string, meta_description: string, og_image: string,
+    featured_media_id: int, user_id: int) -> Result[int, string] {
   let now = time_now_seconds();
   let params = List[DbValue]();
-  push(ref params, db_text(slug));
-  push(ref params, db_text(title));
-  push(ref params, db_text(excerpt));
-  push(ref params, db_text(body));
-  push(ref params, db_int(published));
-  push(ref params, db_int(now));
   let result = db_result_empty();
   if id > 0 {
+    let old_params = List[DbValue]();
+    push(ref old_params, db_int(id));
+    let old = pgf_run(conn,
+        "SELECT slug, title, excerpt, body FROM seedpress_posts WHERE id = $1 LIMIT 1",
+        old_params);
+    if db_result_ok(ref old) && db_result_row_count(ref old) == 1 {
+      let old_slug = db_as_text(db_result_value(ref old, 0, 0));
+      let rev = List[DbValue]();
+      push(ref rev, db_text("post"));
+      push(ref rev, db_int(id));
+      push(ref rev, db_text(db_as_text(db_result_value(ref old, 0, 1))));
+      push(ref rev, db_text(db_as_text(db_result_value(ref old, 0, 2))));
+      push(ref rev, db_text(db_as_text(db_result_value(ref old, 0, 3))));
+      push(ref rev, db_int(user_id));
+      push(ref rev, db_int(now));
+      let r = pgf_run(conn,
+          "INSERT INTO seedpress_revisions (content_type, content_id, title, excerpt, body, created_by, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+          rev);
+      let _rr = db_result_ok(ref r);
+      if old_slug != slug {
+        let rd = List[DbValue]();
+        push(ref rd, db_text("/blog/" + old_slug));
+        push(ref rd, db_text("/blog/" + slug));
+        push(ref rd, db_int(now));
+        let _r = pgf_run(conn,
+            "INSERT INTO seedpress_redirects (from_path, to_path, created_at) VALUES ($1, $2, $3) ON CONFLICT (from_path) DO UPDATE SET to_path = EXCLUDED.to_path",
+            rd);
+      }
+    }
+    push(ref params, db_text(slug));
+    push(ref params, db_text(title));
+    push(ref params, db_text(excerpt));
+    push(ref params, db_text(body));
+    push(ref params, db_int(published));
+    push(ref params, db_int(published_at));
+    push(ref params, db_text(meta_title));
+    push(ref params, db_text(meta_description));
+    push(ref params, db_text(og_image));
+    push(ref params, db_int(featured_media_id));
+    push(ref params, db_int(user_id));
+    push(ref params, db_int(now));
     push(ref params, db_int(id));
     result = pgf_run(conn,
-        "UPDATE seedpress_posts SET slug = $1, title = $2, excerpt = $3, body = $4, published = $5, updated_at = $6 WHERE id = $7 RETURNING id",
+        "UPDATE seedpress_posts SET slug = $1, title = $2, excerpt = $3, body = $4, published = $5, published_at = NULLIF($6, 0), meta_title = $7, meta_description = $8, og_image = $9, featured_media_id = NULLIF($10, 0), updated_by = $11, updated_at = $12 WHERE id = $13 RETURNING id",
         params);
   } else {
+    push(ref params, db_text(slug));
+    push(ref params, db_text(title));
+    push(ref params, db_text(excerpt));
+    push(ref params, db_text(body));
+    push(ref params, db_int(published));
+    push(ref params, db_int(published_at));
+    push(ref params, db_text(meta_title));
+    push(ref params, db_text(meta_description));
+    push(ref params, db_text(og_image));
+    push(ref params, db_int(featured_media_id));
+    push(ref params, db_int(user_id));
     push(ref params, db_int(now));
     result = pgf_run(conn,
-        "INSERT INTO seedpress_posts (slug, title, excerpt, body, published, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
+        "INSERT INTO seedpress_posts (slug, title, excerpt, body, published, published_at, meta_title, meta_description, og_image, featured_media_id, created_by, updated_by, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, NULLIF($6, 0), $7, $8, $9, NULLIF($10, 0), $11, $11, $12, $12) RETURNING id",
         params);
   }
   if !db_result_ok(ref result) || db_result_row_count(ref result) != 1 {
     return Result.Err("não foi possível salvar o artigo (slug duplicado ou dados inválidos)");
   }
-  return Result.Ok(db_as_int(db_result_value(ref result, 0, 0)));
+  let saved = db_as_int(db_result_value(ref result, 0, 0));
+  let _a = cms_audit(conn, user_id, "post.save", "post", saved, slug);
+  return Result.Ok(saved);
+}
+
+fn cms_query_locale(conn: int, context: WebRequestContext) -> string {
+  let raw = "";
+  let found = web_framework_request_query_parameter(context, "locale", ref raw);
+  let default_locale = cms_default_locale(conn);
+  if found != 1 || !cms_locale_valid(raw) { return default_locale; }
+  return raw;
+}
+
+fn cms_default_text(conn: int, key: string) -> string {
+  let keys = List[string](); let values = List[string]();
+  let _ui = cms_ui_load(cms_default_locale(conn), ref keys, ref values);
+  return cms_get_value(keys, values, "t_" + key);
+}
+
+fn cms_save_page_translation(conn: int, page_id: int, locale: string,
+    title: string, body: string, meta_title: string, meta_description: string,
+    user_id: int) -> bool {
+  let p = List[DbValue]();
+  push(ref p, db_int(page_id));
+  let exists = pgf_run(conn,
+      "SELECT id FROM seedpress_pages WHERE id = $1 AND deleted_at IS NULL LIMIT 1", p);
+  if !db_result_ok(ref exists) || db_result_row_count(ref exists) != 1 { return false; }
+  let params = List[DbValue]();
+  push(ref params, db_int(page_id)); push(ref params, db_text(locale));
+  push(ref params, db_text(title)); push(ref params, db_text(body));
+  push(ref params, db_text(meta_title)); push(ref params, db_text(meta_description));
+  push(ref params, db_int(time_now_seconds()));
+  let r = pgf_run(conn,
+      "INSERT INTO seedpress_page_translations (page_id, locale, title, body, meta_title, meta_description, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (page_id, locale) DO UPDATE SET title = EXCLUDED.title, body = EXCLUDED.body, meta_title = EXCLUDED.meta_title, meta_description = EXCLUDED.meta_description, updated_at = EXCLUDED.updated_at",
+      params);
+  if !db_result_ok(ref r) { return false; }
+  let _a = cms_audit(conn, user_id, "page.translation", "page", page_id, locale);
+  return true;
+}
+
+fn cms_save_post_translation(conn: int, post_id: int, locale: string,
+    title: string, excerpt: string, body: string, meta_title: string,
+    meta_description: string, user_id: int) -> bool {
+  let p = List[DbValue]();
+  push(ref p, db_int(post_id));
+  let exists = pgf_run(conn,
+      "SELECT id FROM seedpress_posts WHERE id = $1 AND deleted_at IS NULL LIMIT 1", p);
+  if !db_result_ok(ref exists) || db_result_row_count(ref exists) != 1 { return false; }
+  let params = List[DbValue]();
+  push(ref params, db_int(post_id)); push(ref params, db_text(locale));
+  push(ref params, db_text(title)); push(ref params, db_text(excerpt));
+  push(ref params, db_text(body)); push(ref params, db_text(meta_title));
+  push(ref params, db_text(meta_description)); push(ref params, db_int(time_now_seconds()));
+  let r = pgf_run(conn,
+      "INSERT INTO seedpress_post_translations (post_id, locale, title, excerpt, body, meta_title, meta_description, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (post_id, locale) DO UPDATE SET title = EXCLUDED.title, excerpt = EXCLUDED.excerpt, body = EXCLUDED.body, meta_title = EXCLUDED.meta_title, meta_description = EXCLUDED.meta_description, updated_at = EXCLUDED.updated_at",
+      params);
+  if !db_result_ok(ref r) { return false; }
+  let _a = cms_audit(conn, user_id, "post.translation", "post", post_id, locale);
+  return true;
 }
 
 fn cms_query_id(context: WebRequestContext, ref id: int) -> bool {
@@ -797,36 +2054,62 @@ fn cms_admin_page_save(context: WebRequestContext, conn: int,
   let form = context.request.body;
   let submitted = ""; let id_raw = ""; let slug = ""; let title = "";
   let body = ""; let published_raw = ""; let published = 0;
-  if cms_form_value(form, "csrf", ref submitted) != 1 ||
-     cms_form_value(form, "id", ref id_raw) != 1 ||
-     cms_form_value(form, "slug", ref slug) != 1 ||
-     cms_form_value(form, "title", ref title) != 1 ||
-     cms_form_value(form, "body", ref body) != 1 {
-    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8",
-        "Campos obrigatórios ausentes");
+  let meta_title = ""; let meta_description = ""; let og_image = "";
+  let publish_at_raw = ""; let locale_raw = "";
+  if !cms_required_field(form, "csrf", ref submitted) ||
+     !cms_required_field(form, "id", ref id_raw) ||
+     !cms_required_field(form, "slug", ref slug) ||
+     !cms_required_field(form, "title", ref title) ||
+     !cms_required_field(form, "body", ref body) {
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Campos obrigatórios ausentes");
   }
-  let pub_found = cms_form_value(form, "published", ref published_raw);
-  if pub_found == -1 || (pub_found == 1 && published_raw != "1" &&
-      published_raw != "0") {
-    return cms_reply(422, "Unprocessable Entity", "text/html; charset=utf-8",
-        "Publicação inválida");
+  if !cms_optional_field(form, "published", ref published_raw) ||
+     !cms_optional_field(form, "meta_title", ref meta_title) ||
+     !cms_optional_field(form, "meta_description", ref meta_description) ||
+     !cms_optional_field(form, "og_image", ref og_image) ||
+     !cms_optional_field(form, "publish_at", ref publish_at_raw) ||
+     !cms_optional_field(form, "locale", ref locale_raw) {
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Campos inválidos");
   }
-  if pub_found == 1 && published_raw == "1" { published = 1; }
+  let default_locale = cms_default_locale(conn);
+  let locale = default_locale;
+  if len(locale_raw) > 0 {
+    if !cms_locale_valid(locale_raw) {
+      return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Locale inválido");
+    }
+    locale = locale_raw;
+  }
+  if published_raw == "1" { published = 1; }
+  if published == 1 && published_raw != "1" && published_raw != "0" && len(published_raw) > 0 {
+    return cms_reply(422, "Unprocessable Entity", "text/plain; charset=utf-8", "Publicação inválida");
+  }
   if !cms_csrf_ok(context, have_csrf, csrf, csrf_hash, submitted) {
-    return cms_reply(403, "Forbidden", "text/plain; charset=utf-8",
-        "Invalid request");
+    return cms_reply(403, "Forbidden", "text/plain; charset=utf-8", "Invalid request");
   }
   let id = 0;
-  if !cms_parse_id(id_raw, ref id) || !cms_slug_valid(slug) ||
-     len(title) == 0 || len(title) > CMS_TITLE_MAX ||
-     len(body) > CMS_BODY_MAX {
-    return cms_admin_form(conn, "page", id, csrf, "Dados inválidos");
+  let publish_epoch = 0;
+  if !cms_parse_id(id_raw, ref id) ||
+     len(title) == 0 || len(title) > CMS_TITLE_MAX || len(body) > CMS_BODY_MAX ||
+     len(meta_title) > 200 || len(meta_description) > 500 {
+    return cms_admin_form(conn, "page", id, locale, csrf, "Dados inválidos");
   }
-  match cms_save_page(conn, id, slug, title, body, published) {
-    Result.Ok(saved_id) => { return cms_redirect("/admin"); }
-    Result.Err(error) => {
-      return cms_admin_form(conn, "page", id, csrf, error);
+  if locale != default_locale {
+    if id <= 0 || len(slug) > CMS_SLUG_MAX {
+      return cms_admin_form(conn, "page", id, locale, csrf, "Salve o conteúdo padrão antes da tradução");
     }
+    if !cms_save_page_translation(conn, id, locale, title, body, meta_title, meta_description, context.user_id) {
+      return cms_admin_form(conn, "page", id, locale, csrf, "Não foi possível salvar a tradução");
+    }
+    return cms_redirect("/admin/pages/edit?id=" + str(id) + "&locale=" + locale);
+  }
+  if !cms_slug_valid(slug) || !cms_asset_url_valid(og_image) ||
+     !cms_parse_datetime_local(publish_at_raw, ref publish_epoch) {
+    return cms_admin_form(conn, "page", id, locale, csrf, "Dados inválidos");
+  }
+  match cms_save_page(conn, id, slug, title, body, published, publish_epoch,
+      meta_title, meta_description, og_image, context.user_id) {
+    Result.Ok(saved_id) => { return cms_redirect("/admin"); }
+    Result.Err(error) => { return cms_admin_form(conn, "page", id, locale, csrf, error); }
   }
 }
 
@@ -835,38 +2118,72 @@ fn cms_admin_post_save(context: WebRequestContext, conn: int,
   let form = context.request.body;
   let submitted = ""; let id_raw = ""; let slug = ""; let title = "";
   let excerpt = ""; let body = ""; let published_raw = "";
-  if cms_form_value(form, "csrf", ref submitted) != 1 ||
-     cms_form_value(form, "id", ref id_raw) != 1 ||
-     cms_form_value(form, "slug", ref slug) != 1 ||
-     cms_form_value(form, "title", ref title) != 1 ||
-     cms_form_value(form, "excerpt", ref excerpt) != 1 ||
-     cms_form_value(form, "body", ref body) != 1 {
-    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8",
-        "Campos obrigatórios ausentes");
+  let meta_title = ""; let meta_description = ""; let og_image = "";
+  let publish_at_raw = ""; let featured_raw = ""; let categories = ""; let tags = "";
+  let locale_raw = "";
+  if !cms_required_field(form, "csrf", ref submitted) ||
+     !cms_required_field(form, "id", ref id_raw) ||
+     !cms_required_field(form, "slug", ref slug) ||
+     !cms_required_field(form, "title", ref title) ||
+     !cms_required_field(form, "excerpt", ref excerpt) ||
+     !cms_required_field(form, "body", ref body) {
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Campos obrigatórios ausentes");
+  }
+  if !cms_optional_field(form, "published", ref published_raw) ||
+     !cms_optional_field(form, "meta_title", ref meta_title) ||
+     !cms_optional_field(form, "meta_description", ref meta_description) ||
+     !cms_optional_field(form, "og_image", ref og_image) ||
+     !cms_optional_field(form, "publish_at", ref publish_at_raw) ||
+     !cms_optional_field(form, "featured_media_id", ref featured_raw) ||
+     !cms_optional_field(form, "categories", ref categories) ||
+     !cms_optional_field(form, "tags", ref tags) ||
+     !cms_optional_field(form, "locale", ref locale_raw) {
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Campos inválidos");
+  }
+  let default_locale = cms_default_locale(conn);
+  let locale = default_locale;
+  if len(locale_raw) > 0 {
+    if !cms_locale_valid(locale_raw) {
+      return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Locale inválido");
+    }
+    locale = locale_raw;
   }
   let published = 0;
-  let pub_found = cms_form_value(form, "published", ref published_raw);
-  if pub_found == -1 || (pub_found == 1 && published_raw != "1" &&
-      published_raw != "0") {
-    return cms_reply(422, "Unprocessable Entity", "text/html; charset=utf-8",
-        "Publicação inválida");
+  if published_raw == "1" { published = 1; }
+  else if len(published_raw) > 0 && published_raw != "0" {
+    return cms_reply(422, "Unprocessable Entity", "text/plain; charset=utf-8", "Publicação inválida");
   }
-  if pub_found == 1 && published_raw == "1" { published = 1; }
   if !cms_csrf_ok(context, have_csrf, csrf, csrf_hash, submitted) {
-    return cms_reply(403, "Forbidden", "text/plain; charset=utf-8",
-        "Invalid request");
+    return cms_reply(403, "Forbidden", "text/plain; charset=utf-8", "Invalid request");
   }
-  let id = 0;
-  if !cms_parse_id(id_raw, ref id) || !cms_slug_valid(slug) ||
-     len(title) == 0 || len(title) > CMS_TITLE_MAX ||
-     len(excerpt) > CMS_EXCERPT_MAX || len(body) > CMS_BODY_MAX {
-    return cms_admin_form(conn, "post", id, csrf, "Dados inválidos");
+  let id = 0; let publish_epoch = 0; let featured = 0;
+  if !cms_parse_id(id_raw, ref id) ||
+     len(title) == 0 || len(title) > CMS_TITLE_MAX || len(excerpt) > CMS_EXCERPT_MAX ||
+     len(body) > CMS_BODY_MAX || len(meta_title) > 200 || len(meta_description) > 500 {
+    return cms_admin_form(conn, "post", id, locale, csrf, "Dados inválidos");
   }
-  match cms_save_post(conn, id, slug, title, excerpt, body, published) {
-    Result.Ok(saved_id) => { return cms_redirect("/admin"); }
-    Result.Err(error) => {
-      return cms_admin_form(conn, "post", id, csrf, error);
+  if locale != default_locale {
+    if id <= 0 {
+      return cms_admin_form(conn, "post", id, locale, csrf, "Salve o conteúdo padrão antes da tradução");
     }
+    if !cms_save_post_translation(conn, id, locale, title, excerpt, body, meta_title, meta_description, context.user_id) {
+      return cms_admin_form(conn, "post", id, locale, csrf, "Não foi possível salvar a tradução");
+    }
+    return cms_redirect("/admin/posts/edit?id=" + str(id) + "&locale=" + locale);
+  }
+  if !cms_parse_id(featured_raw, ref featured) || !cms_slug_valid(slug) ||
+     !cms_asset_url_valid(og_image) ||
+     !cms_parse_datetime_local(publish_at_raw, ref publish_epoch) {
+    return cms_admin_form(conn, "post", id, locale, csrf, "Dados inválidos");
+  }
+  match cms_save_post(conn, id, slug, title, excerpt, body, published,
+      publish_epoch, meta_title, meta_description, og_image, featured,
+      context.user_id) {
+    Result.Ok(saved_id) => {
+      let _ok = cms_set_post_taxonomies(conn, saved_id, categories, tags);
+      return cms_redirect("/admin");
+    }
+    Result.Err(error) => { return cms_admin_form(conn, "post", id, locale, csrf, error); }
   }
 }
 
@@ -876,26 +2193,57 @@ fn cms_admin_settings_save(context: WebRequestContext, conn: int,
   let submitted = ""; let site_name = ""; let tagline = "";
   let theme_color = ""; let hero_title = ""; let hero_text = "";
   let footer_text = ""; let blog_title = "";
-  if cms_form_value(form, "csrf", ref submitted) != 1 ||
-     cms_form_value(form, "site_name", ref site_name) != 1 ||
-     cms_form_value(form, "tagline", ref tagline) != 1 ||
-     cms_form_value(form, "theme_color", ref theme_color) != 1 ||
-     cms_form_value(form, "hero_title", ref hero_title) != 1 ||
-     cms_form_value(form, "hero_text", ref hero_text) != 1 ||
-     cms_form_value(form, "footer_text", ref footer_text) != 1 ||
-     cms_form_value(form, "blog_title", ref blog_title) != 1 {
-    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8",
-        "Campos obrigatórios ausentes");
+  let site_url = ""; let logo_url = ""; let favicon_url = "";
+  let social_image = ""; let font_family = "";
+  let default_locale = ""; let supported_locales = "";
+  if !cms_required_field(form, "csrf", ref submitted) ||
+     !cms_required_field(form, "site_name", ref site_name) ||
+     !cms_required_field(form, "tagline", ref tagline) ||
+     !cms_required_field(form, "theme_color", ref theme_color) ||
+     !cms_required_field(form, "hero_title", ref hero_title) ||
+     !cms_required_field(form, "hero_text", ref hero_text) ||
+     !cms_required_field(form, "footer_text", ref footer_text) ||
+     !cms_required_field(form, "blog_title", ref blog_title) ||
+     !cms_required_field(form, "site_url", ref site_url) ||
+     !cms_required_field(form, "logo_url", ref logo_url) ||
+     !cms_required_field(form, "favicon_url", ref favicon_url) ||
+     !cms_required_field(form, "social_image", ref social_image) ||
+     !cms_required_field(form, "font_family", ref font_family) ||
+     !cms_required_field(form, "default_locale", ref default_locale) ||
+     !cms_required_field(form, "supported_locales", ref supported_locales) {
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Campos obrigatórios ausentes");
   }
   if !cms_csrf_ok(context, have_csrf, csrf, csrf_hash, submitted) {
-    return cms_reply(403, "Forbidden", "text/plain; charset=utf-8",
-        "Invalid request");
+    return cms_reply(403, "Forbidden", "text/plain; charset=utf-8", "Invalid request");
   }
   if len(site_name) == 0 || len(site_name) > CMS_SETTING_MAX ||
      len(tagline) > CMS_SETTING_MAX || len(hero_title) > CMS_SETTING_MAX ||
      len(hero_text) > CMS_SETTING_MAX || len(footer_text) > CMS_SETTING_MAX ||
-     len(blog_title) > CMS_SETTING_MAX || !cms_theme_valid(theme_color) {
-    return cms_admin_settings(conn, csrf, "Configurações inválidas (use #RRGGBB no tema)");
+     len(blog_title) > CMS_SETTING_MAX || !cms_theme_valid(theme_color) ||
+     !cms_site_url_valid(site_url) || !cms_asset_url_valid(logo_url) ||
+     !cms_asset_url_valid(favicon_url) || !cms_asset_url_valid(social_image) ||
+     (font_family != "system" && font_family != "serif" && font_family != "mono") {
+    return cms_admin_settings(conn, csrf, "Configurações inválidas (tema, URL ou fonte)");
+  }
+  let locs = List[string]();
+  let lstart = 0; let li = 0;
+  while li <= len(supported_locales) {
+    if li == len(supported_locales) || byte_at(supported_locales, li) == 44 {
+      let item = cms_trim_ws(supported_locales[lstart..li]);
+      if len(item) > 0 && cms_locale_valid(item) && !cms_list_has(locs, item) { push(ref locs, item); }
+      lstart = li + 1;
+    }
+    li = li + 1;
+  }
+  if !cms_locale_valid(default_locale) || len(locs) == 0 || !cms_list_has(locs, default_locale) {
+    return cms_admin_settings(conn, csrf, "Idiomas inválidos (use pt-BR,en; padrão deve estar na lista)");
+  }
+  let supported_joined = "";
+  let lj = 0;
+  while lj < len(locs) {
+    if lj > 0 { supported_joined = supported_joined + ","; }
+    supported_joined = supported_joined + get(ref locs, lj);
+    lj = lj + 1;
   }
   if !cms_setting_set(conn, "site_name", site_name) ||
      !cms_setting_set(conn, "tagline", tagline) ||
@@ -903,15 +2251,1240 @@ fn cms_admin_settings_save(context: WebRequestContext, conn: int,
      !cms_setting_set(conn, "hero_title", hero_title) ||
      !cms_setting_set(conn, "hero_text", hero_text) ||
      !cms_setting_set(conn, "footer_text", footer_text) ||
-     !cms_setting_set(conn, "blog_title", blog_title) {
+     !cms_setting_set(conn, "blog_title", blog_title) ||
+     !cms_setting_set(conn, "site_url", site_url) ||
+     !cms_setting_set(conn, "logo_url", logo_url) ||
+     !cms_setting_set(conn, "favicon_url", favicon_url) ||
+     !cms_setting_set(conn, "social_image", social_image) ||
+     !cms_setting_set(conn, "font_family", font_family) ||
+     !cms_setting_set(conn, "default_locale", default_locale) ||
+     !cms_setting_set(conn, "supported_locales", supported_joined) {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
         "Não foi possível salvar as configurações");
   }
+  let _a = cms_audit(conn, context.user_id, "settings.save", "settings", 0, "");
+  return cms_redirect("/admin");
+}
+
+fn cms_admin_toggle_delete(context: WebRequestContext, conn: int,
+    have_csrf: bool, csrf: string, csrf_hash: string, kind: string,
+    restore: bool) -> CmsReply {
+  let form = context.request.body;
+  let submitted = ""; let id_raw = "";
+  if !cms_required_field(form, "csrf", ref submitted) ||
+     !cms_required_field(form, "id", ref id_raw) {
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Campos obrigatórios ausentes");
+  }
+  if !cms_csrf_ok(context, have_csrf, csrf, csrf_hash, submitted) {
+    return cms_reply(403, "Forbidden", "text/plain; charset=utf-8", "Invalid request");
+  }
+  let id = 0;
+  if !cms_parse_id(id_raw, ref id) || id <= 0 {
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "id inválido");
+  }
+  let result = db_result_empty();
+  let p2 = List[DbValue]();
+  push(ref p2, db_int(id));
+  let action = "delete";
+  let sql = "";
+  if kind == "post" {
+    if restore {
+      action = "restore";
+      sql = "UPDATE seedpress_posts SET deleted_at = NULL, updated_at = $2 WHERE id = $1 AND deleted_at IS NOT NULL RETURNING id";
+    } else {
+      sql = "UPDATE seedpress_posts SET deleted_at = $2, updated_at = $2 WHERE id = $1 AND deleted_at IS NULL RETURNING id";
+    }
+  } else {
+    if restore {
+      action = "restore";
+      sql = "UPDATE seedpress_pages SET deleted_at = NULL, updated_at = $2 WHERE id = $1 AND deleted_at IS NOT NULL RETURNING id";
+    } else {
+      sql = "UPDATE seedpress_pages SET deleted_at = $2, updated_at = $2 WHERE id = $1 AND deleted_at IS NULL RETURNING id";
+    }
+  }
+  if !restore { push(ref p2, db_int(time_now_seconds())); }
+  else { push(ref p2, db_int(time_now_seconds())); }
+  result = pgf_run(conn, sql, p2);
+  if !db_result_ok(ref result) || db_result_row_count(ref result) != 1 {
+    return cms_reply(404, "Not Found", "text/plain; charset=utf-8", "Conteúdo não encontrado");
+  }
+  let _a = cms_audit(conn, context.user_id, kind + "." + action, kind, id, "");
   return cms_redirect("/admin");
 }
 
 
-// ---- safe Markdown -> HTML rendering --------------------------------------
+fn cms_parse_csv(value: string, ref items: List[string]) -> bool {
+  let start = 0;
+  let i = 0;
+  while i <= len(value) {
+    if i == len(value) || byte_at(value, i) == 44 {
+      let item = cms_trim_ws(value[start..i]);
+      if len(item) > 0 {
+        if len(items) >= 20 { return false; }
+        if len(item) > 100 { return false; }
+        push(ref items, item);
+      }
+      start = i + 1;
+    }
+    i = i + 1;
+  }
+  return true;
+}
+
+fn cms_ensure_category(conn: int, name: string, ref id: int) -> bool {
+  let existing = List[DbValue]();
+  push(ref existing, db_text(name));
+  let found = pgf_run(conn,
+      "SELECT id FROM seedpress_categories WHERE LOWER(name) = LOWER($1) LIMIT 1",
+      existing);
+  if !db_result_ok(ref found) { return false; }
+  if db_result_row_count(ref found) == 1 {
+    id = db_as_int(db_result_value(ref found, 0, 0));
+    return true;
+  }
+  let slug = "";
+  if !cms_slugify(name, ref slug) { return false; }
+  let params = List[DbValue]();
+  push(ref params, db_text(name));
+  push(ref params, db_text(slug));
+  push(ref params, db_int(time_now_seconds()));
+  let result = pgf_run(conn,
+      "INSERT INTO seedpress_categories (slug, name, created_at) VALUES ($2, $1, $3) ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name RETURNING id",
+      params);
+  if !db_result_ok(ref result) || db_result_row_count(ref result) != 1 {
+    return false;
+  }
+  id = db_as_int(db_result_value(ref result, 0, 0));
+  return true;
+}
+
+fn cms_ensure_tag(conn: int, name: string, ref id: int) -> bool {
+  let existing = List[DbValue]();
+  push(ref existing, db_text(name));
+  let found = pgf_run(conn,
+      "SELECT id FROM seedpress_tags WHERE LOWER(name) = LOWER($1) LIMIT 1",
+      existing);
+  if !db_result_ok(ref found) { return false; }
+  if db_result_row_count(ref found) == 1 {
+    id = db_as_int(db_result_value(ref found, 0, 0));
+    return true;
+  }
+  let slug = "";
+  if !cms_slugify(name, ref slug) { return false; }
+  let params = List[DbValue]();
+  push(ref params, db_text(name));
+  push(ref params, db_text(slug));
+  push(ref params, db_int(time_now_seconds()));
+  let result = pgf_run(conn,
+      "INSERT INTO seedpress_tags (slug, name, created_at) VALUES ($2, $1, $3) ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name RETURNING id",
+      params);
+  if !db_result_ok(ref result) || db_result_row_count(ref result) != 1 {
+    return false;
+  }
+  id = db_as_int(db_result_value(ref result, 0, 0));
+  return true;
+}
+
+fn cms_set_post_taxonomies(conn: int, post_id: int, categories_csv: string,
+    tags_csv: string) -> bool {
+  let d1 = List[DbValue]();
+  push(ref d1, db_int(post_id));
+  let _d = pgf_run(conn,
+      "DELETE FROM seedpress_post_categories WHERE post_id = $1", d1);
+  let _t = pgf_run(conn,
+      "DELETE FROM seedpress_post_tags WHERE post_id = $1", d1);
+  let cats = List[string]();
+  if !cms_parse_csv(categories_csv, ref cats) { return false; }
+  let i = 0;
+  while i < len(cats) {
+    let cid = 0;
+    if !cms_ensure_category(conn, get(ref cats, i), ref cid) { return false; }
+    let p = List[DbValue]();
+    push(ref p, db_int(post_id));
+    push(ref p, db_int(cid));
+    let r = pgf_run(conn,
+        "INSERT INTO seedpress_post_categories (post_id, category_id) VALUES ($1, $2) ON CONFLICT (post_id, category_id) DO NOTHING",
+        p);
+    if !db_result_ok(ref r) { return false; }
+    i = i + 1;
+  }
+  let tags = List[string]();
+  if !cms_parse_csv(tags_csv, ref tags) { return false; }
+  i = 0;
+  while i < len(tags) {
+    let tid = 0;
+    if !cms_ensure_tag(conn, get(ref tags, i), ref tid) { return false; }
+    let p = List[DbValue]();
+    push(ref p, db_int(post_id));
+    push(ref p, db_int(tid));
+    let r = pgf_run(conn,
+        "INSERT INTO seedpress_post_tags (post_id, tag_id) VALUES ($1, $2) ON CONFLICT (post_id, tag_id) DO NOTHING",
+        p);
+    if !db_result_ok(ref r) { return false; }
+    i = i + 1;
+  }
+  return true;
+}
+
+fn cms_admin_preview(conn: int, context: WebRequestContext) -> CmsReply {
+  let kind = "";
+  let id = 0;
+  let kf = web_framework_request_query_parameter(context, "type", ref kind);
+  if kf != 1 || (kind != "page" && kind != "post") || !cms_query_id(context, ref id) {
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Parâmetros inválidos");
+  }
+  let params = List[DbValue]();
+  push(ref params, db_int(id));
+  let keys = List[string](); let values = List[string]();
+  let default_locale = cms_default_locale(conn);
+  let locale = default_locale;
+  let raw_loc = "";
+  if web_framework_request_query_parameter(context, "locale", ref raw_loc) == 1 && cms_locale_valid(raw_loc) { locale = raw_loc; }
+  if !cms_base_context_locale(conn, locale, "/", ref keys, ref values) {
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+  }
+  cms_set_ctx(ref keys, ref values, "noindex", "1");
+  let title = ""; let body = ""; let excerpt = "";
+  let mtitle = ""; let mdesc = ""; let ogimage = "";
+  let result = db_result_empty();
+  let template = "page.html";
+  if kind == "post" {
+    result = pgf_run(conn,
+        "SELECT title, excerpt, body, meta_title, meta_description, og_image FROM seedpress_posts WHERE id = $1 LIMIT 1",
+        params);
+    if !db_result_ok(ref result) || db_result_row_count(ref result) != 1 {
+      return cms_reply(404, "Not Found", "text/html; charset=utf-8", "<h1>404</h1>");
+    }
+    title = db_as_text(db_result_value(ref result, 0, 0));
+    excerpt = db_as_text(db_result_value(ref result, 0, 1));
+    body = db_as_text(db_result_value(ref result, 0, 2));
+    mtitle = db_as_text(db_result_value(ref result, 0, 3));
+    mdesc = db_as_text(db_result_value(ref result, 0, 4));
+    ogimage = db_as_text(db_result_value(ref result, 0, 5));
+    if locale != default_locale {
+      let tp = List[DbValue](); push(ref tp, db_int(id)); push(ref tp, db_text(locale));
+      let tr = pgf_run(conn,
+          "SELECT title, excerpt, body, meta_title, meta_description FROM seedpress_post_translations WHERE post_id = $1 AND locale = $2 LIMIT 1", tp);
+      if db_result_ok(ref tr) && db_result_row_count(ref tr) == 1 {
+        title = db_as_text(db_result_value(ref tr, 0, 0));
+        excerpt = db_as_text(db_result_value(ref tr, 0, 1));
+        body = db_as_text(db_result_value(ref tr, 0, 2));
+        mtitle = db_as_text(db_result_value(ref tr, 0, 3));
+        mdesc = db_as_text(db_result_value(ref tr, 0, 4));
+      }
+    }
+    template = "post.html";
+  } else {
+    result = pgf_run(conn,
+        "SELECT title, body, meta_title, meta_description, og_image FROM seedpress_pages WHERE id = $1 LIMIT 1",
+        params);
+    if !db_result_ok(ref result) || db_result_row_count(ref result) != 1 {
+      return cms_reply(404, "Not Found", "text/html; charset=utf-8", "<h1>404</h1>");
+    }
+    title = db_as_text(db_result_value(ref result, 0, 0));
+    body = db_as_text(db_result_value(ref result, 0, 1));
+    mtitle = db_as_text(db_result_value(ref result, 0, 2));
+    mdesc = db_as_text(db_result_value(ref result, 0, 3));
+    ogimage = db_as_text(db_result_value(ref result, 0, 4));
+    if locale != default_locale {
+      let tp = List[DbValue](); push(ref tp, db_int(id)); push(ref tp, db_text(locale));
+      let tr = pgf_run(conn,
+          "SELECT title, body, meta_title, meta_description FROM seedpress_page_translations WHERE page_id = $1 AND locale = $2 LIMIT 1", tp);
+      if db_result_ok(ref tr) && db_result_row_count(ref tr) == 1 {
+        title = db_as_text(db_result_value(ref tr, 0, 0));
+        body = db_as_text(db_result_value(ref tr, 0, 1));
+        mtitle = db_as_text(db_result_value(ref tr, 0, 2));
+        mdesc = db_as_text(db_result_value(ref tr, 0, 3));
+      }
+    }
+  }
+  let site_name = cms_get_value(keys, values, "site_name");
+  if len(mtitle) == 0 { mtitle = title + " — " + site_name; }
+  cms_set_ctx(ref keys, ref values, "title", title);
+  cms_set_ctx(ref keys, ref values, "excerpt", excerpt);
+  cms_set_ctx(ref keys, ref values, "meta_title", "Pré-visualização: " + mtitle);
+  cms_set_ctx(ref keys, ref values, "og_title", "Pré-visualização: " + mtitle);
+  cms_set_ctx(ref keys, ref values, "meta_description", mdesc);
+  cms_set_ctx(ref keys, ref values, "og_description", mdesc);
+  cms_set_ctx(ref keys, ref values, "og_image", ogimage);
+  let body_html = cms_markdown_html(body);
+  let content = "";
+  if !cms_render_body_template(template, keys, values, body_html, ref content) {
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar");
+  }
+  content = "<div class=\"alert\">Pré-visualização administrativa — este conteúdo pode não estar publicado.</div>" + content;
+  let html = "";
+  if !cms_layout_render(content, keys, values, ref html) {
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
+  }
+  return cms_reply(200, "OK", "text/html; charset=utf-8", html);
+}
+
+fn cms_admin_revisions(conn: int, context: WebRequestContext, csrf: string) -> CmsReply {
+  let kind = "";
+  let id = 0;
+  let kf = web_framework_request_query_parameter(context, "type", ref kind);
+  if kf != 1 || (kind != "page" && kind != "post") || !cms_query_id(context, ref id) {
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Parâmetros inválidos");
+  }
+  let keys = List[string](); let values = List[string]();
+  if !cms_base_context(conn, ref keys, ref values) {
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+  }
+  let params = List[DbValue]();
+  push(ref params, db_text(kind));
+  push(ref params, db_int(id));
+  let result = pgf_run(conn,
+      "SELECT r.id, r.title, TO_CHAR(TO_TIMESTAMP(r.created_at), 'YYYY-MM-DD HH24:MI:SS'), COALESCE(u.display_name, 'sistema'), r.body FROM seedpress_revisions r LEFT JOIN seedweb_users u ON u.id = r.created_by WHERE r.content_type = $1 AND r.content_id = $2 ORDER BY r.created_at DESC, r.id DESC LIMIT 50",
+      params);
+  if !db_result_ok(ref result) {
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+  }
+  let i = 0;
+  while i < db_result_row_count(ref result) {
+    let prefix = "revision_" + str(i);
+    push(ref keys, prefix + ".id");
+    push(ref values, str(db_as_int(db_result_value(ref result, i, 0))));
+    push(ref keys, prefix + ".title");
+    push(ref values, db_as_text(db_result_value(ref result, i, 1)));
+    push(ref keys, prefix + ".created_at");
+    push(ref values, db_as_text(db_result_value(ref result, i, 2)));
+    push(ref keys, prefix + ".author");
+    push(ref values, db_as_text(db_result_value(ref result, i, 3)));
+    push(ref keys, prefix + ".body");
+    push(ref values, db_as_text(db_result_value(ref result, i, 4)));
+    i = i + 1;
+  }
+  cms_set_ctx(ref keys, ref values, "content_type", kind);
+  cms_set_ctx(ref keys, ref values, "content_id", str(id));
+  cms_set_ctx(ref keys, ref values, "back_url", "/admin/" + kind + "s/edit?id=" + str(id));
+  cms_set_ctx(ref keys, ref values, "meta_title", "Revisões — " + cms_get_value(keys, values, "site_name"));
+  cms_set_ctx(ref keys, ref values, "og_title", cms_get_value(keys, values, "meta_title"));
+  push(ref keys, "csrf"); push(ref values, csrf);
+  let content = "";
+  if !cms_render_template("admin_revisions.html", keys, values, ref content) {
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar");
+  }
+  let html = "";
+  if !cms_layout_render(content, keys, values, ref html) {
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
+  }
+  return cms_reply(200, "OK", "text/html; charset=utf-8", html);
+}
+
+fn cms_admin_revision_restore(context: WebRequestContext, conn: int,
+    have_csrf: bool, csrf: string, csrf_hash: string) -> CmsReply {
+  let form = context.request.body;
+  let submitted = ""; let id_raw = ""; let kind = ""; let content_raw = "";
+  if !cms_required_field(form, "csrf", ref submitted) ||
+     !cms_required_field(form, "id", ref id_raw) ||
+     !cms_required_field(form, "type", ref kind) ||
+     !cms_required_field(form, "content_id", ref content_raw) {
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Campos obrigatórios ausentes");
+  }
+  if !cms_csrf_ok(context, have_csrf, csrf, csrf_hash, submitted) {
+    return cms_reply(403, "Forbidden", "text/plain; charset=utf-8", "Invalid request");
+  }
+  let rev_id = 0; let content_id = 0;
+  if (kind != "page" && kind != "post") ||
+     !cms_parse_id(id_raw, ref rev_id) || rev_id <= 0 ||
+     !cms_parse_id(content_raw, ref content_id) || content_id <= 0 {
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Parâmetros inválidos");
+  }
+  let rp = List[DbValue]();
+  push(ref rp, db_int(rev_id));
+  push(ref rp, db_text(kind));
+  let rev = pgf_run(conn,
+      "SELECT content_id, title, excerpt, body FROM seedpress_revisions WHERE id = $1 AND content_type = $2 LIMIT 1",
+      rp);
+  if !db_result_ok(ref rev) || db_result_row_count(ref rev) != 1 ||
+     db_as_int(db_result_value(ref rev, 0, 0)) != content_id {
+    return cms_reply(404, "Not Found", "text/plain; charset=utf-8", "Revisão não encontrada");
+  }
+  let rtitle = db_as_text(db_result_value(ref rev, 0, 1));
+  let rexcerpt = db_as_text(db_result_value(ref rev, 0, 2));
+  let rbody = db_as_text(db_result_value(ref rev, 0, 3));
+  let now = time_now_seconds();
+  let current = db_result_empty();
+  let cur_title = ""; let cur_body = "";
+  if kind == "post" {
+    let cp = List[DbValue](); push(ref cp, db_int(content_id));
+    current = pgf_run(conn,
+        "SELECT title, excerpt, body FROM seedpress_posts WHERE id = $1 LIMIT 1", cp);
+    if db_result_ok(ref current) && db_result_row_count(ref current) == 1 {
+      cur_title = db_as_text(db_result_value(ref current, 0, 0));
+      rexcerpt = rexcerpt;
+      cur_body = db_as_text(db_result_value(ref current, 0, 2));
+      let snap = List[DbValue]();
+      push(ref snap, db_text("post")); push(ref snap, db_int(content_id));
+      push(ref snap, db_text(cur_title));
+      push(ref snap, db_text(db_as_text(db_result_value(ref current, 0, 1))));
+      push(ref snap, db_text(cur_body));
+      push(ref snap, db_int(context.user_id)); push(ref snap, db_int(now));
+      let _s = pgf_run(conn,
+          "INSERT INTO seedpress_revisions (content_type, content_id, title, excerpt, body, created_by, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+          snap);
+    }
+    let up = List[DbValue]();
+    push(ref up, db_text(rtitle)); push(ref up, db_text(rexcerpt));
+    push(ref up, db_text(rbody)); push(ref up, db_int(context.user_id));
+    push(ref up, db_int(now)); push(ref up, db_int(content_id));
+    let u = pgf_run(conn,
+        "UPDATE seedpress_posts SET title = $1, excerpt = $2, body = $3, updated_by = $4, updated_at = $5 WHERE id = $6",
+        up);
+    if !db_result_ok(ref u) { return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Falha ao restaurar"); }
+  } else {
+    let cp = List[DbValue](); push(ref cp, db_int(content_id));
+    current = pgf_run(conn,
+        "SELECT title, body FROM seedpress_pages WHERE id = $1 LIMIT 1", cp);
+    if db_result_ok(ref current) && db_result_row_count(ref current) == 1 {
+      cur_title = db_as_text(db_result_value(ref current, 0, 0));
+      cur_body = db_as_text(db_result_value(ref current, 0, 1));
+      let snap = List[DbValue]();
+      push(ref snap, db_text("page")); push(ref snap, db_int(content_id));
+      push(ref snap, db_text(cur_title)); push(ref snap, db_text(cur_body));
+      push(ref snap, db_int(context.user_id)); push(ref snap, db_int(now));
+      let _s = pgf_run(conn,
+          "INSERT INTO seedpress_revisions (content_type, content_id, title, excerpt, body, created_by, created_at) VALUES ($1, $2, $3, '', $4, $5, $6)",
+          snap);
+    }
+    let up = List[DbValue]();
+    push(ref up, db_text(rtitle)); push(ref up, db_text(rbody));
+    push(ref up, db_int(context.user_id)); push(ref up, db_int(now));
+    push(ref up, db_int(content_id));
+    let u = pgf_run(conn,
+        "UPDATE seedpress_pages SET title = $1, body = $2, updated_by = $3, updated_at = $4 WHERE id = $5",
+        up);
+    if !db_result_ok(ref u) { return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Falha ao restaurar"); }
+  }
+  let _a = cms_audit(conn, context.user_id, "revision.restore", kind, content_id, str(rev_id));
+  return cms_redirect("/admin/" + kind + "s/edit?id=" + str(content_id));
+}
+
+fn cms_extract_boundary(content_type: string, ref boundary: string) -> bool {
+  let pos = cms_find_sub(content_type, "boundary=", 0);
+  if pos < 0 { return false; }
+  let value = cms_trim_ws(content_type[pos + 9..len(content_type)]);
+  let semi = cms_find_sub(value, ";", 0);
+  if semi >= 0 { value = cms_trim_ws(value[0..semi]); }
+  if len(value) >= 2 && byte_at(value, 0) == 34 && byte_at(value, len(value) - 1) == 34 {
+    value = value[1..len(value) - 1];
+  }
+  if len(value) == 0 || len(value) > 70 { return false; }
+  let i = 0;
+  while i < len(value) {
+    let c = byte_at(value, i);
+    if !((c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) ||
+         c == 45 || c == 95 || c == 46) { return false; }
+    i = i + 1;
+  }
+  boundary = value;
+  return true;
+}
+
+fn cms_disp_param(headers: string, key: string, ref value: string) -> bool {
+  let needle = key + "=\"";
+  let pos = 0;
+  while pos < len(headers) {
+    let found = cms_find_sub(headers, needle, pos);
+    if found < 0 { return false; }
+    let before = 32;
+    if found > 0 { before = byte_at(headers, found - 1); }
+    if before == 32 || before == 59 {
+      let vstart = found + len(needle);
+      let vend = cms_find_sub(headers, "\"", vstart);
+      if vend < 0 { return false; }
+      value = headers[vstart..vend];
+      return true;
+    }
+    pos = found + 1;
+  }
+  return false;
+}
+
+fn cms_lower_hex(value: string, ref normalized: string) -> bool {
+  normalized = "";
+  if len(value) == 0 || len(value) % 2 != 0 { return false; }
+  let i = 0;
+  while i < len(value) {
+    let c = byte_at(value, i);
+    if c >= 65 && c <= 70 { c = c + 32; }
+    if !((c >= 48 && c <= 57) || (c >= 97 && c <= 102)) { return false; }
+    normalized = normalized + value[i..i + 1];
+    i = i + 1;
+  }
+  return true;
+}
+
+fn cms_sniff_media_hex(hex: string, ref mime: string, ref ext: string) -> bool {
+  if cms_starts_with(hex, "89504e470d0a1a0a") {
+    mime = "image/png"; ext = "png"; return true;
+  }
+  if cms_starts_with(hex, "ffd8ff") {
+    mime = "image/jpeg"; ext = "jpg"; return true;
+  }
+  if cms_starts_with(hex, "474946383761") ||
+     cms_starts_with(hex, "474946383961") {
+    mime = "image/gif"; ext = "gif"; return true;
+  }
+  if cms_starts_with(hex, "52494646") && len(hex) >= 24 &&
+     hex[16..24] == "57454250" {
+    mime = "image/webp"; ext = "webp"; return true;
+  }
+  if cms_starts_with(hex, "255044462d") {
+    mime = "application/pdf"; ext = "pdf"; return true;
+  }
+  return false;
+}
+
+fn cms_admin_media(conn: int, csrf: string, error_text: string) -> CmsReply {
+  let keys = List[string](); let values = List[string]();
+  if !cms_base_context(conn, ref keys, ref values) {
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+  }
+  let params = List[DbValue]();
+  let result = pgf_run(conn,
+      "SELECT id, filename, stored_name, mime, bytes, alt FROM seedpress_media ORDER BY id DESC LIMIT 100",
+      params);
+  if !db_result_ok(ref result) {
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+  }
+  let i = 0;
+  while i < db_result_row_count(ref result) {
+    let prefix = "media_" + str(i);
+    let stored = db_as_text(db_result_value(ref result, i, 2));
+    let alt = db_as_text(db_result_value(ref result, i, 5));
+    let filename = db_as_text(db_result_value(ref result, i, 1));
+    push(ref keys, prefix + ".id");
+    push(ref values, str(db_as_int(db_result_value(ref result, i, 0))));
+    push(ref keys, prefix + ".filename");
+    push(ref values, filename);
+    push(ref keys, prefix + ".stored");
+    push(ref values, stored);
+    push(ref keys, prefix + ".mime");
+    push(ref values, db_as_text(db_result_value(ref result, i, 3)));
+    push(ref keys, prefix + ".bytes");
+    push(ref values, str(db_as_int(db_result_value(ref result, i, 4))));
+    push(ref keys, prefix + ".alt");
+    push(ref values, alt);
+    push(ref keys, prefix + ".url");
+    push(ref values, "/media/" + stored);
+    push(ref keys, prefix + ".markdown");
+    push(ref values, "![" + alt + "](/media/" + stored + ")");
+    i = i + 1;
+  }
+  cms_set_ctx(ref keys, ref values, "meta_title", "Mídia — " + cms_get_value(keys, values, "site_name"));
+  cms_set_ctx(ref keys, ref values, "og_title", cms_get_value(keys, values, "meta_title"));
+  push(ref keys, "csrf"); push(ref values, csrf);
+  push(ref keys, "error"); push(ref values, error_text);
+  let content = "";
+  if !cms_render_template("admin_media.html", keys, values, ref content) {
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar");
+  }
+  let html = "";
+  if !cms_layout_render(content, keys, values, ref html) {
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
+  }
+  let status = 200; let reason = "OK";
+  if len(error_text) > 0 { status = 422; reason = "Unprocessable Entity"; }
+  return cms_reply(status, reason, "text/html; charset=utf-8", html);
+}
+
+fn cms_admin_media_upload(context: WebRequestContext, conn: int,
+    have_csrf: bool, csrf: string, csrf_hash: string) -> CmsReply {
+  let form = context.request.body;
+  let submitted = ""; let filename = ""; let hex = ""; let alt = "";
+  if !cms_required_field(form, "csrf", ref submitted) ||
+     !cms_required_field(form, "filedata", ref hex) {
+    return cms_admin_media(conn, csrf, "Selecione um arquivo para enviar.");
+  }
+  if !cms_optional_field(form, "filename", ref filename) ||
+     !cms_optional_field(form, "alt", ref alt) {
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Campos inválidos");
+  }
+  if !cms_csrf_ok(context, have_csrf, csrf, csrf_hash, submitted) {
+    return cms_reply(403, "Forbidden", "text/plain; charset=utf-8", "Invalid request");
+  }
+  if len(hex) > 1000000 {
+    return cms_admin_media(conn, csrf, "Arquivo muito grande (máximo 500 KB).");
+  }
+  let norm = "";
+  if !cms_lower_hex(hex, ref norm) {
+    return cms_admin_media(conn, csrf, "Arquivo inválido.");
+  }
+  let bytes_count = len(norm) / 2;
+  if bytes_count == 0 || bytes_count > 500000 {
+    return cms_admin_media(conn, csrf, "Arquivo muito grande (máximo 500 KB).");
+  }
+  let mime = ""; let ext = "";
+  if !cms_sniff_media_hex(norm, ref mime, ref ext) {
+    return cms_admin_media(conn, csrf, "Tipo de arquivo não permitido (use PNG, JPEG, GIF, WebP ou PDF).");
+  }
+  if len(alt) > 300 { alt = alt[0..300]; }
+  // Sanitize display filename to printable ASCII.
+  let base = filename;
+  let slash = -1; let i = 0;
+  while i < len(base) {
+    if byte_at(base, i) == 47 || byte_at(base, i) == 92 { slash = i; }
+    i = i + 1;
+  }
+  if slash >= 0 { base = base[slash + 1..len(base)]; }
+  let safe = "";
+  i = 0;
+  while i < len(base) && len(safe) < 120 {
+    let c = byte_at(base, i);
+    if (c >= 65 && c <= 90) || (c >= 97 && c <= 122) ||
+       (c >= 48 && c <= 57) || c == 46 || c == 45 || c == 95 {
+      safe = safe + base[i..i + 1];
+    } else if c >= 32 {
+      safe = safe + "_";
+    }
+    i = i + 1;
+  }
+  if len(safe) == 0 { safe = "media." + ext; }
+  let token = "";
+  match web_auth_token_new() {
+    Result.Ok(value) => { token = value; }
+    Result.Err(error) => { return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao gerar nome"); }
+  }
+  let stored = "m" + token[0..24] + "." + ext;
+  let out = buffer(bytes_count);
+  let decoded = 0;
+  if !text_hex_decode(norm, ref out, ref decoded) || decoded != bytes_count {
+    return cms_admin_media(conn, csrf, "Arquivo inválido.");
+  }
+  let dir = cms_media_dir();
+  let _mk = fs_mkdir(dir);
+  write_file(dir + "/" + stored, out);
+  let now = time_now_seconds();
+  let params = List[DbValue]();
+  push(ref params, db_text(safe)); push(ref params, db_text(stored));
+  push(ref params, db_text(mime)); push(ref params, db_int(bytes_count));
+  push(ref params, db_text(alt)); push(ref params, db_int(context.user_id));
+  push(ref params, db_int(now));
+  let result = pgf_run(conn,
+      "INSERT INTO seedpress_media (filename, stored_name, mime, bytes, width, height, alt, created_by, created_at) VALUES ($1, $2, $3, $4, NULL, NULL, $5, $6, $7) RETURNING id",
+      params);
+  if !db_result_ok(ref result) {
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Falha ao salvar mídia");
+  }
+  let mid = db_as_int(db_result_value(ref result, 0, 0));
+  let _a = cms_audit(conn, context.user_id, "media.upload", "media", mid, safe);
+  return cms_redirect("/admin/media");
+}
+
+fn cms_admin_media_alt(context: WebRequestContext, conn: int,
+    have_csrf: bool, csrf: string, csrf_hash: string) -> CmsReply {
+  let form = context.request.body;
+  let submitted = ""; let id_raw = ""; let alt = "";
+  if !cms_required_field(form, "csrf", ref submitted) ||
+     !cms_required_field(form, "id", ref id_raw) ||
+     !cms_optional_field(form, "alt", ref alt) {
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Campos inválidos");
+  }
+  if !cms_csrf_ok(context, have_csrf, csrf, csrf_hash, submitted) {
+    return cms_reply(403, "Forbidden", "text/plain; charset=utf-8", "Invalid request");
+  }
+  let id = 0;
+  if !cms_parse_id(id_raw, ref id) || id <= 0 || len(alt) > 300 {
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Dados inválidos");
+  }
+  let params = List[DbValue]();
+  push(ref params, db_text(alt)); push(ref params, db_int(id));
+  let result = pgf_run(conn,
+      "UPDATE seedpress_media SET alt = $1 WHERE id = $2 RETURNING id", params);
+  if !db_result_ok(ref result) || db_result_row_count(ref result) != 1 {
+    return cms_reply(404, "Not Found", "text/plain; charset=utf-8", "Mídia não encontrada");
+  }
+  let _a = cms_audit(conn, context.user_id, "media.alt", "media", id, "");
+  return cms_redirect("/admin/media");
+}
+
+fn cms_admin_media_delete(context: WebRequestContext, conn: int,
+    have_csrf: bool, csrf: string, csrf_hash: string) -> CmsReply {
+  let form = context.request.body;
+  let submitted = ""; let id_raw = "";
+  if !cms_required_field(form, "csrf", ref submitted) ||
+     !cms_required_field(form, "id", ref id_raw) {
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Campos obrigatórios ausentes");
+  }
+  if !cms_csrf_ok(context, have_csrf, csrf, csrf_hash, submitted) {
+    return cms_reply(403, "Forbidden", "text/plain; charset=utf-8", "Invalid request");
+  }
+  let id = 0;
+  if !cms_parse_id(id_raw, ref id) || id <= 0 {
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "id inválido");
+  }
+  let params = List[DbValue]();
+  push(ref params, db_int(id));
+  let found = pgf_run(conn,
+      "SELECT stored_name FROM seedpress_media WHERE id = $1 LIMIT 1", params);
+  if !db_result_ok(ref found) || db_result_row_count(ref found) != 1 {
+    return cms_reply(404, "Not Found", "text/plain; charset=utf-8", "Mídia não encontrada");
+  }
+  let stored = db_as_text(db_result_value(ref found, 0, 0));
+  let clear = pgf_run(conn,
+      "UPDATE seedpress_posts SET featured_media_id = NULL WHERE featured_media_id = $1", params);
+  let del = pgf_run(conn,
+      "DELETE FROM seedpress_media WHERE id = $1 RETURNING id", params);
+  if !db_result_ok(ref del) {
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Falha ao excluir mídia");
+  }
+  let _rm = fs_remove(cms_media_dir() + "/" + stored);
+  let _a = cms_audit(conn, context.user_id, "media.delete", "media", id, stored);
+  return cms_redirect("/admin/media");
+}
+
+fn cms_admin_taxonomies(conn: int, csrf: string, error_text: string) -> CmsReply {
+  let keys = List[string](); let values = List[string]();
+  if !cms_base_context(conn, ref keys, ref values) {
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+  }
+  let params = List[DbValue]();
+  let cats = pgf_run(conn,
+      "SELECT id, name, slug, description FROM seedpress_categories ORDER BY name ASC LIMIT 100",
+      params);
+  let tags = pgf_run(conn,
+      "SELECT id, name, slug FROM seedpress_tags ORDER BY name ASC LIMIT 100", params);
+  if !db_result_ok(ref cats) || !db_result_ok(ref tags) {
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+  }
+  let i = 0;
+  while i < db_result_row_count(ref cats) {
+    let prefix = "cat_" + str(i);
+    push(ref keys, prefix + ".id"); push(ref values, str(db_as_int(db_result_value(ref cats, i, 0))));
+    push(ref keys, prefix + ".name"); push(ref values, db_as_text(db_result_value(ref cats, i, 1)));
+    push(ref keys, prefix + ".slug"); push(ref values, db_as_text(db_result_value(ref cats, i, 2)));
+    push(ref keys, prefix + ".description"); push(ref values, db_as_text(db_result_value(ref cats, i, 3)));
+    i = i + 1;
+  }
+  i = 0;
+  while i < db_result_row_count(ref tags) {
+    let prefix = "tag_" + str(i);
+    push(ref keys, prefix + ".id"); push(ref values, str(db_as_int(db_result_value(ref tags, i, 0))));
+    push(ref keys, prefix + ".name"); push(ref values, db_as_text(db_result_value(ref tags, i, 1)));
+    push(ref keys, prefix + ".slug"); push(ref values, db_as_text(db_result_value(ref tags, i, 2)));
+    i = i + 1;
+  }
+  cms_set_ctx(ref keys, ref values, "meta_title", "Taxonomias — " + cms_get_value(keys, values, "site_name"));
+  cms_set_ctx(ref keys, ref values, "og_title", cms_get_value(keys, values, "meta_title"));
+  push(ref keys, "csrf"); push(ref values, csrf);
+  push(ref keys, "error"); push(ref values, error_text);
+  let content = "";
+  if !cms_render_template("admin_taxonomies.html", keys, values, ref content) {
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar");
+  }
+  let html = "";
+  if !cms_layout_render(content, keys, values, ref html) {
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
+  }
+  let status = 200; let reason = "OK";
+  if len(error_text) > 0 { status = 422; reason = "Unprocessable Entity"; }
+  return cms_reply(status, reason, "text/html; charset=utf-8", html);
+}
+
+fn cms_admin_taxonomies_save(context: WebRequestContext, conn: int,
+    have_csrf: bool, csrf: string, csrf_hash: string) -> CmsReply {
+  let form = context.request.body;
+  let submitted = ""; let action = ""; let kind = ""; let id_raw = "";
+  let name = ""; let slug = ""; let description = "";
+  if !cms_required_field(form, "csrf", ref submitted) ||
+     !cms_required_field(form, "action", ref action) ||
+     !cms_required_field(form, "kind", ref kind) {
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Campos obrigatórios ausentes");
+  }
+  if !cms_optional_field(form, "id", ref id_raw) ||
+     !cms_optional_field(form, "name", ref name) ||
+     !cms_optional_field(form, "slug", ref slug) ||
+     !cms_optional_field(form, "description", ref description) {
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Campos inválidos");
+  }
+  if !cms_csrf_ok(context, have_csrf, csrf, csrf_hash, submitted) {
+    return cms_reply(403, "Forbidden", "text/plain; charset=utf-8", "Invalid request");
+  }
+  if kind != "category" && kind != "tag" {
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Tipo inválido");
+  }
+  if action == "delete" {
+    let id = 0;
+    if !cms_parse_id(id_raw, ref id) || id <= 0 {
+      return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "id inválido");
+    }
+    let p = List[DbValue]();
+    push(ref p, db_int(id));
+    let sql1 = "";
+    let sql2 = "";
+    if kind == "category" {
+      sql1 = "DELETE FROM seedpress_post_categories WHERE category_id = $1";
+      sql2 = "DELETE FROM seedpress_categories WHERE id = $1 RETURNING id";
+    } else {
+      sql1 = "DELETE FROM seedpress_post_tags WHERE tag_id = $1";
+      sql2 = "DELETE FROM seedpress_tags WHERE id = $1 RETURNING id";
+    }
+    let _m = pgf_run(conn, sql1, p);
+    let d = pgf_run(conn, sql2, p);
+    if !db_result_ok(ref d) {
+      return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Falha ao excluir");
+    }
+    let _a = cms_audit(conn, context.user_id, kind + ".delete", kind, id, "");
+    return cms_redirect("/admin/taxonomies");
+  }
+  if action != "create" {
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Ação inválida");
+  }
+  name = cms_trim_ws(name);
+  if len(name) == 0 || len(name) > 100 || len(description) > 500 {
+    return cms_admin_taxonomies(conn, csrf, "Nome/descrição inválidos");
+  }
+  if len(slug) == 0 {
+    if !cms_slugify(name, ref slug) {
+      return cms_admin_taxonomies(conn, csrf, "Slug inválido");
+    }
+  }
+  if !cms_slug_valid(slug) {
+    return cms_admin_taxonomies(conn, csrf, "Slug inválido");
+  }
+  let params = List[DbValue]();
+  push(ref params, db_text(slug)); push(ref params, db_text(name));
+  push(ref params, db_text(description)); push(ref params, db_int(time_now_seconds()));
+  let result = db_result_empty();
+  if kind == "category" {
+    result = pgf_run(conn,
+        "INSERT INTO seedpress_categories (slug, name, description, created_at) VALUES ($1, $2, $3, $4) ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name, description = EXCLUDED.description RETURNING id",
+        params);
+  } else {
+    result = pgf_run(conn,
+        "INSERT INTO seedpress_tags (slug, name, created_at) VALUES ($1, $2, $4) ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name RETURNING id",
+        params);
+  }
+  if !db_result_ok(ref result) || db_result_row_count(ref result) != 1 {
+    return cms_admin_taxonomies(conn, csrf, "Não foi possível salvar");
+  }
+  let _a = cms_audit(conn, context.user_id, kind + ".save", kind,
+      db_as_int(db_result_value(ref result, 0, 0)), slug);
+  return cms_redirect("/admin/taxonomies");
+}
+
+fn cms_admin_menus(conn: int, csrf: string, error_text: string) -> CmsReply {
+  let keys = List[string](); let values = List[string]();
+  if !cms_base_context(conn, ref keys, ref values) {
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+  }
+  let params = List[DbValue]();
+  let items = pgf_run(conn,
+      "SELECT id, label, path, position FROM seedpress_menu_items ORDER BY position ASC, id ASC LIMIT 100",
+      params);
+  if !db_result_ok(ref items) {
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+  }
+  let i = 0;
+  while i < db_result_row_count(ref items) {
+    let prefix = "menu_" + str(i);
+    push(ref keys, prefix + ".id"); push(ref values, str(db_as_int(db_result_value(ref items, i, 0))));
+    push(ref keys, prefix + ".label"); push(ref values, db_as_text(db_result_value(ref items, i, 1)));
+    push(ref keys, prefix + ".path"); push(ref values, db_as_text(db_result_value(ref items, i, 2)));
+    push(ref keys, prefix + ".position"); push(ref values, str(db_as_int(db_result_value(ref items, i, 3))));
+    i = i + 1;
+  }
+  cms_set_ctx(ref keys, ref values, "meta_title", "Menu — " + cms_get_value(keys, values, "site_name"));
+  cms_set_ctx(ref keys, ref values, "og_title", cms_get_value(keys, values, "meta_title"));
+  push(ref keys, "csrf"); push(ref values, csrf);
+  push(ref keys, "error"); push(ref values, error_text);
+  let content = "";
+  if !cms_render_template("admin_menus.html", keys, values, ref content) {
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar");
+  }
+  let html = "";
+  if !cms_layout_render(content, keys, values, ref html) {
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
+  }
+  let status = 200; let reason = "OK";
+  if len(error_text) > 0 { status = 422; reason = "Unprocessable Entity"; }
+  return cms_reply(status, reason, "text/html; charset=utf-8", html);
+}
+
+fn cms_admin_menus_save(context: WebRequestContext, conn: int,
+    have_csrf: bool, csrf: string, csrf_hash: string) -> CmsReply {
+  let form = context.request.body;
+  let submitted = ""; let action = ""; let id_raw = ""; let label = "";
+  let path = ""; let pos_raw = "";
+  if !cms_required_field(form, "csrf", ref submitted) ||
+     !cms_required_field(form, "action", ref action) {
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Campos obrigatórios ausentes");
+  }
+  if !cms_optional_field(form, "id", ref id_raw) ||
+     !cms_optional_field(form, "label", ref label) ||
+     !cms_optional_field(form, "path", ref path) ||
+     !cms_optional_field(form, "position", ref pos_raw) {
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Campos inválidos");
+  }
+  if !cms_csrf_ok(context, have_csrf, csrf, csrf_hash, submitted) {
+    return cms_reply(403, "Forbidden", "text/plain; charset=utf-8", "Invalid request");
+  }
+  if action == "delete" {
+    let id = 0;
+    if !cms_parse_id(id_raw, ref id) || id <= 0 {
+      return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "id inválido");
+    }
+    let p = List[DbValue](); push(ref p, db_int(id));
+    let d = pgf_run(conn, "DELETE FROM seedpress_menu_items WHERE id = $1 RETURNING id", p);
+    if !db_result_ok(ref d) { return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Falha ao excluir"); }
+    let _a = cms_audit(conn, context.user_id, "menu.delete", "menu", id, "");
+    return cms_redirect("/admin/menus");
+  }
+  if action != "save" {
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Ação inválida");
+  }
+  label = cms_trim_ws(label); path = cms_trim_ws(path);
+  let position = 0;
+  if len(pos_raw) > 0 {
+    if !web_framework_parse_positive_integer(pos_raw, ref position) || position > 100000 {
+      return cms_admin_menus(conn, csrf, "Posição inválida");
+    }
+  }
+  if len(label) == 0 || len(label) > 100 || len(path) == 0 || len(path) > 200 ||
+     byte_at(path, 0) != 47 || !cms_safe_url(path) || len(path) > 1 && byte_at(path, 1) == 47 {
+    return cms_admin_menus(conn, csrf, "Label ou caminho inválidos (use /caminho)");
+  }
+  let id = 0;
+  if !cms_parse_id(id_raw, ref id) {
+    return cms_admin_menus(conn, csrf, "id inválido");
+  }
+  let params = List[DbValue]();
+  push(ref params, db_text(label)); push(ref params, db_text(path));
+  push(ref params, db_int(position)); push(ref params, db_int(time_now_seconds()));
+  let result = db_result_empty();
+  if id > 0 {
+    push(ref params, db_int(id));
+    result = pgf_run(conn,
+        "UPDATE seedpress_menu_items SET label = $1, path = $2, position = $3 WHERE id = $5 RETURNING id",
+        params);
+  } else {
+    result = pgf_run(conn,
+        "INSERT INTO seedpress_menu_items (label, path, position, created_at) VALUES ($1, $2, $3, $4) RETURNING id",
+        params);
+  }
+  if !db_result_ok(ref result) || db_result_row_count(ref result) != 1 {
+    return cms_admin_menus(conn, csrf, "Não foi possível salvar o item");
+  }
+  let _a = cms_audit(conn, context.user_id, "menu.save", "menu",
+      db_as_int(db_result_value(ref result, 0, 0)), path);
+  return cms_redirect("/admin/menus");
+}
+
+fn cms_user_role(conn: int, user_id: int, ref role: string) -> bool {
+  role = "";
+  let p = List[DbValue](); push(ref p, db_int(user_id));
+  let r = pgf_run(conn,
+      "SELECT role_key FROM seedweb_user_roles WHERE user_id = $1 ORDER BY role_key LIMIT 1",
+      p);
+  if !db_result_ok(ref r) { return false; }
+  if db_result_row_count(ref r) == 1 {
+    role = db_as_text(db_result_value(ref r, 0, 0));
+  }
+  return true;
+}
+
+fn cms_count_active_admins(conn: int, ref count: int) -> bool {
+  count = 0;
+  let empty = List[DbValue]();
+  let r = pgf_run(conn,
+      "SELECT COUNT(DISTINCT u.id) FROM seedweb_users u JOIN seedweb_user_roles ur ON ur.user_id = u.id WHERE ur.role_key = 'admin' AND u.is_active = 1",
+      empty);
+  if !db_result_ok(ref r) || db_result_row_count(ref r) != 1 { return false; }
+  count = db_as_int(db_result_value(ref r, 0, 0));
+  return true;
+}
+
+fn cms_admin_users_page(conn: int, csrf: string, error_text: string,
+    message: string, reset_link: string) -> CmsReply {
+  let keys = List[string](); let values = List[string]();
+  if !cms_base_context(conn, ref keys, ref values) {
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+  }
+  let params = List[DbValue]();
+  let users = pgf_run(conn,
+      "SELECT id, email, display_name, is_active FROM seedweb_users ORDER BY id ASC LIMIT 200",
+      params);
+  if !db_result_ok(ref users) {
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+  }
+  let i = 0;
+  while i < db_result_row_count(ref users) {
+    let prefix = "user_" + str(i);
+    let uid = db_as_int(db_result_value(ref users, i, 0));
+    let role = "";
+    let _r = cms_user_role(conn, uid, ref role);
+    push(ref keys, prefix + ".id"); push(ref values, str(uid));
+    push(ref keys, prefix + ".email"); push(ref values, db_as_text(db_result_value(ref users, i, 1)));
+    push(ref keys, prefix + ".name"); push(ref values, db_as_text(db_result_value(ref users, i, 2)));
+    push(ref keys, prefix + ".active"); push(ref values, str(db_as_int(db_result_value(ref users, i, 3))));
+    push(ref keys, prefix + ".role"); push(ref values, role);
+    push(ref keys, prefix + ".admin_selected"); if role == "admin" { push(ref values, "1"); } else { push(ref values, "0"); }
+    push(ref keys, prefix + ".editor_selected"); if role == "editor" { push(ref values, "1"); } else { push(ref values, "0"); }
+    i = i + 1;
+  }
+  cms_set_ctx(ref keys, ref values, "meta_title", "Usuários — " + cms_get_value(keys, values, "site_name"));
+  cms_set_ctx(ref keys, ref values, "og_title", cms_get_value(keys, values, "meta_title"));
+  push(ref keys, "csrf"); push(ref values, csrf);
+  push(ref keys, "error"); push(ref values, error_text);
+  push(ref keys, "message"); push(ref values, message);
+  push(ref keys, "reset_link"); push(ref values, reset_link);
+  cms_set_ctx(ref keys, ref values, "has_message", "0");
+  if len(message) > 0 { cms_set_ctx(ref keys, ref values, "has_message", "1"); }
+  cms_set_ctx(ref keys, ref values, "has_reset_link", "0");
+  if len(reset_link) > 0 { cms_set_ctx(ref keys, ref values, "has_reset_link", "1"); }
+  let content = "";
+  if !cms_render_template("admin_users.html", keys, values, ref content) {
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar");
+  }
+  let html = "";
+  if !cms_layout_render(content, keys, values, ref html) {
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
+  }
+  let status = 200; let reason = "OK";
+  if len(error_text) > 0 { status = 422; reason = "Unprocessable Entity"; }
+  return cms_reply(status, reason, "text/html; charset=utf-8", html);
+}
+
+fn cms_admin_users(conn: int, csrf: string) -> CmsReply {
+  return cms_admin_users_page(conn, csrf, "", "", "");
+}
+
+fn cms_admin_users_save(context: WebRequestContext, conn: int,
+    have_csrf: bool, csrf: string, csrf_hash: string) -> CmsReply {
+  let form = context.request.body;
+  let submitted = ""; let action = "";
+  if !cms_required_field(form, "csrf", ref submitted) ||
+     !cms_required_field(form, "action", ref action) {
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Campos obrigatórios ausentes");
+  }
+  if !cms_csrf_ok(context, have_csrf, csrf, csrf_hash, submitted) {
+    return cms_reply(403, "Forbidden", "text/plain; charset=utf-8", "Invalid request");
+  }
+  let now = time_now_seconds();
+  if action == "create" {
+    let email = ""; let name = ""; let role = ""; let password = "";
+    if !cms_required_field(form, "email", ref email) ||
+       !cms_required_field(form, "display_name", ref name) ||
+       !cms_required_field(form, "role", ref role) ||
+       !cms_required_field(form, "password", ref password) {
+      return cms_admin_users_page(conn, csrf, "Preencha todos os campos.", "", "");
+    }
+    if (role != "admin" && role != "editor") ||
+       !web_auth_postgres_libpq_email_valid(email) || len(name) == 0 || len(name) > 200 ||
+       len(password) < 12 || len(password) > 1024 {
+      return cms_admin_users_page(conn, csrf, "Dados inválidos (senha 12..1024 bytes; papel admin/editor).", "", "");
+    }
+    let uid = 0;
+    match web_auth_postgres_libpq_user_create(conn, email, name, password, now) {
+      Result.Ok(id) => { uid = id; }
+      Result.Err(error) => { return cms_admin_users_page(conn, csrf, "Não foi possível criar o usuário (e-mail duplicado?).", "", ""); }
+    }
+    match web_auth_postgres_libpq_user_assign_role(conn, uid, role, now) {
+      Result.Ok(done) => { }
+      Result.Err(error) => { return cms_admin_users_page(conn, csrf, "Usuário criado, mas falhou atribuir papel.", "", ""); }
+    }
+    let _a = cms_audit(conn, context.user_id, "user.create", "user", uid, email);
+    return cms_redirect("/admin/users");
+  }
+  let id = 0;
+  let id_raw = "";
+  if !cms_required_field(form, "id", ref id_raw) || !cms_parse_id(id_raw, ref id) || id <= 0 {
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "id inválido");
+  }
+  let target_role = "";
+  if !cms_user_role(conn, id, ref target_role) {
+    return cms_admin_users_page(conn, csrf, "Usuário não encontrado.", "", "");
+  }
+  if action == "role" {
+    let role = "";
+    if !cms_required_field(form, "role", ref role) || (role != "admin" && role != "editor") {
+      return cms_admin_users_page(conn, csrf, "Papel inválido.", "", "");
+    }
+    if target_role == "admin" && role != "admin" {
+      let count = 0;
+      if !cms_count_active_admins(conn, ref count) || count <= 1 {
+        return cms_admin_users_page(conn, csrf, "Não é possível remover o último admin ativo.", "", "");
+      }
+    }
+    let _b = pgf_exec(conn, "BEGIN");
+    let p = List[DbValue](); push(ref p, db_int(id));
+    let _d = pgf_run(conn, "DELETE FROM seedweb_user_roles WHERE user_id = $1", p);
+    match web_auth_postgres_libpq_user_assign_role(conn, id, role, now) {
+      Result.Ok(done) => { }
+      Result.Err(error) => { let _r = pgf_exec(conn, "ROLLBACK"); return cms_admin_users_page(conn, csrf, "Falha ao alterar papel.", "", ""); }
+    }
+    let _c = pgf_exec(conn, "COMMIT");
+    let _a = cms_audit(conn, context.user_id, "user.role", "user", id, role);
+    return cms_redirect("/admin/users");
+  }
+  if action == "status" {
+    let active_raw = "";
+    if !cms_required_field(form, "active", ref active_raw) || (active_raw != "0" && active_raw != "1") {
+      return cms_admin_users_page(conn, csrf, "Status inválido.", "", "");
+    }
+    let active = active_raw == "1";
+    if !active {
+      if id == context.user_id {
+        return cms_admin_users_page(conn, csrf, "Não desative sua própria conta.", "", "");
+      }
+      if target_role == "admin" {
+        let count = 0;
+        if !cms_count_active_admins(conn, ref count) || count <= 1 {
+          return cms_admin_users_page(conn, csrf, "Não é possível desativar o último admin ativo.", "", "");
+        }
+      }
+    }
+    match web_auth_postgres_libpq_user_set_active(conn, id, active, now) {
+      Result.Ok(done) => { }
+      Result.Err(error) => { return cms_admin_users_page(conn, csrf, "Falha ao alterar status.", "", ""); }
+    }
+    let _a = cms_audit(conn, context.user_id, "user.status", "user", id, active_raw);
+    return cms_redirect("/admin/users");
+  }
+  if action == "sessions" {
+    let p = List[DbValue](); push(ref p, db_int(id)); push(ref p, db_int(now));
+    let r = pgf_run(conn,
+        "UPDATE seedweb_sessions SET revoked_at = $2 WHERE user_id = $1 AND revoked_at IS NULL", p);
+    if !db_result_ok(ref r) {
+      return cms_admin_users_page(conn, csrf, "Falha ao revogar sessões.", "", "");
+    }
+    let _a = cms_audit(conn, context.user_id, "user.sessions", "user", id, "");
+    return cms_redirect("/admin/users");
+  }
+  if action == "reset_link" {
+    let token = "";
+    match web_auth_token_new() {
+      Result.Ok(value) => { token = value; }
+      Result.Err(error) => { return cms_admin_users_page(conn, csrf, "Falha ao gerar token.", "", ""); }
+    }
+    let p = List[DbValue]();
+    push(ref p, db_int(id)); push(ref p, db_text(cms_sha256_hex(token)));
+    push(ref p, db_int(now + 1800)); push(ref p, db_int(now));
+    let r = pgf_run(conn,
+        "INSERT INTO seedpress_password_resets (user_id, token_hash, expires_at, created_at) VALUES ($1, $2, $3, $4)",
+        p);
+    if !db_result_ok(ref r) {
+      return cms_admin_users_page(conn, csrf, "Falha ao gerar link de redefinição.", "", "");
+    }
+    let keys = List[string](); let values = List[string]();
+    let _ok = cms_settings_load(conn, ref keys, ref values);
+    let base = cms_base_url(keys, values);
+    let _a = cms_audit(conn, context.user_id, "user.reset_link", "user", id, "");
+    return cms_admin_users_page(conn, csrf, "",
+        "Link de redefinição gerado (válido por 30 minutos, uso único). Copie e envie ao usuário; ele não será mostrado novamente.",
+        base + "/reset-password?token=" + token);
+  }
+  return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Ação inválida");
+}
+
+fn cms_json_str(s: string) -> string {
+  return "\"" + cms_json_escape(s) + "\"";
+}
+
+fn cms_admin_export(conn: int) -> CmsReply {
+  let params = List[DbValue]();
+  let json = "{\"exported_at\":" + str(time_now_seconds()) + ",\"pages\":[";
+  let pages = pgf_run(conn,
+      "SELECT id, slug, title, body, published, meta_title, meta_description, og_image, created_at, updated_at, COALESCE(deleted_at, 0) FROM seedpress_pages ORDER BY id ASC",
+      params);
+  if !db_result_ok(ref pages) {
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Falha ao exportar");
+  }
+  let i = 0;
+  while i < db_result_row_count(ref pages) {
+    if i > 0 { json = json + ","; }
+    json = json + "{\"id\":" + str(db_as_int(db_result_value(ref pages, i, 0))) +
+        ",\"slug\":" + cms_json_str(db_as_text(db_result_value(ref pages, i, 1))) +
+        ",\"title\":" + cms_json_str(db_as_text(db_result_value(ref pages, i, 2))) +
+        ",\"body\":" + cms_json_str(db_as_text(db_result_value(ref pages, i, 3))) +
+        ",\"published\":" + str(db_as_int(db_result_value(ref pages, i, 4))) +
+        ",\"meta_title\":" + cms_json_str(db_as_text(db_result_value(ref pages, i, 5))) +
+        ",\"meta_description\":" + cms_json_str(db_as_text(db_result_value(ref pages, i, 6))) +
+        ",\"og_image\":" + cms_json_str(db_as_text(db_result_value(ref pages, i, 7))) +
+        ",\"created_at\":" + str(db_as_int(db_result_value(ref pages, i, 8))) +
+        ",\"updated_at\":" + str(db_as_int(db_result_value(ref pages, i, 9))) +
+        "}";
+    i = i + 1;
+  }
+  json = json + "],\"posts\":[";
+  let posts = pgf_run(conn,
+      "SELECT id, slug, title, excerpt, body, published, meta_title, meta_description, og_image, created_at, updated_at FROM seedpress_posts ORDER BY id ASC",
+      params);
+  if !db_result_ok(ref posts) {
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Falha ao exportar");
+  }
+  i = 0;
+  while i < db_result_row_count(ref posts) {
+    if i > 0 { json = json + ","; }
+    json = json + "{\"id\":" + str(db_as_int(db_result_value(ref posts, i, 0))) +
+        ",\"slug\":" + cms_json_str(db_as_text(db_result_value(ref posts, i, 1))) +
+        ",\"title\":" + cms_json_str(db_as_text(db_result_value(ref posts, i, 2))) +
+        ",\"excerpt\":" + cms_json_str(db_as_text(db_result_value(ref posts, i, 3))) +
+        ",\"body\":" + cms_json_str(db_as_text(db_result_value(ref posts, i, 4))) +
+        ",\"published\":" + str(db_as_int(db_result_value(ref posts, i, 5))) +
+        ",\"meta_title\":" + cms_json_str(db_as_text(db_result_value(ref posts, i, 6))) +
+        ",\"meta_description\":" + cms_json_str(db_as_text(db_result_value(ref posts, i, 7))) +
+        ",\"og_image\":" + cms_json_str(db_as_text(db_result_value(ref posts, i, 8))) +
+        ",\"created_at\":" + str(db_as_int(db_result_value(ref posts, i, 9))) +
+        ",\"updated_at\":" + str(db_as_int(db_result_value(ref posts, i, 10))) +
+        "}";
+    i = i + 1;
+  }
+  json = json + "],\"settings\":{";
+  let settings = pgf_run(conn, "SELECT key, value FROM seedpress_settings ORDER BY key", params);
+  i = 0;
+  while db_result_ok(ref settings) && i < db_result_row_count(ref settings) {
+    if i > 0 { json = json + ","; }
+    json = json + cms_json_str(db_as_text(db_result_value(ref settings, i, 0))) + ":" +
+        cms_json_str(db_as_text(db_result_value(ref settings, i, 1)));
+    i = i + 1;
+  }
+  json = json + "},\"categories\":[";
+  let cats = pgf_run(conn, "SELECT slug, name, description FROM seedpress_categories ORDER BY id", params);
+  i = 0;
+  while db_result_ok(ref cats) && i < db_result_row_count(ref cats) {
+    if i > 0 { json = json + ","; }
+    json = json + "{\"slug\":" + cms_json_str(db_as_text(db_result_value(ref cats, i, 0))) +
+        ",\"name\":" + cms_json_str(db_as_text(db_result_value(ref cats, i, 1))) +
+        ",\"description\":" + cms_json_str(db_as_text(db_result_value(ref cats, i, 2))) + "}";
+    i = i + 1;
+  }
+  json = json + "],\"tags\":[";
+  let tags = pgf_run(conn, "SELECT slug, name FROM seedpress_tags ORDER BY id", params);
+  i = 0;
+  while db_result_ok(ref tags) && i < db_result_row_count(ref tags) {
+    if i > 0 { json = json + ","; }
+    json = json + "{\"slug\":" + cms_json_str(db_as_text(db_result_value(ref tags, i, 0))) +
+        ",\"name\":" + cms_json_str(db_as_text(db_result_value(ref tags, i, 1))) + "}";
+    i = i + 1;
+  }
+  json = json + "],\"menus\":[";
+  let menus = pgf_run(conn, "SELECT label, path, position FROM seedpress_menu_items ORDER BY position, id", params);
+  i = 0;
+  while db_result_ok(ref menus) && i < db_result_row_count(ref menus) {
+    if i > 0 { json = json + ","; }
+    json = json + "{\"label\":" + cms_json_str(db_as_text(db_result_value(ref menus, i, 0))) +
+        ",\"path\":" + cms_json_str(db_as_text(db_result_value(ref menus, i, 1))) +
+        ",\"position\":" + str(db_as_int(db_result_value(ref menus, i, 2))) + "}";
+    i = i + 1;
+  }
+  json = json + "],\"media\":[";
+  let media = pgf_run(conn, "SELECT filename, stored_name, mime, bytes, alt FROM seedpress_media ORDER BY id", params);
+  i = 0;
+  while db_result_ok(ref media) && i < db_result_row_count(ref media) {
+    if i > 0 { json = json + ","; }
+    json = json + "{\"filename\":" + cms_json_str(db_as_text(db_result_value(ref media, i, 0))) +
+        ",\"stored_name\":" + cms_json_str(db_as_text(db_result_value(ref media, i, 1))) +
+        ",\"mime\":" + cms_json_str(db_as_text(db_result_value(ref media, i, 2))) +
+        ",\"bytes\":" + str(db_as_int(db_result_value(ref media, i, 3))) +
+        ",\"alt\":" + cms_json_str(db_as_text(db_result_value(ref media, i, 4))) + "}";
+    i = i + 1;
+  }
+  json = json + "]}";
+  return cms_reply(200, "OK", "application/json; charset=utf-8", json);
+}
 
 fn cms_html_escape(s: string) -> string {
   let out = "";
@@ -1072,6 +3645,51 @@ fn cms_is_block_start(line: string) -> bool {
   return cms_ordered_marker_len(t) > 0;
 }
 
+fn cms_json_escape(s: string) -> string {
+  let out = "";
+  let seg = 0;
+  let i = 0;
+  while i < len(s) {
+    let c = byte_at(s, i);
+    let rep = "";
+    if c == 92 { rep = "\\\\"; }
+    else if c == 34 { rep = "\\\""; }
+    else if c == 10 { rep = "\\n"; }
+    else if c == 13 { rep = "\\r"; }
+    else if c == 9 { rep = "\\t"; }
+    else if c < 32 { rep = " "; }
+    else if c == 60 { rep = "\\u003c"; }
+    else if c == 62 { rep = "\\u003e"; }
+    else if c == 38 { rep = "\\u0026"; }
+    if rep != "" {
+      out = out + s[seg..i] + rep;
+      i = i + 1;
+      seg = i;
+    } else { i = i + 1; }
+  }
+  return out + s[seg..len(s)];
+}
+
+fn cms_jsonld_page(title: string, url: string, desc: string) -> string {
+  let json = "{\"@context\":\"https://schema.org\",\"@type\":\"WebPage\",\"name\":\"" +
+      cms_json_escape(title) + "\",\"url\":\"" + cms_json_escape(url) +
+      "\"";
+  if len(desc) > 0 {
+    json = json + ",\"description\":\"" + cms_json_escape(desc) + "\"";
+  }
+  return "<script type=\"application/ld+json\">" + json + "}</script>";
+}
+
+fn cms_jsonld_article(title: string, url: string, desc: string) -> string {
+  let json = "{\"@context\":\"https://schema.org\",\"@type\":\"Article\",\"headline\":\"" +
+      cms_json_escape(title) + "\",\"url\":\"" + cms_json_escape(url) +
+      "\"";
+  if len(desc) > 0 {
+    json = json + ",\"description\":\"" + cms_json_escape(desc) + "\"";
+  }
+  return "<script type=\"application/ld+json\">" + json + "}</script>";
+}
+
 fn cms_markdown_html(body: string) -> string {
   let lines = text_lines(body);
   let n = len(lines);
@@ -1183,17 +3801,174 @@ fn cms_render_body_template(name: string, keys: List[string],
   return true;
 }
 
+fn cms_contains_ci(haystack: string, needle: string) -> bool {
+  let n = len(needle);
+  if n == 0 { return true; }
+  let i = 0;
+  while i + n <= len(haystack) {
+    let j = 0; let ok = true;
+    while j < n {
+      let a = byte_at(haystack, i + j);
+      let b = byte_at(needle, j);
+      if a >= 65 && a <= 90 { a = a + 32; }
+      if b >= 65 && b <= 90 { b = b + 32; }
+      if a != b { ok = false; break; }
+      j = j + 1;
+    }
+    if ok { return true; }
+    i = i + 1;
+  }
+  return false;
+}
+
+fn cms_analytics_path() -> string {
+  let path = env("SEEDPRESS_ANALYTICS_LOG");
+  if len(path) == 0 { path = "data/analytics.log"; }
+  return path;
+}
+
+pub fn cms_analytics_record(request: HttpRequest, status: int) {
+  if request.method != "GET" || status < 200 || status >= 500 { return; }
+  let path = web_framework_request_path(request.target);
+  let allowed = path == "/" || cms_starts_with(path, "/blog") ||
+      cms_starts_with(path, "/pages/") || path == "/search" ||
+      cms_starts_with(path, "/search?") ||
+      cms_starts_with(path, "/category/") || cms_starts_with(path, "/tag/");
+  if !allowed { return; }
+  let ua = http_header_value(request.headers, "user-agent");
+  if cms_contains_ci(ua, "bot") || cms_contains_ci(ua, "spider") ||
+     cms_contains_ci(ua, "crawler") || cms_contains_ci(ua, "slurp") { return; }
+  let day = time_now_seconds() / 86400;
+  let hash = text_hex_encode_string(sha256(bytes(str(day) + "|" + ua)));
+  let visitor = hash[0..16];
+  let log_path = cms_analytics_path();
+  let slash = -1; let li = 0;
+  while li < len(log_path) { if byte_at(log_path, li) == 47 { slash = li; } li = li + 1; }
+  if slash > 0 { let _mk = fs_mkdir(log_path[0..slash]); }
+  let _rc = analytics_append_event(log_path, day, status, visitor, path);
+}
+
+fn cms_admin_analytics(conn: int, csrf: string) -> CmsReply {
+  let keys = List[string](); let values = List[string]();
+  if !cms_base_context(conn, ref keys, ref values) {
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+  }
+  let stats = analytics_new();
+  let log_path = cms_analytics_path();
+  let _open = analytics_open(ref stats, log_path);
+  analytics_paths_sort(ref stats);
+  let today = time_now_seconds() / 86400;
+  cms_set_ctx(ref keys, ref values, "metric_total", str(analytics_total(ref stats)));
+  cms_set_ctx(ref keys, ref values, "metric_errors", str(analytics_errors(ref stats)));
+  cms_set_ctx(ref keys, ref values, "metric_today_views", str(analytics_day_views(ref stats, today)));
+  cms_set_ctx(ref keys, ref values, "metric_today_visitors", str(analytics_visitors(ref stats, today)));
+  let i = 0;
+  while i < analytics_day_count(ref stats) && i < 30 {
+    let prefix = "day_" + str(i);
+    push(ref keys, prefix + ".day");
+    push(ref values, str(analytics_day_at(ref stats, i)));
+    push(ref keys, prefix + ".views");
+    push(ref values, str(analytics_day_views_at(ref stats, i)));
+    push(ref keys, prefix + ".visitors");
+    push(ref values, str(analytics_day_visitors_at(ref stats, i)));
+    i = i + 1;
+  }
+  i = 0;
+  while i < analytics_path_count(ref stats) && i < 20 {
+    let prefix = "path_" + str(i);
+    push(ref keys, prefix + ".path");
+    push(ref values, analytics_path_at(ref stats, i));
+    push(ref keys, prefix + ".views");
+    push(ref values, str(analytics_path_views(ref stats, i)));
+    i = i + 1;
+  }
+  cms_set_ctx(ref keys, ref values, "meta_title", "Analytics — " + cms_get_value(keys, values, "site_name"));
+  cms_set_ctx(ref keys, ref values, "og_title", cms_get_value(keys, values, "meta_title"));
+  push(ref keys, "csrf"); push(ref values, csrf);
+  let content = "";
+  if !cms_render_template("admin_analytics.html", keys, values, ref content) {
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar");
+  }
+  let html = "";
+  if !cms_layout_render(content, keys, values, ref html) {
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
+  }
+  return cms_reply(200, "OK", "text/html; charset=utf-8", html);
+}
+
+fn cms_admin_audit(conn: int, csrf: string) -> CmsReply {
+  let keys = List[string](); let values = List[string]();
+  if !cms_base_context(conn, ref keys, ref values) {
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+  }
+  let params = List[DbValue]();
+  let result = pgf_run(conn,
+      "SELECT a.id, a.action, a.target_type, COALESCE(a.target_id, 0), a.detail, TO_CHAR(TO_TIMESTAMP(a.created_at), 'YYYY-MM-DD HH24:MI:SS'), COALESCE(u.email, 'sistema') FROM seedpress_audit_log a LEFT JOIN seedweb_users u ON u.id = a.user_id ORDER BY a.created_at DESC, a.id DESC LIMIT 100",
+      params);
+  if !db_result_ok(ref result) {
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+  }
+  let i = 0;
+  while i < db_result_row_count(ref result) {
+    let prefix = "entry_" + str(i);
+    push(ref keys, prefix + ".action"); push(ref values, db_as_text(db_result_value(ref result, i, 1)));
+    push(ref keys, prefix + ".target"); push(ref values, db_as_text(db_result_value(ref result, i, 2)) + " #" + str(db_as_int(db_result_value(ref result, i, 3))));
+    push(ref keys, prefix + ".detail"); push(ref values, db_as_text(db_result_value(ref result, i, 4)));
+    push(ref keys, prefix + ".created_at"); push(ref values, db_as_text(db_result_value(ref result, i, 5)));
+    push(ref keys, prefix + ".author"); push(ref values, db_as_text(db_result_value(ref result, i, 6)));
+    i = i + 1;
+  }
+  cms_set_ctx(ref keys, ref values, "meta_title", "Auditoria — " + cms_get_value(keys, values, "site_name"));
+  cms_set_ctx(ref keys, ref values, "og_title", cms_get_value(keys, values, "meta_title"));
+  push(ref keys, "csrf"); push(ref values, csrf);
+  let content = "";
+  if !cms_render_template("admin_audit.html", keys, values, ref content) {
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar");
+  }
+  let html = "";
+  if !cms_layout_render(content, keys, values, ref html) {
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
+  }
+  return cms_reply(200, "OK", "text/html; charset=utf-8", html);
+}
+
 pub fn cms_handler_known(handler: string) -> bool {
   return handler == "cms.home" || handler == "cms.blog" ||
       handler == "cms.post" || handler == "cms.page" ||
       handler == "cms.css" || handler == "cms.editor.js" ||
+      handler == "cms.admin.media.js" ||
+      handler == "cms.media" || handler == "cms.favicon" ||
+      handler == "cms.sitemap" || handler == "cms.robots" ||
+      handler == "cms.search" || handler == "cms.category" ||
+      handler == "cms.tag" || handler == "cms.reset" ||
+      handler == "cms.reset.submit" ||
       handler == "cms.admin" ||
       handler == "cms.admin.page.new" ||
       handler == "cms.admin.page.edit" ||
       handler == "cms.admin.page.save" ||
+      handler == "cms.admin.page.delete" ||
+      handler == "cms.admin.page.restore" ||
       handler == "cms.admin.post.new" ||
       handler == "cms.admin.post.edit" ||
       handler == "cms.admin.post.save" ||
+      handler == "cms.admin.post.delete" ||
+      handler == "cms.admin.post.restore" ||
+      handler == "cms.admin.preview" ||
+      handler == "cms.admin.revisions" ||
+      handler == "cms.admin.revisions.restore" ||
+      handler == "cms.admin.media" ||
+      handler == "cms.admin.media.upload" ||
+      handler == "cms.admin.media.alt" ||
+      handler == "cms.admin.media.delete" ||
+      handler == "cms.admin.taxonomies" ||
+      handler == "cms.admin.taxonomies.save" ||
+      handler == "cms.admin.menus" ||
+      handler == "cms.admin.menus.save" ||
+      handler == "cms.admin.users" ||
+      handler == "cms.admin.users.save" ||
+      handler == "cms.admin.analytics" ||
+      handler == "cms.admin.audit" ||
+      handler == "cms.admin.export" ||
       handler == "cms.admin.settings" ||
       handler == "cms.admin.settings.save";
 }
@@ -1201,17 +3976,36 @@ pub fn cms_handler_known(handler: string) -> bool {
 pub fn cms_handle(handler: string, context: WebRequestContext, conn: int,
     signed_in: bool, have_csrf: bool, csrf: string,
     csrf_hash: string) -> CmsReply {
-  if handler == "cms.home" { return cms_public_home(conn); }
-  if handler == "cms.blog" { return cms_public_blog(conn); }
+  if handler == "cms.home" { return cms_public_home(conn, context); }
+  if handler == "cms.blog" { return cms_public_blog(conn, context); }
   if handler == "cms.css" { return cms_public_css(); }
   if handler == "cms.editor.js" { return cms_public_editor_js(); }
+  if handler == "cms.admin.media.js" { return cms_public_admin_media_js(); }
+  if handler == "cms.favicon" { return cms_public_favicon(); }
+  if handler == "cms.sitemap" { return cms_public_sitemap(conn); }
+  if handler == "cms.robots" { return cms_public_robots(conn); }
+  if handler == "cms.search" { return cms_public_search(conn, context); }
+  if handler == "cms.reset" { return cms_public_reset(conn, context); }
+  if handler == "cms.reset.submit" { return cms_public_reset_submit(conn, context); }
   if handler == "cms.post" {
     let slug = web_framework_request_parameter(context, "slug");
-    return cms_public_post(conn, slug);
+    return cms_public_post(conn, context, slug);
   }
   if handler == "cms.page" {
     let slug = web_framework_request_parameter(context, "slug");
-    return cms_public_page(conn, slug);
+    return cms_public_page(conn, context, slug);
+  }
+  if handler == "cms.media" {
+    let name = web_framework_request_parameter(context, "name");
+    return cms_public_media(conn, name);
+  }
+  if handler == "cms.category" {
+    let slug = web_framework_request_parameter(context, "slug");
+    return cms_public_taxonomy(conn, "category", slug, context);
+  }
+  if handler == "cms.tag" {
+    let slug = web_framework_request_parameter(context, "slug");
+    return cms_public_taxonomy(conn, "tag", slug, context);
   }
   if !signed_in {
     return cms_reply(401, "Unauthorized", "text/plain; charset=utf-8",
@@ -1219,26 +4013,24 @@ pub fn cms_handle(handler: string, context: WebRequestContext, conn: int,
   }
   if handler == "cms.admin" { return cms_admin_dashboard(conn, csrf); }
   if handler == "cms.admin.page.new" {
-    return cms_admin_form(conn, "page", 0, csrf, "");
+    return cms_admin_form(conn, "page", 0, cms_query_locale(conn, context), csrf, "");
   }
   if handler == "cms.admin.page.edit" {
     let id = 0;
     if !cms_query_id(context, ref id) {
-      return cms_reply(400, "Bad Request", "text/plain; charset=utf-8",
-          "id inválido");
+      return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "id inválido");
     }
-    return cms_admin_form(conn, "page", id, csrf, "");
+    return cms_admin_form(conn, "page", id, cms_query_locale(conn, context), csrf, "");
   }
   if handler == "cms.admin.post.new" {
-    return cms_admin_form(conn, "post", 0, csrf, "");
+    return cms_admin_form(conn, "post", 0, cms_query_locale(conn, context), csrf, "");
   }
   if handler == "cms.admin.post.edit" {
     let id = 0;
     if !cms_query_id(context, ref id) {
-      return cms_reply(400, "Bad Request", "text/plain; charset=utf-8",
-          "id inválido");
+      return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "id inválido");
     }
-    return cms_admin_form(conn, "post", id, csrf, "");
+    return cms_admin_form(conn, "post", id, cms_query_locale(conn, context), csrf, "");
   }
   if handler == "cms.admin.page.save" {
     return cms_admin_page_save(context, conn, have_csrf, csrf, csrf_hash);
@@ -1246,6 +4038,48 @@ pub fn cms_handle(handler: string, context: WebRequestContext, conn: int,
   if handler == "cms.admin.post.save" {
     return cms_admin_post_save(context, conn, have_csrf, csrf, csrf_hash);
   }
+  if handler == "cms.admin.page.delete" {
+    return cms_admin_toggle_delete(context, conn, have_csrf, csrf, csrf_hash, "page", false);
+  }
+  if handler == "cms.admin.page.restore" {
+    return cms_admin_toggle_delete(context, conn, have_csrf, csrf, csrf_hash, "page", true);
+  }
+  if handler == "cms.admin.post.delete" {
+    return cms_admin_toggle_delete(context, conn, have_csrf, csrf, csrf_hash, "post", false);
+  }
+  if handler == "cms.admin.post.restore" {
+    return cms_admin_toggle_delete(context, conn, have_csrf, csrf, csrf_hash, "post", true);
+  }
+  if handler == "cms.admin.preview" { return cms_admin_preview(conn, context); }
+  if handler == "cms.admin.revisions" { return cms_admin_revisions(conn, context, csrf); }
+  if handler == "cms.admin.revisions.restore" {
+    return cms_admin_revision_restore(context, conn, have_csrf, csrf, csrf_hash);
+  }
+  if handler == "cms.admin.media" { return cms_admin_media(conn, csrf, ""); }
+  if handler == "cms.admin.media.upload" {
+    return cms_admin_media_upload(context, conn, have_csrf, csrf, csrf_hash);
+  }
+  if handler == "cms.admin.media.alt" {
+    return cms_admin_media_alt(context, conn, have_csrf, csrf, csrf_hash);
+  }
+  if handler == "cms.admin.media.delete" {
+    return cms_admin_media_delete(context, conn, have_csrf, csrf, csrf_hash);
+  }
+  if handler == "cms.admin.taxonomies" { return cms_admin_taxonomies(conn, csrf, ""); }
+  if handler == "cms.admin.taxonomies.save" {
+    return cms_admin_taxonomies_save(context, conn, have_csrf, csrf, csrf_hash);
+  }
+  if handler == "cms.admin.menus" { return cms_admin_menus(conn, csrf, ""); }
+  if handler == "cms.admin.menus.save" {
+    return cms_admin_menus_save(context, conn, have_csrf, csrf, csrf_hash);
+  }
+  if handler == "cms.admin.users" { return cms_admin_users(conn, csrf); }
+  if handler == "cms.admin.users.save" {
+    return cms_admin_users_save(context, conn, have_csrf, csrf, csrf_hash);
+  }
+  if handler == "cms.admin.analytics" { return cms_admin_analytics(conn, csrf); }
+  if handler == "cms.admin.audit" { return cms_admin_audit(conn, csrf); }
+  if handler == "cms.admin.export" { return cms_admin_export(conn); }
   if handler == "cms.admin.settings" {
     return cms_admin_settings(conn, csrf, "");
   }

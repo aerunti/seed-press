@@ -4,12 +4,30 @@
     <p class="eyebrow">Página</p>
     <h1>{{form_title}}</h1>
     {{#if error}}<p class="alert error">{{error}}</p>{{/if}}
+    {{#if record_id}}
+    <div class="admin-actions">
+      <span class="muted small">Idioma:</span>
+      <a class="btn {{#if locale_pt_active}}ghost{{/if}}" href="{{locale_pt_url}}">PT-BR</a>
+      <a class="btn {{#if locale_en_active}}ghost{{/if}}" href="{{locale_en_url}}">EN</a>
+      <a class="btn ghost" href="/admin/preview?type=page&id={{record_id}}&locale={{edit_locale}}" target="_blank" rel="noopener">Pré-visualizar</a>
+      <a class="btn ghost" href="/admin/revisions?type=page&id={{record_id}}">Revisões</a>
+    </div>
+    {{/if}}
     <form method="post" action="{{form_action}}">
       <input type="hidden" name="csrf" value="{{csrf}}">
       <input type="hidden" name="id" value="{{record_id}}">
+      <input type="hidden" name="locale" value="{{edit_locale}}">
+      {{#if is_default_locale}}
       <label>Slug <small>apenas minúsculas, números e hífen</small><input name="slug" value="{{slug}}" maxlength="80" pattern="[a-z0-9-]+" required></label>
+      {{else}}
+      <input type="hidden" name="slug" value="{{slug}}">
+      <p class="alert">Editando tradução para <strong>{{edit_locale}}</strong>. O slug e a publicação são definidos no conteúdo padrão.</p>
+      {{/if}}
       <label>Título <input name="title" value="{{title}}" maxlength="200" required></label>
+      {{#if is_default_locale}}
       <label class="check"><input type="checkbox" name="published" value="1" {{#if published}}checked{{/if}}> Publicada no site</label>
+      <label>Agendar publicação <small>opcional; deixe vazio para publicar imediatamente</small><input type="datetime-local" step="1" name="publish_at" value="{{publish_at}}"></label>
+      {{/if}}
       <div class="field-label">Conteúdo <small>editor visual — o texto é salvo como Markdown no banco</small></div>
       <div class="editor-shell">
         <div id="editor-toolbar" class="editor-toolbar" role="toolbar" aria-label="Formatação de texto">
@@ -25,13 +43,21 @@
           <button type="button" data-cmd="formatBlock" data-arg="blockquote" title="Citação">Citação</button>
           <span class="toolbar-sep" aria-hidden="true"></span>
           <button type="button" data-cmd="link" title="Inserir link">Link</button>
+          <button type="button" data-cmd="image" title="Inserir imagem por URL">Imagem</button>
           <button type="button" data-cmd="removeFormat" title="Limpar formatação">Limpar</button>
         </div>
         <div id="wysiwyg" class="editor-area" contenteditable="true" role="textbox" aria-multiline="true" data-placeholder="Escreva o conteúdo aqui..."></div>
         <textarea id="body-input" name="body" hidden>{{body}}</textarea>
       </div>
       <script src="/admin-editor.js" defer></script>
+      <div class="field-label">SEO e compartilhamento <small>opcional; o título/descrição padrão usa o conteúdo e as configurações</small></div>
+      <label>Título SEO <input name="meta_title" value="{{meta_title}}" maxlength="200"></label>
+      <label>Descrição SEO <input name="meta_description" value="{{meta_description}}" maxlength="500"></label>
+      {{#if is_default_locale}}<label>Imagem Open Graph (URL) <input name="og_image" value="{{og_image}}" maxlength="1000" placeholder="/media/... ou https://..."></label>{{/if}}
       <div class="form-actions"><button class="btn" type="submit">Salvar página</button><a class="btn ghost" href="{{back_url}}">Cancelar</a></div>
     </form>
+    {{#if record_id}}{{#if is_default_locale}}
+    <form method="post" action="/admin/pages/delete"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="id" value="{{record_id}}"><button class="btn ghost danger" type="submit">Mover para lixeira</button></form>
+    {{/if}}{{/if}}
   </div>
 </section>

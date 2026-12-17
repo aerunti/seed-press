@@ -25,3 +25,4 @@ web_auth_oidc_config-sha256 = "85b91fbeecd90015f5f6001fc768a767dc3c8e3f14a1ed435
 web_framework-sha256 = "79f7f3e31cbe0c2bfd9c260cbd77f0b13602c4d32fc89037ca715830cf4284d3"
 web_auth-sha256 = "0e2d5ed01194d9b017efd13156b5936f85deae27a166b9f28a11bdfebeea0a2a"
 web_template-sha256 = "3c90ac8a0f3fec04af84b8421a90364c6e13dada1b5162a02f5c3b5db1d314aa"
+analytics-sha256 = "f2c8fce9ad80bd6286be50d2ee1769d2120cc598c57d22d4db968b1261a2c660"

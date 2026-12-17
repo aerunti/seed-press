@@ -73,6 +73,24 @@ no categories/tags/search/menus, no user/role UI or password reset, no
 backup/export/import, no analytics, no connection cache/pooling, no email, no
 external audit and no production validation.
 
+### Implementation snapshot (2026-12-17)
+
+Implemented and verified locally in the 0.2 P0 pass: i18n (pt-BR/en public UI
+catalogs, locale-prefixed routes `/en` and `/pt-br`, content translation
+tables with admin locale editing, localized lists/search/sitemap and language
+switcher), content trash/restore,
+authenticated preview, revisions/restore, scheduled publishing, author/slug 301
+redirects, media library (validated upload/list/alt/delete/featured image),
+categories/tags + archives, search, menu management, users/roles/sessions/reset
+links with `cms.users` guard rules, meta/OG/canonical/JSON-LD/sitemap/robots,
+extended theme settings (site URL/logo/favicon/social/font), backup/restore
+scripts + drill, JSON export, internal privacy-friendly analytics dashboard,
+and extended smoke/load evidence. Still pending from this PRD: SMTP delivery,
+content import/WXR importer, comments/contact, admin-UI full catalog
+translation/2FA and additional locales beyond pt-BR/en,
+extension/theme API, analytics retention/UTM/export, connection
+pooling/caching targets, external security audit and production validation.
+
 ## 4. Competitive comparison (qualitative)
 
 | Dimension | WordPress | Joomla/Drupal | Ghost | Static generators | SeedPress today |

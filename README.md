@@ -2,37 +2,73 @@
 
 SeedPress is a basic CMS built on Seed + SeedWeb: an institutional site
 template with predefined layout/content (a briefing), a blog, pages, local
-authentication with RBAC, and per-site theme settings. All articles, pages and
-settings are stored in PostgreSQL. It is meant as a starting point for users to
-adapt — edit the templates and settings, keep or replace the seeded content.
+authentication with RBAC, a media library, editorial workflow and per-site
+theme settings. All articles, pages, media metadata and settings are stored in
+PostgreSQL; public content is stored as Markdown. It is meant as a starting
+point for users to adapt — edit the templates and settings, keep or replace the
+seeded content.
 
-Status: MVP, experimental (`0.1.0`). Linux x86-64, PostgreSQL, loopback HTTP
-behind a TLS reverse proxy.
+Status: 0.2 work in progress (MVP `0.1.0` plus 0.2 P0 features). Linux
+x86-64, PostgreSQL, loopback HTTP behind a TLS reverse proxy.
 
 ## Features
 
-- **Public institutional site** with configurable branding: `/` home, `/pages/:slug`
-  pages, `/blog` and `/blog/:slug` posts, `/style.css`.
+- **Public institutional site**: `/` home, `/pages/:slug` pages, `/blog` and
+  `/blog/:slug` posts, `/search`, `/category/:slug`, `/tag/:slug`,
+  `/sitemap.xml`, `/robots.txt`, `/favicon.svg`, `/style.css`.
 - **Database content**: `seedpress_pages`, `seedpress_posts`,
-  `seedpress_settings`; migrations create the schema and seed default content
-  (`Sobre`, `Servicos`, `Contato`, one welcome post and default settings).
-- **Admin panel** (`/admin`): list pages/posts, create/edit pages and posts,
-  draft/published checkbox, and edit site settings (site name, tagline, theme
-  `#RRGGBB` color, hero title/text, footer text, blog title). The content field
-  is a dependency-free **WYSIWYG editor** (`templates/admin_editor.js`) that
-  converts the edited HTML to **Markdown stored in the database**; public pages
-  render that Markdown safely server-side (headings, bold/italic, links, inline
-  code, lists, quotes and fenced code; all text/URLs escaped/validated).
-- **Auth + RBAC** from SeedWeb: local password login (`Argon2id`), revocable
-  sessions, CSRF protection, optional OIDC from the generated starter, and
-  permission-gated routes:
-  - `admin` role: `cms.read`, `cms.write`, `cms.settings`
-  - `editor` role: `cms.read`, `cms.write` (cannot change settings)
-- **Customizable template files** under `templates/` (layout, home, page,
-  blog, post, admin views) and `templates/style.css`. Theme settings apply to
-  the layout without code changes.
-- **Load and smoke tests** (`tools/load-test.sh`, `tools/smoke-test.sh`) with a
-  disposable PostgreSQL container.
+  `seedpress_settings`, categories/tags, menu items, revisions, redirects,
+  media metadata, audit log, password-reset tokens. Migrations `cms-initial`
+  (v1) and `cms-content-v2` (v2) are forward-only with the shared checksum
+  ledger.
+- **Content lifecycle**: draft/published checkbox, scheduled `publish_at`,
+  trash (`deleted_at`) + restore, authenticated preview (`/admin/preview`),
+  revision snapshots with restore, author/updated tracking and automatic 301
+  redirect when a slug changes.
+- **Admin panel** (`/admin`): page/post CRUD, media library, categories/tags,
+  menu management, users/roles, site settings, analytics and JSON export.
+- **WYSIWYG + Markdown**: dependency-free `contenteditable` editor
+  (`templates/admin_editor.js`) converts edited HTML to Markdown stored in the
+  database. Public rendering uses a small safe Markdown subset (headings,
+  bold/italic, inline code, links, images, lists, quotes, fenced code,
+  paragraphs); raw HTML is never passed through and URLs use an allowlist.
+- **Media library**: PNG/JPEG/GIF/WebP/PDF up to 500 KB, magic-byte validation,
+  random stored names, local `data/media` (override `MEDIA_DIR`), `/media/:name`
+  serving, alt text and post featured image.
+- **Auth + RBAC** from SeedWeb: local password login (Argon2id), revocable
+  sessions, CSRF protection, optional OIDC, login rate limit, security headers
+  (CSP, frame deny, referrer policy). Routes/permissions:
+  - `admin` role: `cms.read`, `cms.write`, `cms.settings`, `cms.users`.
+  - `editor` role: `cms.read`, `cms.write` (settings/users return 403).
+- **Users/password**: `/admin/users` create users, change roles, deactivate
+  (last-admin/self guards), revoke sessions and generate a single-use 30-minute
+  password-reset link (`/reset-password?token=...`). SMTP delivery is not wired
+  yet; the admin copies the generated link once.
+- **Nonce-free HTML escaping + safety**: templates escape dynamic values;
+  Markdown escapes text and validates URLs; admin upload parses hex data and
+  checks magic bytes; all writes are CSRF-protected and parameterized SQL.
+- **SEO**: per-content meta title/description/OG image, canonical, Open
+  Graph/Twitter tags, favicon/site logo/social defaults, JSON-LD for pages and
+  articles, sitemap and robots.
+- **i18n**: UI catalogs (`i18n/pt-BR.tsv`, `i18n/en.tsv`), default/supported
+  locales in `/admin/settings`, prefixed routes `/en/...` and `/pt-br/...`
+  (default locale stays unprefixed), content translation tables
+  (`seedpress_page_translations`, `seedpress_post_translations`), locale
+  editing links in the admin content form, localized lists/archives/search and
+  sitemap entries, and a language switcher in the public layout.
+- **Theme/customization**: site name, tagline, URL, `#RRGGBB` theme color,
+  font family (`system`/`serif`/`mono`), logo URL, favicon URL, social image,
+  hero/footer/blog text — plus editable templates under `templates/`.
+- **Internal analytics** (`/admin/analytics`): server-side privacy-friendly
+  view/visitor/error counters and top paths, aggregated from
+  `data/analytics.log` (override `SEEDPRESS_ANALYTICS_LOG`) using the
+  `seed-libs/analytics` raw log format; excludes admin/login/health/assets and
+  known bots; visitor hash is derived from day + user-agent, never raw IP.
+- **Backup/restore/export**: `tools/backup.sh` (pg_dump custom dump + media
+  archive + checksums), `tools/restore.sh`, `tools/backup-drill.sh`, and
+  `/admin/export` JSON content export.
+- **Tests**: `tools/smoke-test.sh` (disposable PostgreSQL, full P0 flow +
+  RBAC/CSRF/XSS/media/reset/analytics) and `tools/load-test.sh`.
 
 ## Quick start
 
@@ -54,83 +90,99 @@ bash tools/build.sh
 bash tools/migrate.sh
 
 read -rs -p "Senha do admin: " SEEDPRESS_ADMIN_PASSWORD; echo
-# a senha deve ter 12..1024 bytes
+# a senha deve ter 12..1024 bytes; o papel pode ser admin ou editor
 printf '%s\n' "$SEEDPRESS_ADMIN_PASSWORD" | \
   bash tools/auth-bootstrap.sh admin@example.test Admin admin
 unset SEEDPRESS_ADMIN_PASSWORD
-# optional second role: ... editor@example.test Editor editor
 
 bash tools/auth-server.sh
 ```
 
 Open `http://127.0.0.1:8081/`: public home; `/admin` redirects guests to
-`/login`; after sign-in `/admin` is the CMS panel. The optional `editor` role can edit pages/posts but receives `403`
-on `/admin/settings` and settings POSTs. Edit `config/identity.env` for port,
-database, cookie secure flag, trusted proxy, limits and OIDC.
+`/login`; after sign-in `/admin` is the CMS panel. Set `site_url` in
+`/admin/settings` to the public origin so canonical/OG/sitemap/reset links are
+correct. Edit `config/identity.env` for port, database, cookie secure flag,
+trusted proxy, body/header limits and OIDC. The default body limit is 1 MiB.
 
 ## Customization
 
 - **Brand/settings** via `/admin/settings` (stored in `seedpress_settings`):
-  site name, tagline, theme color, hero, footer, blog title.
+  site name, tagline, site URL, theme color, font family, logo, favicon,
+  social image, hero, footer and blog title.
 - **Layout/templates** in `templates/` — trusted application source; dynamic
   values are escaped by `web_template`. `layout.html` contains
-  `<!--CONTENT-->` where page content is inserted; public templates are
-  `home.html`, `page.html`, `blog.html`, `post.html`, admin templates
+  `<!--CONTENT-->` and the SEO/head placeholders; `page.html`/`post.html`
+  contain `<!--BODY-->` for server-rendered Markdown. Admin templates include
   `admin_dashboard.html`, `admin_page_form.html`, `admin_post_form.html`,
-  `admin_settings.html`, `admin_editor.js`, and `style.css`.
-- **Content** in `/admin`: pages and posts are stored as Markdown in PostgreSQL
-  and seeded with the default briefing content; update the initial seed
-  statements in `src/modules/cms.sd` if you want different defaults for a new
-  deployment. The public Markdown renderer lives in `src/modules/cms.sd` and
-  never passes raw HTML through.
+  `admin_settings.html`, `admin_media.html`, `admin_taxonomies.html`,
+  `admin_menus.html`, `admin_users.html`, `admin_revisions.html`,
+  `admin_analytics.html`, plus `admin_editor.js`, `admin_media.js`, and
+  `style.css`.
+- **i18n catalogs**: `i18n/pt-BR.tsv` and `i18n/en.tsv` (flat `key<TAB>text`,
+  loaded per request; public templates use `{{t_key}}`). Add a locale catalog
+  and prefix routes for new locales.
+- **Content** in `/admin`: Markdown in PostgreSQL, seeded with the default
+  briefing content; edit translations via the PT-BR/EN links in the content
+  form. Add a new migration version instead of editing applied seed SQL for
+  existing deployments.
 
 ## Project map
 
-- `src/modules/cms.sd` — CMS schema migration + seed, public rendering,
-  admin forms, WYSIWYG/Markdown support, safe Markdown rendering, CSRF
-  validation, settings, slug/theme validation.
-- `src/modules/identity.sd` — local login/logout routes (optional OIDC routes
-  when configured).
+- `src/modules/cms.sd` — CMS schema migrations, public rendering, Markdown,
+  admin CRUD/media/taxonomies/menus/users/analytics/export, validation, audit.
+- `src/analytics/` — vendored `seed-libs/analytics` package (raw log append +
+  aggregation used by the analytics dashboard).
+- `src/modules/identity.sd` — local login/logout routes (optional OIDC routes).
 - `src/modules/operations.sd` — `/health/live` and `/health/ready`.
 - `src/main.sd` — server loop, session/permission loading, route registry,
-  migrations, worker pool (32 request workers).
-- `templates/` — customizable public/admin HTML templates and CSS.
-- `examples/auth_server/bootstrap.sd` — account bootstrap helper (roles
-  `admin`/`editor`); `tools/` — build/migrate/bootstrap/server/smoke/load scripts.
-- `src/<package>/` — vendored SeedWeb packages recorded in `VENDORED` and
-  `seed.lock`.
+  migrations, worker pool (32 workers), security headers, analytics hook.
+- `templates/` — customizable HTML/CSS/JS templates.
+- `examples/auth_server/bootstrap.sd` — account bootstrap helper (`admin`/
+  `editor`, password 12..1024 bytes); `tools/` — build, migrate, bootstrap,
+  server, smoke/load, backup/restore scripts.
+- `src/<package>/` — vendored SeedWeb/seed-libs packages recorded in `VENDORED`
+  and `seed.lock` (including `analytics`).
 
-## Tests and load
+## Tests, load and operations
 
 ```sh
-bash tools/smoke-test.sh   # disposable PostgreSQL; full public/admin/RBAC/CSRF/XSS flow
-bash tools/load-test.sh 32 250 /   # 32 clients x 250 requests against /
+bash tools/smoke-test.sh             # full functional/security flow
+bash tools/load-test.sh 32 250 /     # 32 clients x 250 requests against /
+bash tools/backup-drill.sh           # disposable PostgreSQL backup/restore
+bash tools/backup.sh [OUT_DIR]       # database dump + media archive + checksums
+bash tools/restore.sh BACKUP_DIR [CONNINFO]
 ```
 
-Latest smoke: public pages/blog/style, login+CSRF, admin page create, settings
-update reflected in home, editor allowed to create a post but denied settings
-GET/POST, XSS escaped, page persisted in PostgreSQL.
+Latest smoke: public/SEO/sitemap/robots, settings/theme, Markdown, slug 301,
+preview, revisions, trash/restore, scheduled post, taxonomies/search/menu,
+media upload/serving/featured image, users/RBAC/reset/guards, XSS/CSRF,
+analytics dashboard, JSON export and DB persistence.
 
 Latest load on this host (Void Linux, 24 vCPU, 31 GiB, local Podman
-PostgreSQL 16): **8000/8000 ok**, 0 bad/err, p50/p95/p99 **38/50/59 ms**,
-**801.7 req/s** (32 clients × 250 requests to `/`, DB-backed home),
-`wrk -t2 -c20 -d5s` cross-check **789.02 req/s**, peak RSS 67 MiB. A sweep
-with 8 workers/clients gave ~583 req/s at p95 16 ms and 64 workers/clients
-gave ~856 req/s but p95 124 ms; 32 workers was kept for the best balance.
-Details: [`docs/LOAD_TEST.md`](docs/LOAD_TEST.md). These are lab loopback
-measurements, not production capacity claims; public requests currently open
-one PostgreSQL connection per request and render from the database.
+PostgreSQL 16): **8000/8000 ok**, 0 bad/err, p50/p95/p99 **50/63/72 ms**,
+**620.4 req/s**, `wrk -t2 -c20 -d5s` **583.19 req/s**, peak RSS 96 MiB
+(32 workers, DB-backed home with analytics/SEO/i18n). Earlier pre-P0 baseline
+was 801.7 req/s p95 50 ms; details and deltas in
+[`docs/LOAD_TEST.md`](docs/LOAD_TEST.md). Lab loopback measurements are not
+production capacity claims; pooling/i18n-template caching remain pending.
 
-## Limitations (MVP)
+## Limitations (current)
 
-- No media upload, comments, revisions/history, page deletion, user-management
-  UI or role assignment UI (use `auth-bootstrap.sh ROLE` / SQL for accounts).
-- Markdown is intentionally a small safe subset (no raw HTML, tables, images or
-  footnotes yet); the editor has no media upload/image button.
-- Single language (pt-BR) default copy; no per-page translation.
-- One process on loopback; TLS termination, process supervision, backups and
-  production-scale validation remain deployment/operator work. No caching or
-  static page generation yet.
+- SMTP delivery for password reset is not wired; reset links are generated and
+  shown once to an admin. No invite e-mail.
+- Markdown subset has no raw HTML, tables, footnotes or server-side image
+  resizing; media uploads are limited to 500 KB and use hex-encoded form data
+  via `admin_media.js`.
+- Content import (WordPress WXR/JSON restore) is not implemented; full database
+  restore is via `tools/restore.sh`/`pg_dump`.
+- No comments, contact form, content i18n, audit-log UI, 2FA, RSS or extension/
+  theme API yet.
+- Pooling/template caching, production-scale validation, external security audit
+  and release policy gates remain roadmap items.
+- Public UI/content is available in pt-BR and en; admin UI strings are still
+  Brazilian Portuguese (not yet in the TSV catalog). Locale route prefixes are
+  registered for `/pt-br` and `/en`; adding a new locale requires catalog +
+  route wiring.
 
 ## Documentation
 
@@ -139,10 +191,11 @@ one PostgreSQL connection per request and render from the database.
 - [`docs/ROADMAP.md`](docs/ROADMAP.md) — phased roadmap, seed-libs workstream and gates.
 - [`AGENTS.md`](AGENTS.md) — rules for AI agents working on this project.
 - [`seedpress.md`](seedpress.md) — LLM skill (architecture, routes/RBAC, Markdown/WYSIWYG, build, tests and security).
-- [`docs/ADMIN.md`](docs/ADMIN.md) — admin/editor account creation, RBAC roles, login and operations.
+- [`docs/ADMIN.md`](docs/ADMIN.md) — admin/editor account creation, RBAC roles, reset, backup and operations.
 - [`docs/SECURITY.md`](docs/SECURITY.md) — security review, fixes and residual risks.
 - [`docs/CODEMAP.md`](docs/CODEMAP.md) — files, tables, routes and permissions.
 - [`docs/LOAD_TEST.md`](docs/LOAD_TEST.md) — load test and throughput baseline.
+- [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) — deployment, backup/restore and upgrade notes.
 
 ## License
 

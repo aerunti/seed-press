@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# SeedPress MVP integration test: disposable PostgreSQL, migrations, bootstrap
-# (admin/editor RBAC), public pages/blog from DB, login+CSRF, admin CRUD,
-# theme settings, XSS escaping and permission denials.
+# SeedPress integration/security smoke test: disposable PostgreSQL, migrations,
+# bootstrap RBAC, public content, settings, Markdown/WYSIWYG contract, media,
+# SEO, taxonomies/menus/search, preview/revisions/trash, users/reset, export.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SEED_LANG="${SEED_LANG:-}"
@@ -19,42 +19,42 @@ cleanup() {
   [ -n "$SERVER_PID" ] && kill -9 "$SERVER_PID" 2>/dev/null || true
   podman rm -f "$PG" >/dev/null 2>&1 || true
   rm -rf "$WORK"
+  rm -f "$ROOT/data/media/smoke-*.txt" 2>/dev/null || true
 }
 trap cleanup EXIT
 fail() { echo "smoke-test: FAIL - $*" >&2; exit 1; }
 code_of() { curl -s -o "$WORK/body" -w '%{http_code}' "$@"; }
-expect_code() { # expected method url... (rest args to code_of)
+expect_code() {
   local want="$1"; shift
   local got; got=$(code_of "$@")
   [ "$got" = "$want" ] || fail "$* -> $got (want $want): $(head -c 200 "$WORK/body")"
 }
-login() { # jar email password
+login() {
   local jar="$1" email="$2" password="$3"
   rm -f "$jar"
   curl -s -c "$jar" -b "$jar" "http://127.0.0.1:$PORT/login" -o "$WORK/login.html"
-  local token; token=$(sed -n -e "s/.*name=\"csrf\" value=\"\([^\"]*\)\".*/\1/p" -e "s/.*name=csrf value='\([^']*\)'.*/\1/p" "$WORK/login.html" | head -1)
+  local token; token=$(sed -n -e "s/.*name=\"csrf\" value=\"\([^\"]*\)\".*/\1/p" "$WORK/login.html" | head -1)
   local code; code=$(curl -s -c "$jar" -b "$jar" -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:$PORT/login" --data-urlencode "csrf=$token" --data-urlencode "email=$email" --data-urlencode "password=$password")
   [ "$code" = 303 ] || fail "login $email -> $code"
 }
 csrf_of() { awk '$6=="seedweb_csrf"{print $7}' "$1" | tail -1; }
+sql() { podman exec "$PG" psql -U seedpress -d seedpress -tAc "$1"; }
 
 cd "$ROOT"
 [ -x build/seedpress ] || bash tools/build.sh >/dev/null || fail "build failed"
 [ -x build/load_client ] || { "$SEEDC" tools/load_client.sd build/load_client >/dev/null 2>&1 && chmod +x build/load_client; }
+mkdir -p data/media
 
 podman run -d --name "$PG" -e POSTGRES_USER=seedpress -e POSTGRES_PASSWORD=seed \
   -e POSTGRES_DB=seedpress -p "127.0.0.1:$PG_PORT:5432" \
   docker.io/library/postgres:16-alpine >/dev/null || fail "podman run failed"
-for i in $(seq 1 90); do
-  podman exec "$PG" pg_isready -U seedpress -d seedpress >/dev/null 2>&1 && break
-  sleep 0.5
-done
+for i in $(seq 1 90); do podman exec "$PG" pg_isready -U seedpress -d seedpress >/dev/null 2>&1 && break; sleep 0.5; done
 podman exec "$PG" pg_isready -U seedpress -d seedpress >/dev/null 2>&1 || fail "pg not ready"
 
 ./build/seedpress migrate "$CONN" >/dev/null || fail "migrate failed"
 printf 'seedpress-smoke-pass\n' | ./build/auth-bootstrap "$CONN" admin@example.test Admin admin >/dev/null || fail "bootstrap admin failed"
 printf 'seedpress-smoke-pass\n' | ./build/auth-bootstrap "$CONN" editor@example.test Editor editor >/dev/null || fail "bootstrap editor failed"
-./build/seedpress "$PORT" "$CONN" false "" "" 16384 65536 5000 30000 false >"$WORK/server.log" 2>&1 &
+SEEDPRESS_ANALYTICS_LOG="$WORK/analytics.log" ./build/seedpress "$PORT" "$CONN" false "" "" 16384 1048576 5000 30000 false >"$WORK/server.log" 2>&1 &
 SERVER_PID=$!
 for i in $(seq 1 40); do
   [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/health/live" || true)" = 200 ] && break
@@ -62,62 +62,212 @@ for i in $(seq 1 40); do
 done
 [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/health/ready")" = 200 ] || fail "server not ready"
 
+# ---- public baseline -------------------------------------------------------
 expect_code 200 "http://127.0.0.1:$PORT/"
 grep -q 'SeedPress' "$WORK/body" || fail "home missing seed content"
 expect_code 200 "http://127.0.0.1:$PORT/pages/sobre"
 expect_code 200 "http://127.0.0.1:$PORT/blog"
 expect_code 200 "http://127.0.0.1:$PORT/blog/bem-vindo-ao-seedpress"
 expect_code 200 "http://127.0.0.1:$PORT/style.css"
+expect_code 200 "http://127.0.0.1:$PORT/favicon.svg"
+expect_code 200 "http://127.0.0.1:$PORT/sitemap.xml"
+grep -q '<urlset' "$WORK/body" && grep -q '/pages/sobre' "$WORK/body" || fail "sitemap missing pages"
+expect_code 200 "http://127.0.0.1:$PORT/robots.txt"
+grep -q 'Disallow: /admin' "$WORK/body" || fail "robots missing admin disallow"
 expect_code 404 "http://127.0.0.1:$PORT/pages/nao-existe"
 expect_code 303 "http://127.0.0.1:$PORT/admin"
 expect_code 200 "http://127.0.0.1:$PORT/login"
+expect_code 200 "http://127.0.0.1:$PORT/search?q=SeedPress"
 
+# ---- admin login + settings/theme -----------------------------------------
 login "$WORK/admin.jar" admin@example.test seedpress-smoke-pass
 expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin"
+expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/analytics"
+grep -q 'Analytics interno' "$WORK/body" || fail "analytics dashboard missing"
+[ -s "$WORK/analytics.log" ] || fail "analytics events not recorded"
 csrf=$(csrf_of "$WORK/admin.jar")
-expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/pages" \
-  --data-urlencode "csrf=$csrf" --data-urlencode 'id=0' \
-  --data-urlencode 'slug=equipe' --data-urlencode 'title=Equipe' \
-  --data-urlencode 'published=1' \
-  --data-urlencode $'body=## Nossa equipe\n\nEquipe **dedicada** a projetos.\n\n- Estratégia\n- Design'
-expect_code 200 "http://127.0.0.1:$PORT/pages/equipe"
-grep -q '<h2>Nossa equipe</h2>' "$WORK/body" && grep -q '<strong>dedicada</strong>' "$WORK/body" && grep -q '<li>Estratégia</li>' "$WORK/body" || fail "markdown not rendered public"
-grep -q '<script src="/admin-editor.js" defer></script>' <(curl -s -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/pages/edit?id=1") || fail "wysiwyg editor missing"
-grep -q '<textarea id="body-input" name="body" hidden>' <(curl -s -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/pages/edit?id=1") || fail "markdown source field missing"
-expect_code 200 "http://127.0.0.1:$PORT/admin-editor.js"
 expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/settings" \
   --data-urlencode "csrf=$csrf" --data-urlencode 'site_name=SeedPress Teste' \
-  --data-urlencode 'tagline=Modelo' --data-urlencode 'theme_color=#0f766e' \
+  --data-urlencode 'tagline=Modelo' --data-urlencode "site_url=http://127.0.0.1:$PORT" \
+  --data-urlencode 'theme_color=#0f766e' --data-urlencode 'font_family=serif' \
+  --data-urlencode 'default_locale=pt-BR' --data-urlencode 'supported_locales=pt-BR,en' \
+  --data-urlencode 'logo_url=' --data-urlencode 'favicon_url=' --data-urlencode 'social_image=' \
   --data-urlencode 'hero_title=Hero' --data-urlencode 'hero_text=Texto' \
   --data-urlencode 'footer_text=Rodape' --data-urlencode 'blog_title=Noticias'
 expect_code 200 "http://127.0.0.1:$PORT/"
-grep -q 'SeedPress Teste' "$WORK/body" && grep -q -- '--brand: #0f766e' "$WORK/body" || fail "settings not applied"
+grep -q 'SeedPress Teste' "$WORK/body" && grep -q -- '--brand: #0f766e' "$WORK/body" && grep -q 'class="font-serif"' "$WORK/body" || fail "settings not applied"
 
+# ---- content lifecycle: markdown, SEO, slug redirect, preview, revisions, trash
+expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/pages" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'id=0' \
+  --data-urlencode 'slug=equipe' --data-urlencode 'title=Equipe' \
+  --data-urlencode 'published=1' --data-urlencode 'publish_at=' \
+  --data-urlencode 'meta_title=Equipe SEO' --data-urlencode 'meta_description=Desc equipe' --data-urlencode 'og_image=' \
+  --data-urlencode $'body=## Nossa equipe\n\nEquipe **dedicada** a projetos.\n\n- Estratégia\n- Design'
+expect_code 200 "http://127.0.0.1:$PORT/pages/equipe"
+grep -q '<h2>Nossa equipe</h2>' "$WORK/body" && grep -q '<strong>dedicada</strong>' "$WORK/body" && grep -q '<li>Estratégia</li>' "$WORK/body" || fail "markdown not rendered public"
+grep -q '<title>Equipe SEO</title>' "$WORK/body" && grep -q "rel=\"canonical\" href=\"http://127.0.0.1:$PORT/pages/equipe\"" "$WORK/body" && grep -q 'application/ld+json' "$WORK/body" || fail "SEO meta missing"
+grep -q '<script src="/admin-editor.js" defer></script>' <(curl -s -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/pages/edit?id=1") || fail "wysiwyg editor missing"
+grep -q '<textarea id="body-input" name="body" hidden>' <(curl -s -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/pages/edit?id=1") || fail "markdown source field missing"
+expect_code 200 "http://127.0.0.1:$PORT/admin-editor.js"
+expect_code 200 "http://127.0.0.1:$PORT/admin-media.js"
+eq_id=$(sql "select id from seedpress_pages where slug='equipe'")
+expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/pages" \
+  --data-urlencode "csrf=$csrf" --data-urlencode "id=$eq_id" --data-urlencode 'slug=equipe-renomeada' \
+  --data-urlencode 'title=Equipe' --data-urlencode 'published=1' --data-urlencode 'publish_at=' \
+  --data-urlencode 'meta_title=Equipe SEO' --data-urlencode 'meta_description=Desc equipe' --data-urlencode 'og_image=' \
+  --data-urlencode $'body=## Nossa equipe\n\nEquipe **dedicada** a projetos.'
+curl -s -o /dev/null -D "$WORK/redir.hdr" "http://127.0.0.1:$PORT/pages/equipe" || true
+grep -q '^HTTP/1.1 301' "$WORK/redir.hdr" && grep -qi '^Location: /pages/equipe-renomeada' "$WORK/redir.hdr" || fail "slug 301 redirect missing"
+expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/preview?type=page&id=$eq_id"
+grep -q 'Pré-visualização administrativa' "$WORK/body" && grep -q 'name="robots" content="noindex' "$WORK/body" || fail "preview failed"
+expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/revisions?type=page&id=$eq_id"
+grep -q 'Restaurar' "$WORK/body" || fail "revisions missing"
+rev_id=$(sql "select id from seedpress_revisions where content_type='page' and content_id=$eq_id order by id desc limit 1")
+[ -n "$rev_id" ] || fail "revision not stored"
+expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/revisions/restore" \
+  --data-urlencode "csrf=$csrf" --data-urlencode "id=$rev_id" --data-urlencode 'type=page' --data-urlencode "content_id=$eq_id"
+expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/pages/delete" --data-urlencode "csrf=$csrf" --data-urlencode "id=$eq_id"
+expect_code 404 "http://127.0.0.1:$PORT/pages/equipe-renomeada"
+expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/pages/restore" --data-urlencode "csrf=$csrf" --data-urlencode "id=$eq_id"
+expect_code 200 "http://127.0.0.1:$PORT/pages/equipe-renomeada"
+# i18n: save English translation of the page and verify locale routing/UI
+expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/pages" \
+  --data-urlencode "csrf=$csrf" --data-urlencode "id=$eq_id" --data-urlencode 'locale=en' \
+  --data-urlencode 'slug=equipe-renomeada' --data-urlencode 'title=Our Team' \
+  --data-urlencode 'published=1' --data-urlencode 'publish_at=' \
+  --data-urlencode 'meta_title=Team SEO' --data-urlencode 'meta_description=Team desc' --data-urlencode 'og_image=' \
+  --data-urlencode $'body=## Our Team\n\nTeam **dedicated** to projects.'
+expect_code 200 "http://127.0.0.1:$PORT/en/pages/equipe-renomeada"
+grep -q '<html lang="en">' "$WORK/body" && grep -q '<h1>Our Team</h1>' "$WORK/body" && grep -q '<strong>dedicated</strong>' "$WORK/body" && grep -q 'Back to the home page' "$WORK/body" || fail "english translation/UI missing"
+expect_code 200 "http://127.0.0.1:$PORT/en"
+grep -q '<html lang="en">' "$WORK/body" && grep -q 'Institutional site' "$WORK/body" && grep -q 'Latest posts' "$WORK/body" || fail "english home UI missing"
+expect_code 200 "http://127.0.0.1:$PORT/pt-br/pages/equipe-renomeada"
+grep -q '<html lang="pt-BR">' "$WORK/body" && grep -q '<h1>Equipe</h1>' "$WORK/body" || fail "pt-BR locale route missing"
+expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/pages/edit?id=$eq_id&locale=en"
+grep -q 'value="Our Team"' "$WORK/body" || fail "translation admin form missing"
+grep -q 'hreflang="en"' <(curl -s "http://127.0.0.1:$PORT/pt-br/pages/equipe-renomeada") || fail "language switcher missing"
+expect_code 200 "http://127.0.0.1:$PORT/sitemap.xml"
+grep -q "/en/pages/equipe-renomeada" "$WORK/body" || fail "sitemap missing translated page"
+
+# scheduled post is not public before publish_at
+expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/posts" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'id=0' --data-urlencode 'slug=agendado' \
+  --data-urlencode 'title=Agendado' --data-urlencode 'excerpt=Futuro' --data-urlencode 'body=Futuro' \
+  --data-urlencode 'published=1' --data-urlencode 'publish_at=2030-01-01T00:00:00' \
+  --data-urlencode 'meta_title=' --data-urlencode 'meta_description=' --data-urlencode 'og_image=' \
+  --data-urlencode 'featured_media_id=0' --data-urlencode 'categories=' --data-urlencode 'tags='
+expect_code 404 "http://127.0.0.1:$PORT/blog/agendado"
+expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin"
+grep -q 'agendado' "$WORK/body" || fail "scheduled status not shown"
+
+# ---- taxonomies, post assignment, search, menu -----------------------------
+expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/taxonomies" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'action=create' --data-urlencode 'kind=category' \
+  --data-urlencode 'name=Notícias' --data-urlencode 'slug=noticias' --data-urlencode 'description=Novidades'
+expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/taxonomies" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'action=create' --data-urlencode 'kind=tag' \
+  --data-urlencode 'name=Seed' --data-urlencode 'slug=seed' --data-urlencode 'description='
+expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/posts" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'id=0' --data-urlencode 'slug=post-tax' \
+  --data-urlencode 'title=Post Tax' --data-urlencode 'excerpt=Resumo tax' \
+  --data-urlencode $'body=## Título\n\nCorpo **forte**\n\n- Um\n- Dois' \
+  --data-urlencode 'published=1' --data-urlencode 'publish_at=' \
+  --data-urlencode 'meta_title=' --data-urlencode 'meta_description=' --data-urlencode 'og_image=' \
+  --data-urlencode 'featured_media_id=0' --data-urlencode 'categories=Notícias' --data-urlencode 'tags=Seed, Blog'
+expect_code 200 "http://127.0.0.1:$PORT/blog/post-tax"
+grep -q '<strong>forte</strong>' "$WORK/body" && grep -q '<li>Um</li>' "$WORK/body" || fail "post markdown missing"
+expect_code 200 "http://127.0.0.1:$PORT/category/noticias"
+grep -q 'Post Tax' "$WORK/body" || fail "category archive missing post"
+expect_code 200 "http://127.0.0.1:$PORT/tag/seed"
+grep -q 'Post Tax' "$WORK/body" || fail "tag archive missing post"
+expect_code 200 "http://127.0.0.1:$PORT/search?q=forte"
+grep -q 'Post Tax' "$WORK/body" || fail "search missing post"
+expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/menus" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'action=save' --data-urlencode 'id=0' \
+  --data-urlencode 'label=Contato Menu' --data-urlencode 'path=/pages/contato' --data-urlencode 'position=5'
+expect_code 200 "http://127.0.0.1:$PORT/"
+grep -q 'Contato Menu' "$WORK/body" || fail "menu item not rendered"
+
+# ---- media library ---------------------------------------------------------
+printf '%s' 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2nLkAAAAASUVORK5CYII=' | base64 -d > "$WORK/pixel.png"
+HEX=$(python3 -c 'import sys; print(open(sys.argv[1],"rb").read().hex())' "$WORK/pixel.png")
+expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/media" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'filename=pixel.png' \
+  --data-urlencode 'alt=Pixel' --data-urlencode "filedata=$HEX"
+stored=$(sql "select stored_name from seedpress_media order by id desc limit 1")
+[ -n "$stored" ] || fail "media not stored"
+expect_code 200 "http://127.0.0.1:$PORT/media/$stored"
+cmp -s "$WORK/body" "$WORK/pixel.png" || fail "served media differs"
+badhex=$(python3 -c 'print(b"MZ test".hex())')
+expect_code 422 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/media" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'filename=bad.bin' --data-urlencode 'alt=bad' --data-urlencode "filedata=$badhex"
+mid=$(sql "select id from seedpress_media order by id desc limit 1")
+expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/media/alt" \
+  --data-urlencode "csrf=$csrf" --data-urlencode "id=$mid" --data-urlencode 'alt=Pixel alt'
+post_id=$(sql "select id from seedpress_posts where slug='post-tax'")
+expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/posts" \
+  --data-urlencode "csrf=$csrf" --data-urlencode "id=$post_id" --data-urlencode 'slug=post-tax' \
+  --data-urlencode 'title=Post Tax' --data-urlencode 'excerpt=Resumo tax' \
+  --data-urlencode $'body=## Título\n\nCorpo **forte**' \
+  --data-urlencode 'published=1' --data-urlencode 'publish_at=' \
+  --data-urlencode 'meta_title=' --data-urlencode 'meta_description=' --data-urlencode 'og_image=' \
+  --data-urlencode "featured_media_id=$mid" --data-urlencode 'categories=Notícias' --data-urlencode 'tags=Seed'
+expect_code 200 "http://127.0.0.1:$PORT/blog/post-tax"
+grep -q "/media/$stored" "$WORK/body" || fail "featured image missing"
+
+# ---- editor RBAC + users/reset/password -----------------------------------
 login "$WORK/editor.jar" editor@example.test seedpress-smoke-pass
 expect_code 200 -b "$WORK/editor.jar" "http://127.0.0.1:$PORT/admin"
 expect_code 403 -b "$WORK/editor.jar" "http://127.0.0.1:$PORT/admin/settings"
+expect_code 403 -b "$WORK/editor.jar" "http://127.0.0.1:$PORT/admin/users"
 ecsrf=$(csrf_of "$WORK/editor.jar")
 expect_code 403 -b "$WORK/editor.jar" -X POST "http://127.0.0.1:$PORT/admin/settings" \
-  --data-urlencode "csrf=$ecsrf" --data-urlencode 'site_name=X' \
-  --data-urlencode 'tagline=x' --data-urlencode 'theme_color=#111111' \
-  --data-urlencode 'hero_title=x' --data-urlencode 'hero_text=x' \
-  --data-urlencode 'footer_text=x' --data-urlencode 'blog_title=x'
+  --data-urlencode "csrf=$ecsrf" --data-urlencode 'site_name=X'
 expect_code 303 -b "$WORK/editor.jar" -X POST "http://127.0.0.1:$PORT/admin/posts" \
-  --data-urlencode "csrf=$ecsrf" --data-urlencode 'id=0' \
-  --data-urlencode 'slug=artigo-editor' --data-urlencode 'title=<script>x</script>' \
-  --data-urlencode 'excerpt=Resumo' --data-urlencode 'published=1' \
-  --data-urlencode 'body=Texto seguro'
+  --data-urlencode "csrf=$ecsrf" --data-urlencode 'id=0' --data-urlencode 'slug=artigo-editor' \
+  --data-urlencode 'title=<script>x</script>' --data-urlencode 'excerpt=Resumo' \
+  --data-urlencode 'body=Texto seguro' --data-urlencode 'published=1' --data-urlencode 'publish_at=' \
+  --data-urlencode 'meta_title=' --data-urlencode 'meta_description=' --data-urlencode 'og_image=' \
+  --data-urlencode 'featured_media_id=0' --data-urlencode 'categories=' --data-urlencode 'tags='
 expect_code 200 "http://127.0.0.1:$PORT/blog/artigo-editor"
 grep -q '&lt;script&gt;x&lt;/script&gt;' "$WORK/body" && ! grep -q '<script>x</script>' "$WORK/body" || fail "XSS escaping failed"
 expect_code 403 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/pages" \
   --data-urlencode 'csrf=bad' --data-urlencode 'id=0' --data-urlencode 'slug=x' \
   --data-urlencode 'title=X' --data-urlencode 'body=x'
 
-rows=$(podman exec "$PG" psql -U seedpress -d seedpress -tAc "select count(*) from seedpress_pages where slug = 'equipe'")
+expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/users"
+expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/audit"
+grep -q 'Log de auditoria' "$WORK/body" || fail "audit page missing"
+expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/users" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'action=create' \
+  --data-urlencode 'email=reset-target@example.test' --data-urlencode 'display_name=Reset Target' \
+  --data-urlencode 'role=editor' --data-urlencode 'password=seedpress-old-pass'
+new_uid=$(sql "select id from seedweb_users where email='reset-target@example.test'")
+expect_code 200 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/users" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'action=reset_link' --data-urlencode "id=$new_uid"
+grep -q 'reset-password?token=' "$WORK/body" || fail "reset link missing"
+reset_url=$(grep -o "http://127.0.0.1:$PORT/reset-password?token=[a-f0-9]*" "$WORK/body" | head -1)
+[ -n "$reset_url" ] || fail "reset URL missing"
+rpath="/reset-password?token=${reset_url##*token=}"
+expect_code 200 "http://127.0.0.1:$PORT$rpath"
+expect_code 303 -X POST "http://127.0.0.1:$PORT/reset-password" \
+  --data-urlencode "token=${reset_url##*token=}" --data-urlencode 'password=seedpress-new-pass' --data-urlencode 'password2=seedpress-new-pass'
+expect_code 400 -X POST "http://127.0.0.1:$PORT/reset-password" \
+  --data-urlencode "token=${reset_url##*token=}" --data-urlencode 'password=seedpress-new-pass' --data-urlencode 'password2=seedpress-new-pass'
+login "$WORK/new.jar" reset-target@example.test seedpress-new-pass
+expect_code 403 -b "$WORK/new.jar" "http://127.0.0.1:$PORT/admin/users"
+admin_id=$(sql "select id from seedweb_users where email='admin@example.test'")
+expect_code 422 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/users" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'action=status' --data-urlencode "id=$admin_id" --data-urlencode 'active=0'
+expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/export"
+grep -q '"pages"' "$WORK/body" && grep -q 'post-tax' "$WORK/body" || fail "export missing content"
+
+rows=$(sql "select count(*) from seedpress_pages where slug='equipe-renomeada'")
 [ "$rows" = 1 ] || fail "page not persisted in database"
-stored=$(podman exec "$PG" psql -U seedpress -d seedpress -tAc "select body from seedpress_pages where slug = 'equipe'")
-printf '%s' "$stored" | grep -q '\*\*dedicada\*\*' || fail "markdown not stored in database"
+stored_body=$(sql "select body from seedpress_pages where slug='equipe-renomeada'")
+printf '%s' "$stored_body" | grep -q '\*\*dedicada\*\*' || fail "markdown not stored in database"
 {
   echo "seedpress-smoke-test $(date -Is) ok"
-  echo "public pages/blog/style + login/CSRF + admin CRUD + settings + RBAC(editor denied settings) + XSS escaping + DB persistence"
+  echo "public + i18n(content/UI/routing/pt-BR/en) + SEO/sitemap/robots + settings/theme + lifecycle(markdown/preview/revisions/trash/schedule/301) + taxonomies/search/menu + media + RBAC(users/reset) + XSS/CSRF + analytics/audit + export + DB persistence"
 } | tee "$ROOT/build/smoke-latest.txt"

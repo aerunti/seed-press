@@ -1,0 +1,8 @@
+<section class="page-head">
+  <p class="eyebrow">{{t_archive_eyebrow}}</p>
+  <h1>{{archive_title}}</h1>
+  {{#if archive_description}}<p class="lead">{{archive_description}}</p>{{/if}}
+</section>
+<section class="post-grid">
+  {{#each post}}<article class="surface post-card"><p class="post-meta">{{t_archive_meta}}</p><h2><a href="{{locale_prefix}}/blog/{{post.slug}}">{{post.title}}</a></h2><p>{{post.excerpt}}</p><a class="text-link" href="{{locale_prefix}}/blog/{{post.slug}}">{{t_archive_read}}</a></article>{{/each}}
+</section>

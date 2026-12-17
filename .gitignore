@@ -2,3 +2,5 @@
 /.seed/
 /config/identity.env
 /config/oidc.env
+
+/data/

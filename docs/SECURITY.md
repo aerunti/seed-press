@@ -1,6 +1,6 @@
 # SeedPress — security review
 
-Date: 2026-12-16. Scope: manual review of `src/main.sd`,
+Date: 2026-12-16 (updated 2026-12-17 after P0 features and analytics). Scope: manual review of `src/main.sd`,
 `src/modules/cms.sd`, `src/modules/identity.sd`, `src/modules/operations.sd`,
 `templates/`, `templates/admin_editor.js`, `tools/` and
 `examples/auth_server/bootstrap.sd`. Vendored packages under `src/<package>/`
@@ -56,12 +56,58 @@ state.
 - **No secrets in the repository**: `config/identity.env` and `.pgpass` are in
   `.gitignore`; the repository contains no production passwords.
 
+## P0 update (2026-12-17)
+
+Implemented and reviewed together with the 0.2 P0 features:
+
+- **Media upload/serve**: only PNG/JPEG/GIF/WebP/PDF signatures are accepted
+  (magic bytes checked before writing; SVG/executables rejected), 500 KB cap,
+  random server-generated stored names, display filename sanitized to ASCII,
+  files served by DB lookup at `/media/:name` with stored MIME + `nosniff`,
+  CSP `img-src 'self' data:`, no path/traversal parameter. Uploads are
+  CSRF-protected and require `cms.write`; the browser sends hex form data via
+  `admin_media.js` (no raw binary in a Seed UTF-8-validated string).
+- **Users/RBAC**: `/admin/users` requires new `cms.users` permission (admin
+  only; editor gets 403). Self-deactivation and removing/deactivating the last
+  active admin are refused. Passwords 12..1024 bytes; sessions can be revoked
+  by user; role changes run in a transaction. Bootstrap grants `cms.users` to
+  admin only.
+- **Password reset**: 256-bit random token shown once to an authenticated admin
+  and stored only as SHA-256 hash, valid 30 minutes, single use, rejected for
+  inactive users; successful reset revokes all user sessions. `/reset-password`
+  relies on the unguessable one-time token as capability (no session CSRF
+  needed; token is single-use and not accepted twice). SMTP delivery is not
+  wired yet.
+- **Workflow/SEO/audit**: revisions/restore, trash/restore, preview
+  (`cms.write`, `noindex`), scheduled publishing, slug 301 redirects,
+  meta/OG/canonical/JSON-LD, sitemap/robots, menus, taxonomies/search and
+  settings all validate RBAC + CSRF where mutating and use parameterized SQL.
+  Write actions append `seedpress_audit_log` rows (no secrets/passwords).
+- **Analytics privacy**: server-side `cms_analytics_record` only for public GET
+  content routes; excludes admin/login/health/assets and common bot UAs;
+  visitor key is a truncated SHA-256 of day + user-agent (no raw IP/UA stored);
+  log at `data/analytics.log` (`SEEDPRESS_ANALYTICS_LOG` override). Public log
+  file contains no query strings or credentials. Dashboard `/admin/analytics`
+  requires `cms.read`.
+- **Theme settings**: `site_url`, `theme_color` (`#RRGGBB`), logo/favicon/
+  social image URLs validated (only http/https or single-slash relative paths,
+  no quotes/angle/space) and escaped in templates; font limited to three
+  allowlisted values.
+- **Backup/restore scripts**: checksums verified on restore; backup artifacts
+  contain full DB dump/media and must be handled as sensitive data in
+  production; scripts never embed credentials (`.pgpass`/env).
+
 ## Verification performed
 
-- `bash tools/smoke-test.sh` passed, covering public pages, login+CSRF,
-  page creation via POST, settings reflected in HTML, editor RBAC (403 on
-  settings), invalid CSRF (403), XSS escaping and Markdown persistence in
-  PostgreSQL.
+- `bash tools/smoke-test.sh` passed with the extended 0.2/P0 flow: public
+  pages/SEO/sitemap/robots, settings/theme, Markdown, slug 301, preview,
+  revisions restore, trash/restore, scheduled post non-disclosure, taxonomies/
+  search/menu, media upload/magic-byte rejection/serving/featured image,
+  users/RBAC/reset/last-admin guard, XSS/CSRF, analytics dashboard, JSON
+  export and DB persistence.
+- `bash tools/backup-drill.sh` passed (backup, schema wipe, restore, page/media
+  verification); `bash tools/load-test.sh 32 250 /` passed after analytics/SEO
+  changes (725.8 req/s, p95 56 ms, 0 errors; delta documented).
 - Manual/browser verification of the WYSIWYG editor: Markdown ↔ HTML
   round-trip and toolbar.
 - HTTP verification of the headers and the `/admin` → `/login` redirect.
@@ -78,12 +124,17 @@ state.
 3. **CSP with inline style**: the layout uses an inline `<style>` for the
    theme variable; the CSP allows `style-src 'unsafe-inline'` for styles only.
    For a stricter CSP, move the color to a generated CSS file or a nonce.
-4. **Account management**: there is no user/role UI or audit trail;
-   administrative database operations must be restricted. Admin passwords
-   have no dedicated reset/expiry flow; create a new account via bootstrap or
-   revoke sessions/deactivate users via SQL/SeedWeb adapter.
-5. **Uploads/media**: none exist; images/uploads will require their own type,
-   size, storage and CSP (`img-src`) validation.
+4. **Account management**: `/admin/users` and reset-link generation exist, but
+   SMTP delivery is not wired (admin must copy the link), there is no audit-log
+   UI, no 2FA and no password expiry. Audit rows are stored in DB. The
+   `/reset-password` form uses the one-time capability token instead of a CSRF
+   token; keep tokens secret and short-lived.
+5. **Uploads/media**: magic-byte allowlist (images/PDF), 500 KB cap, random
+   names and CSP are in place, but there is no antivirus/malware scanner, no
+   image re-encoding/dimension limit (decompression bombs possible within the
+   size cap), no S3/object storage or cleanup of orphan files if a DB insert
+   fails after write. PDFs render in-browser; consider forcing attachment or
+   separate origin in higher-risk deployments.
 6. **Body limit**: default `HTTP_MAX_BODY_BYTES` (64 KiB) is smaller than the
    CMS `body` limit of 100 KB; large content may be rejected by the HTTP
    limit. Adjust both limits deliberately in production.
@@ -93,6 +144,22 @@ state.
 8. **Credentials in argv in the demo**: the demo/load-test script passes the
    password in the libpq conninfo only for disposable containers; in
    production use `.pgpass` (the wrappers already do).
+
+## i18n security note (2026-12-17)
+
+Locale is chosen only from the allowlisted path prefixes (`/en`, `/pt-br`) or
+the validated `default_locale` setting (`pt-BR`/`en`); arbitrary locale values
+are rejected on admin save and translation writes require `cms.write` + CSRF.
+Translations are rendered through the same escaped templates/Markdown pipeline.
+UI catalogs are trusted application files (`i18n/*.tsv`). Admin UI strings are
+not yet in the catalog (pt-BR only).
+
+## Analytics/log retention caveat
+
+`data/analytics.log` grows with public pageviews and the dashboard currently
+aggregates the raw log on read; retention/compaction scheduling is not yet
+automated. Protect the file permissions and rotate/compact it operationally
+until the seed-libs retention workstream lands.
 
 ## How to repeat the verification
 
