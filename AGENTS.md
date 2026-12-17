@@ -49,4 +49,9 @@ Read this file before working on SeedPress.
 - Keep generic reusable features in `seed-libs` first (e.g. analytics append
   primitives) and app-specific CMS code here; do not add raw HTML passthrough
   or trust uploaded filenames/MIME from clients.
+- Public anonymous GETs may be served from the file cache (`data/cache/`);
+  keep `cms_cache_bump()` on every admin mutation path (currently through
+  `cms_redirect`) and never serve cache for cookie/query/admin/search/media
+  requests. Preserve i18n catalogs/translation routes when adding public
+  pages.
 - Do not create tags or publish releases without explicit review.

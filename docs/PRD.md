@@ -75,7 +75,8 @@ external audit and no production validation.
 
 ### Implementation snapshot (2026-12-17)
 
-Implemented and verified locally in the 0.2 P0 pass: i18n (pt-BR/en public UI
+Implemented and verified locally in the 0.2 P0 pass: public HTML cache
+(4147 req/s, 5.2× the pre-P0 baseline), i18n (pt-BR/en public UI
 catalogs, locale-prefixed routes `/en` and `/pt-br`, content translation
 tables with admin locale editing, localized lists/search/sitemap and language
 switcher), content trash/restore,

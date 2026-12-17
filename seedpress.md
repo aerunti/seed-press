@@ -122,7 +122,12 @@ tokens secret/short-lived. Login has persistent per-IP throttling.
    are supported.
 4. Backup/export: `GET /admin/export` JSON; `tools/backup.sh` (pg_dump custom
    + media tar + checksums), `tools/restore.sh`, `tools/backup-drill.sh`.
-5. Internal analytics: `cms_analytics_record` records public GET content views
+5. Public HTML cache: `cms_public_cache_serve` runs before DB open in the
+   worker for anonymous public GETs (no cookie/query) and serves
+   `data/cache/<sha256(target|version)>.html`; `cms_redirect` calls
+   `cms_cache_bump()` on every admin mutation. Cookie/admin/search/media/query
+   requests use the full DB path.
+6. Internal analytics: `cms_analytics_record` records public GET content views
    by appending one line via `analytics_append_event` to
    `SEEDPRESS_ANALYTICS_LOG` (default `data/analytics.log`); excludes
    admin/login/health/assets and common bot UAs; visitor key is a truncated
@@ -148,9 +153,9 @@ bash tools/restore.sh BACKUP_DIR [CONNINFO]
 
 Password must be 12..1024 bytes from stdin. Set `site_url` in `/admin/settings`
 to the public origin so canonical/OG/sitemap/reset links are correct. Current
-verified baseline: smoke passes full P0 flow; backup drill ok; load after
-analytics/SEO is 725.8 req/s p95 56 ms (0 errors; delta documented in
-`docs/LOAD_TEST.md`).
+verified baseline: smoke passes full P0/i18n/cache flow; backup drill ok; load
+with the public HTML cache is **4147.2 req/s p95 11 ms** (0 errors, 18 MiB peak
+RSS; delta/earlier runs documented in `docs/LOAD_TEST.md`).
 
 ## i18n
 
@@ -199,8 +204,9 @@ analytics/SEO is 725.8 req/s p95 56 ms (0 errors; delta documented in
 ## Known limitations / pending roadmap
 
 SMTP delivery for reset links (currently admin copies a one-time link), content
-import/WordPress WXR, comments/contact form, content i18n, audit-log UI/2FA,
-RSS/privacy helpers, extension/theme API, media post-processing/malware scan,
-analytics retention/7d-30d/UTM/export, connection pooling/template caching
-(≥2× throughput target), external security audit and production validation.
-Markdown subset has no raw HTML, tables, footnotes or image resizing.
+import/WordPress WXR, comments/contact form, admin UI catalog translation,
+2FA/audit retention, RSS/privacy helpers, extension/theme API, media
+post-processing/malware scan, analytics retention/7d-30d/UTM/export, DB
+connection pooling for authenticated/admin/dynamic traffic and cache pruning,
+external security audit and production validation. Markdown subset has no raw
+HTML, tables, footnotes or image resizing.
