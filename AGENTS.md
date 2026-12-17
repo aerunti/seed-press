@@ -62,7 +62,8 @@ Read this file before working on SeedPress.
   escaped.
 - External analytics: stays off by default; only allowlisted provider IDs and
   fixed origins in CSP; keep consent/LGPD docs current; never inject arbitrary
-  script URLs. UTM/referrer storage keeps only sanitized components/host.
+  script URLs. GA4 init must stay a local JS route with validated ID (no inline
+  script). UTM/referrer storage keeps only sanitized components/host.
 - Themes: only trusted local files under `SEEDPRESS_THEMES_DIR`; keep theme
   slug validation/path allowlist, activation under `cms.settings` + CSRF and
   cache bump; never add archive upload/extraction without a new security review.

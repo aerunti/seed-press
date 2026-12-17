@@ -58,8 +58,8 @@ while True:
             if data_mode:
                 if line == ".":
                     data_mode = False
-                    with open(out_mail, "w", encoding="utf-8") as fh:
-                        fh.write("\n".join(message))
+                    with open(out_mail, "a", encoding="utf-8") as fh:
+                        fh.write("\n".join(message) + "\n---END-MESSAGE---\n")
                     reply(conn, "250 OK queued")
                 else:
                     message.append(line)

@@ -190,8 +190,10 @@ honeypot, 1s..24h fill-time trap, length/email validation and per-IP-hash rate
 limit (5/hour, no raw IP). All submissions are stored `pending`; only
 `approved` rows render publicly and bodies/names are escaped by templates.
 Moderation requires `cms.write` + CSRF and is audited; comment routes are
-excluded from the HTML cache. No external comment integration or notification
-email.
+excluded from the HTML cache. Optional comment notification sends post/author
+details through the configured SMTP/CA to `comment_notify_email` (validated
+e-mail); HTML is escaped and subject is base64-encoded; failures are logged
+without exposing secrets or blocking storage. No external comment integration.
 
 ## Admin UI i18n note (2026-12-17)
 
@@ -204,11 +206,12 @@ from `admin_err_*` catalog keys via `cms_admin_t` and remain escaped as before.
 
 ## External analytics + UTM/referrer privacy note (2026-12-17)
 
-External snippets are **disabled by default**. Enabling Plausible or Umami
-Cloud adds only the selected provider origin to CSP `script-src`/`connect-src`
-and renders a single external `<script>` in the layout; the operator is
-responsible for consent banner/policy (LGPD/GDPR) because third-party scripts
-may set cookies/collect data. Provider/ID are allowlisted/validated and only
+External snippets are **disabled by default**. Enabling Plausible, Umami
+Cloud or GA4 adds only the selected provider origin(s) to CSP
+`script-src`/`connect-src` and renders the external `<script>` in the layout;
+GA4 also loads local `/ga4-init.js` (validated `G-...` ID, no inline script).
+The operator is responsible for consent banner/policy (LGPD/GDPR) because
+third-party scripts may set cookies/collect data. Provider/ID are allowlisted/validated and only
 `cms.settings` + CSRF can change them. Internal analytics records only the
 Referer **host** (not full URL) and sanitized UTM source/medium/campaign
 components in `.refs`; query strings/paths still are not stored in the raw

@@ -261,3 +261,17 @@ keys in `i18n/pt-BR.tsv` and `i18n/en.tsv`, resolved by `cms_admin_t(conn,key)`
 using the admin locale. Smoke checks an English validation error on
 `/admin/audit` (`Invalid retention (use 1..3650 days)`). Admin-only change;
 public cached/dynamic load numbers are unchanged.
+
+## Note — GA4 snippet + comment notification email (2026-12-17)
+
+Migration `cms-ga4-notify-v12` adds `comment_notify_email` (empty default).
+`analytics_provider=ga4` (with validated `G-...` ID) renders the fixed
+googletagmanager `gtag/js` script plus local `/ga4-init.js?id=...` (only when
+provider is GA4; ID validated/escaped), and CSP adds only googletagmanager/
+google-analytics origins. Comment notifications use the same implicit-TLS SMTP
+env/CA as password reset (`cms_send_mail`): when `comment_notify_email` is set,
+new pending comments send a plain/HTML notification with post title/slug,
+author/body and `/admin/comments` link; failures are logged and never block
+comment storage. `tools/smtp-test.sh` verifies both reset and comment
+notification emails end-to-end. Admin/external paths only; public cached/
+dynamic load numbers unchanged.

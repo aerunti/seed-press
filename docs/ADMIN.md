@@ -134,8 +134,10 @@ rejected after use, expiry or account deactivation.
 - **Comments**: enable “Comentários” (On/Off) in `/admin/settings`; post pages
   then show approved comments and a form. New comments are stored pending and
   moderated at `/admin/comments` (`cms.write`): approve, move back to pending
-  or delete (CSRF + audit). Comments are escaped and not cached; no e-mail
-  notification.
+  or delete (CSRF + audit). Comments are escaped and not cached. An optional
+  “E-mail para notificar novos comentários” in `/admin/settings` sends a
+  notification via the configured SMTP when a pending comment arrives
+  (failures are logged; storage still succeeds).
 - Contact messages arrive via public `/contact` and are moderated at
   `/admin/messages` (`cms.write`): the list shows name/e-mail/subject/body/time
   and status `new`/`read`, with mark read/unread/delete actions (CSRF + audit).
@@ -146,8 +148,9 @@ rejected after use, expiry or account deactivation.
   `7 dias` / `30 dias` / `Tudo` filters, top UTM sources/referrers/campaigns
   per range, and JSON/CSV export links
   (`/admin/analytics/export?format=json|csv&range=...`). `/admin/settings`
-  offers optional Plausible/Umami Cloud snippet (off by default; enabling it
-  loads a third-party script and requires consent/LGPD documentation). Administrators
+  offers optional Plausible/Umami Cloud/GA4 snippet (off by default; GA4 uses
+  a validated `G-...` ID and a local `/ga4-init.js`; enabling any loads a
+  third-party script and requires consent/LGPD documentation). Administrators
   (`cms.settings`) can set `analytics_retention_days` (1..365) and click
   “Compactar log bruto agora”; summaries `.days`/`.paths` are preserved while
   old raw events are removed.

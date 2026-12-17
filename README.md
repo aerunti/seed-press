@@ -44,7 +44,8 @@ x86-64, PostgreSQL, loopback HTTP behind a TLS reverse proxy.
 - **Comments (optional, moderated)**: disabled by default; enable in
   `/admin/settings`. Post pages show approved comments and a CSRF/antispam-
   protected form; submissions stay pending until approved/removed at
-  `/admin/comments` (`cms.write`, audited). No external integration/e-mail.
+  `/admin/comments` (`cms.write`, audited). Optional e-mail notification via
+  SMTP (`comment_notify_email` in settings). No external integration yet.
 - **Contact form**: public `/contact` (localized `/en/contact`, `/pt-br/contact`)
   with double-submit CSRF cookie, honeypot, signed minimum fill time (≥1 s),
   length/email validation, per-IP hash rate limit (5/hour, no raw IP stored) and
@@ -89,8 +90,9 @@ x86-64, PostgreSQL, loopback HTTP behind a TLS reverse proxy.
   `seed-libs/analytics` raw log format; 7d/30d/all range filters, JSON/CSV
   export, UTM source/medium/campaign + referrer-host capture (dashboard shows
   top sources/referrers/campaigns; JSON export includes them), optional
-  external snippet setting for Plausible/Umami (disabled by default, allowlisted
-  ID and CSP origin only when enabled), `analytics_retention_days` setting and
+  external snippet setting for Plausible/Umami/GA4 (disabled by default,
+  allowlisted ID, GA4 local init script, CSP origins only when enabled),
+  `analytics_retention_days` setting and
   raw-log compaction (`analytics_rollup`, dashboard button or
   `tools/analytics-compact.sh` for cron/systemd); excludes
   admin/login/health/assets and known bots; visitor hash is derived from day +
@@ -234,7 +236,7 @@ while running need an admin action or restart).
   `excerpt`, `meta_title`, `meta_description`, `date`, `categories`, `tags`);
   no external media download, 500 KB per import, dry-run + explicit
   confirmation. Full database restore is via `tools/restore.sh`/`pg_dump`.
-- No external comment integration, RSS, GA4 external snippet,
+- No external comment integration or contact-form e-mail notification, RSS,
   runtime plugin/hook/extension API yet (local theme packages with template
   overrides exist); only pt-BR/en UI catalogs exist (admin templates and common
   validation errors are translated); contact form messages are stored in PostgreSQL and must be checked in

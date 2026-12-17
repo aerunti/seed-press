@@ -178,8 +178,9 @@ tokens secret/short-lived. Login has persistent per-IP throttling.
    `tools/analytics-compact.sh` (`analytics_rollup` preserves `.days` summaries
    and drops old raw lines). UTM source/medium/campaign + referrer host are
    recorded to `.refs` and shown/exported (sources/referrers/campaigns);
-   Plausible/Umami optional snippet in settings (off by default, CSP origin
-   only when enabled, consent/LGPD documented). GA4 not implemented.
+   Plausible/Umami/GA4 optional snippet in settings (off by default, CSP
+   origins only when enabled, GA4 local `/ga4-init.js`, consent/LGPD
+   documented). Comment notification e-mail uses SMTP via `comment_notify_email`.
 
 ## Build, run, test
 
@@ -257,10 +258,10 @@ delta/earlier runs documented in `docs/LOAD_TEST.md`).
 
 ## Known limitations / pending roadmap
 
-External comment integrations/notifications, additional locales beyond
-pt-BR/en, RSS/privacy helpers, runtime plugin/hook API and theme marketplace,
-media post-processing/malware scan, GA4 external snippet, contact e-mail
-notifications, external security audit and production validation. Markdown subset has no raw HTML, tables, footnotes or image
+External comment integrations, contact-form e-mail notifications, additional
+locales beyond pt-BR/en, RSS/privacy helpers, runtime plugin/hook API and
+theme marketplace, media post-processing/malware scan, external security audit
+and production validation. Markdown subset has no raw HTML, tables, footnotes or image
 resizing. SMTP reset delivery is wired via env (`SEEDPRESS_SMTP_*`, implicit
 TLS only, CA file) and verified end-to-end by `tools/smtp-test.sh`;
 `/admin/import` supports JSON/WXR/Markdown front matter; reset links remain

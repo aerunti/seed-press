@@ -173,8 +173,10 @@ tooling/documentation validated; external audit complete before stable tag.
 - [x] Optional external snippet setting for **Plausible/Umami** (disabled by
   default, validated ID/domain, layout script only when enabled, CSP allows
   only the selected provider origin; consent/LGPD documented).
-- [ ] GA4 snippet option (currently only Plausible/Umami; adding GA4 needs a
-  separate CSP/consent design for inline gtag).
+- [x] GA4 snippet option: provider `ga4` with validated `G-...` ID, fixed
+  googletagmanager `gtag/js` script + local `/ga4-init.js` (no inline script),
+  CSP allows only googletagmanager/google-analytics origins when enabled;
+  smoke verifies snippet, init JS and CSP.
 - [x] Load gate measured after analytics: 725.8 req/s, p95 56 ms vs baseline
   801.7 req/s/p95 50 ms (delta documented in `docs/LOAD_TEST.md`; error gate ok).
 

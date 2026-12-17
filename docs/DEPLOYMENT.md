@@ -30,7 +30,7 @@ and outside version control. Wrappers read:
   `/admin/settings` only after adding consent/LGPD disclosure to the public
   site; keep it `off` otherwise. CSP automatically allows only the chosen
   provider origin.
-- Password-reset SMTP (optional): `SEEDPRESS_SMTP_HOST`,
+- Password-reset + comment-notification SMTP (optional): `SEEDPRESS_SMTP_HOST`,
   `SEEDPRESS_SMTP_PORT` (default 465, implicit TLS only), optional
   `SEEDPRESS_SMTP_USER`, `SEEDPRESS_SMTP_PASSWORD`, `SEEDPRESS_SMTP_FROM`, and
   `SEEDPRESS_SMTP_CA_FILE` (PEM root CA, default `data/mail-ca.pem`). Keep

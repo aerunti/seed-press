@@ -48,5 +48,7 @@
   </footer>
   {{#if analytics_plausible}}<script defer data-domain="{{analytics_provider_id}}" src="https://plausible.io/js/script.js"></script>{{/if}}
   {{#if analytics_umami}}<script defer data-website-id="{{analytics_provider_id}}" src="https://cloud.umami.is/script.js"></script>{{/if}}
+  {{#if analytics_ga4}}<script async src="https://www.googletagmanager.com/gtag/js?id={{analytics_provider_id}}"></script>
+  <script src="/ga4-init.js?id={{analytics_provider_id}}"></script>{{/if}}
 </body>
 </html>

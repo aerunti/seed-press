@@ -338,6 +338,22 @@ Implemented deviations/details from the target above:
   Public templates use `{{t_*}}` keys from the TSV catalogs; admin UI remains
   pt-BR for now.
 
+### GA4 snippet + comment notification (v12, implemented 2026-12-17)
+
+- Migration `cms-ga4-notify-v12` inserts setting `comment_notify_email=''`.
+- External analytics provider `ga4` accepts validated `G-...` ID only; layout
+  renders fixed `https://www.googletagmanager.com/gtag/js?id=<id>` plus local
+  `/ga4-init.js?id=<id>` (served by `cms_public_ga4_js` only when provider is
+  ga4; ID validated/escaped; no inline script). CSP adds
+  googletagmanager.google-analytics origins only when GA4 is active.
+- `cms_send_mail` factors SMTP implicit-TLS sending for reset and notifications.
+  When `comment_notify_email` is configured in settings (validated e-mail),
+  `cms_comment_store` sends a plain/HTML notification (post title/slug,
+  author/email/body escaped, `/admin/comments` link) after inserting the
+  pending comment; SMTP errors are logged and never fail comment storage.
+  `tools/smtp-test.sh` verifies reset + comment notification emails end-to-end.
+  No retry queue; external comment integrations still pending.
+
 ### Optional moderated comments (v11, implemented 2026-12-17)
 
 - Migration `cms-comments-v11` adds `seedpress_comments(id, post_id,

@@ -41,6 +41,7 @@ for i in $(seq 1 90); do podman exec "$PG" pg_isready -U seedpress -d seedpress 
 podman exec "$PG" pg_isready -U seedpress -d seedpress >/dev/null 2>&1 || fail "pg not ready"
 ./build/seedpress migrate "$CONN" >/dev/null || fail "migrate failed"
 podman exec "$PG" psql -U seedpress -d seedpress -c "UPDATE seedpress_settings SET value = 'http://127.0.0.1:$PORT' WHERE key = 'site_url'" >/dev/null || fail "site_url update failed"
+podman exec "$PG" psql -U seedpress -d seedpress -c "UPDATE seedpress_settings SET value = '1' WHERE key = 'comments_enabled'; UPDATE seedpress_settings SET value = 'admin@example.test' WHERE key = 'comment_notify_email';" >/dev/null || fail "comment settings update failed"
 printf 'seedpress-smtp-oldpass\n' | ./build/auth-bootstrap "$CONN" admin@example.test Admin admin >/dev/null || fail "bootstrap failed"
 
 SEEDPRESS_SMTP_HOST=localhost SEEDPRESS_SMTP_PORT="$SMTP_PORT" \
@@ -86,7 +87,46 @@ CSRF=$(sed -n -e 's/.*name="csrf" value="\([^"]*\)".*/\1/p' "$WORK/login.html" |
 [ "$(curl -s -c "$JAR" -b "$JAR" -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:$PORT/login" \
   --data-urlencode "csrf=$CSRF" --data-urlencode 'email=admin@example.test' \
   --data-urlencode 'password=seedpress-smtp-newpass')" = 303 ] || fail "login with new password failed"
+# Comment notification through the same implicit-TLS SMTP config.
+curl -s -c "$WORK/comment.jar" -b "$WORK/comment.jar" "http://127.0.0.1:$PORT/blog/bem-vindo-ao-seedpress" -o "$WORK/post.html"
+C_CSRF=$(sed -n -e 's/.*name="csrf" value="\([^"]*\)".*/\1/p' "$WORK/post.html" | head -1)
+C_STARTED=$(sed -n -e 's/.*name="started" value="\([^"]*\)".*/\1/p' "$WORK/post.html" | head -1)
+C_PROOF=$(sed -n -e 's/.*name="proof" value="\([^"]*\)".*/\1/p' "$WORK/post.html" | head -1)
+C_POST=$(sed -n -e 's/.*name="post_id" value="\([^"]*\)".*/\1/p' "$WORK/post.html" | head -1)
+[ -n "$C_CSRF" ] && [ -n "$C_POST" ] || fail "comment form missing in SMTP test"
+sleep 1.2
+COMMENT_CODE=$(curl -s -b "$WORK/comment.jar" -D "$WORK/comment.headers" -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:$PORT/blog/bem-vindo-ao-seedpress/comments" \
+  --data-urlencode "csrf=$C_CSRF" --data-urlencode 'name=Visitante SMTP' --data-urlencode 'email=visitante@example.test' \
+  --data-urlencode 'body=Comentário SMTP teste' --data-urlencode 'website=' \
+  --data-urlencode "started=$C_STARTED" --data-urlencode "proof=$C_PROOF" --data-urlencode "post_id=$C_POST")
+[ "$COMMENT_CODE" = 303 ] || fail "comment submit failed: $COMMENT_CODE"
+grep -qi '^location: .*comment=ok' "$WORK/comment.headers" || { cat "$WORK/comment.headers"; cat "$WORK/server.log" | tail -10; fail "comment submit not ok"; }
+for i in $(seq 1 80); do
+  grep -q 'New pending comment' "$WORK/mail.txt" && python3 - "$WORK/mail.txt" << 'PY' && break || true
+import base64, re, sys
+raw = open(sys.argv[1], encoding="utf-8").read()
+text = raw
+for m in re.finditer(r"Content-Transfer-Encoding: base64\r?\n\r?\n((?:[A-Za-z0-9+/=]+\r?\n)+)", raw):
+    try:
+        text += base64.b64decode(re.sub(r"\s", "", m.group(1))).decode("utf-8", "replace")
+    except Exception:
+        pass
+assert "Visitante SMTP" in text and "Comentário SMTP teste" in text and "/admin/comments" in text
+PY
+  sleep 0.1
+done
+python3 - "$WORK/mail.txt" << 'PY' || fail "comment notification email missing"
+import base64, re, sys
+raw = open(sys.argv[1], encoding="utf-8").read()
+text = raw
+for m in re.finditer(r"Content-Transfer-Encoding: base64\r?\n\r?\n((?:[A-Za-z0-9+/=]+\r?\n)+)", raw):
+    try:
+        text += base64.b64decode(re.sub(r"\s", "", m.group(1))).decode("utf-8", "replace")
+    except Exception:
+        pass
+assert "Visitante SMTP" in text and "Comentário SMTP teste" in text and "/admin/comments" in text
+PY
 {
   echo "seedpress-smtp-test $(date -Is) ok"
-  echo "forgot-password -> implicit TLS SMTP (self-signed CA) -> reset link -> reset -> login"
+  echo "forgot-password + comment notification -> implicit TLS SMTP (self-signed CA) -> reset link -> reset -> login"
 } | tee "$ROOT/build/smtp-latest.txt"

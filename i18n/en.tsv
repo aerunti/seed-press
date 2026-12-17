@@ -405,3 +405,5 @@ admin_err_059	User not found.
 admin_err_060	Invalid value for comments (0 or 1)
 admin_err_061	invalid id
 admin_err_062	No pending 2FA
+admin_err_notify	Invalid comment notification email
+admin_ui_ga4	GA4 (Google Analytics 4)

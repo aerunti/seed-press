@@ -639,9 +639,15 @@ expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/setti
   --data-urlencode 'logo_url=' --data-urlencode 'favicon_url=' --data-urlencode 'social_image=' \
   --data-urlencode 'hero_title=Hero' --data-urlencode 'hero_text=Texto' \
   --data-urlencode 'footer_text=Rodape' --data-urlencode 'blog_title=Noticias' \
-  --data-urlencode 'analytics_provider=plausible' --data-urlencode 'analytics_provider_id=smoke.example' \
-  --data-urlencode 'comments_enabled=1' --data-urlencode 'admin_locale=en'
+  --data-urlencode 'analytics_provider=ga4' --data-urlencode 'analytics_provider_id=G-SMOKE123' \
+  --data-urlencode 'comments_enabled=1' --data-urlencode 'comment_notify_email=' --data-urlencode 'admin_locale=en'
 [ "$(sql "select value from seedpress_settings where key='admin_locale'")" = en ] || fail "admin_locale not saved"
+expect_code 200 "http://127.0.0.1:$PORT/"
+grep -q 'googletagmanager.com/gtag/js?id=G-SMOKE123' "$WORK/body" && grep -q '/ga4-init.js?id=G-SMOKE123' "$WORK/body" || fail "GA4 snippet missing"
+curl -s -D "$WORK/headers.txt" -o "$WORK/body" "http://127.0.0.1:$PORT/"
+grep -qi 'Content-Security-Policy:.*googletagmanager.com' "$WORK/headers.txt" || fail "GA4 CSP origin missing"
+expect_code 200 "http://127.0.0.1:$PORT/ga4-init.js?id=G-SMOKE123"
+grep -q "gtag('config','G-SMOKE123')" "$WORK/body" || fail "GA4 init JS missing"
 expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin"
 grep -q 'SeedPress Dashboard' "$WORK/body" && grep -q 'Pages' "$WORK/body" && grep -q '+ New page' "$WORK/body" || fail "admin dashboard not translated"
 expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/settings"
@@ -670,5 +676,5 @@ stored_body=$(sql "select body from seedpress_pages where slug='equipe-renomeada
 printf '%s' "$stored_body" | grep -q '\*\*dedicada\*\*' || fail "markdown not stored in database"
 {
   echo "seedpress-smoke-test $(date -Is) ok"
-  echo "public + i18n(content/UI/routing/pt-BR/en) + SEO/sitemap/robots + settings/theme + lifecycle(markdown/preview/revisions/trash/schedule/301) + taxonomies/search/menu + media + RBAC(users/reset) + XSS/CSRF + analytics(filters/export/retention/utm)/audit(retention)/2fa(recovery/reset) + import(json/wxr/markdown) + contact(csrf/antispam/moderation) + comments(moderated/antispam) + themes(activate/override) + admin_i18n(en/errors) + cache(html/template/i18n)/prune + export + DB persistence"
+  echo "public + i18n(content/UI/routing/pt-BR/en) + SEO/sitemap/robots + settings/theme + lifecycle(markdown/preview/revisions/trash/schedule/301) + taxonomies/search/menu + media + RBAC(users/reset) + XSS/CSRF + analytics(filters/export/retention/utm)/audit(retention)/2fa(recovery/reset) + import(json/wxr/markdown) + contact(csrf/antispam/moderation) + comments(moderated/antispam) + themes(activate/override) + admin_i18n(en/errors) + ga4(snippet/csp) + cache(html/template/i18n)/prune + export + DB persistence"
 } | tee "$ROOT/build/smoke-latest.txt"
