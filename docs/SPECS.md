@@ -338,6 +338,24 @@ Implemented deviations/details from the target above:
   Public templates use `{{t_*}}` keys from the TSV catalogs; admin UI remains
   pt-BR for now.
 
+### Third locale `es` (implemented 2026-12-17)
+
+- `cms_locale_valid` allows `pt-BR`, `en`, `es` (admin panel locale stays
+  `pt-BR`/`en` via `cms_admin_locale_valid`); `default_locale` and
+  `supported_locales` accept `es`. `cms_path_locale`/`strip_locale`/
+  `locale_prefix`/cache eligibility handle `/es`; language links add
+  `lang_es_url`/`has_es`/`lang_es_active` and layout renders ES switcher when
+  supported.
+- Routes registered for `/es`, `/es/blog`, `/es/blog/:slug`,
+  `/es/blog/:slug/comments`, `/es/pages/:slug`, `/es/search`,
+  `/es/category/:slug`, `/es/tag/:slug`, `/es/contact` (GET/POST). Admin
+  content forms add `?locale=es` link (`locale_es_url/active`).
+- `i18n/es.tsv` provides 100 Spanish public keys; `cms_ui_load` overlays it over
+  pt-BR so missing keys fall back to pt-BR. `admin_ui_es`/`lang_es` labels added
+  to pt-BR/en; settings default-locale select includes `es`. Smoke verifies
+  Spanish home/blog/contact, hreflang switcher and saved Spanish page content
+  translation. Admin panel translations for es are not complete.
+
 ### Theme ZIP upload/validation (implemented 2026-12-17)
 
 - `/admin/themes` `action=upload` (`cms.settings` + CSRF) accepts hex-encoded

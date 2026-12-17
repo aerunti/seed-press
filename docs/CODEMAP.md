@@ -43,7 +43,8 @@
   `analytics_append_event`, `analytics_rollup` retention compaction,
   `analytics_day_errors*`).
 - `templates/` — customizable application source:
-  - `i18n/pt-BR.tsv`, `i18n/en.tsv` — UI message catalogs loaded as `t_*` keys.
+  - `i18n/pt-BR.tsv`, `i18n/en.tsv`, `i18n/es.tsv` — UI message catalogs
+    loaded as `t_*` keys (es public catalog overlays pt-BR fallback).
   - public: `layout.html` (`<!--CONTENT-->`), `home.html`, `page.html`/`post.html`
     (`<!--BODY-->`), `blog.html`, `archive.html`, `search.html`, `login.html`,
     `forgot_password.html`, `reset_password.html`, `contact.html`,

@@ -712,7 +712,7 @@ expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/setti
   --data-urlencode "csrf=$csrf" --data-urlencode 'site_name=SeedPress Teste' \
   --data-urlencode 'tagline=Modelo' --data-urlencode "site_url=http://127.0.0.1:$PORT" \
   --data-urlencode 'theme_color=#0f766e' --data-urlencode 'font_family=serif' \
-  --data-urlencode 'default_locale=pt-BR' --data-urlencode 'supported_locales=pt-BR,en' \
+  --data-urlencode 'default_locale=pt-BR' --data-urlencode 'supported_locales=pt-BR,en,es' \
   --data-urlencode 'logo_url=' --data-urlencode 'favicon_url=' --data-urlencode 'social_image=' \
   --data-urlencode 'hero_title=Hero' --data-urlencode 'hero_text=Texto' \
   --data-urlencode 'footer_text=Rodape' --data-urlencode 'blog_title=Noticias' \
@@ -746,6 +746,22 @@ expect_code 422 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/audit
 grep -q 'Invalid retention (use 1..3650 days)' "$WORK/body" || fail "admin validation error not translated"
 expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/pages/new"
 grep -q 'Save page' "$WORK/body" || fail "admin page form not translated"
+# ---- third locale es: public UI, routes and content translation -------------
+expect_code 200 "http://127.0.0.1:$PORT/es"
+grep -q '<html lang="es">' "$WORK/body" && grep -q 'Sitio institucional' "$WORK/body" && grep -q 'Inicio' "$WORK/body" && grep -q 'hreflang="es"' "$WORK/body" || fail "es home locale missing"
+expect_code 200 "http://127.0.0.1:$PORT/es/blog"
+grep -q 'Artículos y novedades' "$WORK/body" || fail "es blog locale missing"
+expect_code 200 "http://127.0.0.1:$PORT/es/contact"
+grep -q 'Hable con el equipo' "$WORK/body" || fail "es contact locale missing"
+eq_id=$(sql "select id from seedpress_pages where slug='equipe-renomeada'")
+expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/pages" \
+  --data-urlencode "csrf=$csrf" --data-urlencode "id=$eq_id" --data-urlencode 'locale=es' \
+  --data-urlencode 'slug=equipe-renomeada' --data-urlencode 'title=Nuestro Equipo' \
+  --data-urlencode 'published=1' --data-urlencode 'publish_at=' \
+  --data-urlencode 'meta_title=Equipo ES' --data-urlencode 'meta_description=Desc ES' --data-urlencode 'og_image=' \
+  --data-urlencode $'body=## Nuestro Equipo\n\nContenido **español**.'
+expect_code 200 "http://127.0.0.1:$PORT/es/pages/equipe-renomeada"
+grep -q '<html lang="es">' "$WORK/body" && grep -q '<h1>Nuestro Equipo</h1>' "$WORK/body" && grep -q '<strong>español</strong>' "$WORK/body" || fail "es content translation missing"
 
 rows=$(sql "select count(*) from seedpress_pages where slug='equipe-renomeada'")
 [ "$rows" = 1 ] || fail "page not persisted in database"
@@ -753,5 +769,5 @@ stored_body=$(sql "select body from seedpress_pages where slug='equipe-renomeada
 printf '%s' "$stored_body" | grep -q '\*\*dedicada\*\*' || fail "markdown not stored in database"
 {
   echo "seedpress-smoke-test $(date -Is) ok"
-  echo "public + i18n(content/UI/routing/pt-BR/en) + SEO/sitemap/robots + settings/theme + lifecycle(markdown/preview/revisions/trash/schedule/301) + taxonomies/search/menu + media + RBAC(users/reset) + XSS/CSRF + analytics(filters/export/retention/utm)/audit(retention)/2fa(recovery/reset) + import(json/wxr/markdown) + contact(csrf/antispam/moderation) + comments(moderated/antispam/external-api) + themes(activate/override/upload) + hooks(webhook) + admin_i18n(en/errors) + ga4(snippet/csp) + cache(html/template/i18n)/prune + export + DB persistence"
+  echo "public + i18n(content/UI/routing/pt-BR/en) + SEO/sitemap/robots + settings/theme + lifecycle(markdown/preview/revisions/trash/schedule/301) + taxonomies/search/menu + media + RBAC(users/reset) + XSS/CSRF + analytics(filters/export/retention/utm)/audit(retention)/2fa(recovery/reset) + import(json/wxr/markdown) + contact(csrf/antispam/moderation) + comments(moderated/antispam/external-api) + themes(activate/override/upload) + hooks(webhook) + admin_i18n(en/errors) + i18n(es) + ga4(snippet/csp) + cache(html/template/i18n)/prune + export + DB persistence"
 } | tee "$ROOT/build/smoke-latest.txt"

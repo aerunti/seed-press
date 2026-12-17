@@ -68,10 +68,11 @@ x86-64, PostgreSQL, loopback HTTP behind a TLS reverse proxy.
 - **SEO**: per-content meta title/description/OG image, canonical, Open
   Graph/Twitter tags, favicon/site logo/social defaults, JSON-LD for pages and
   articles, sitemap and robots.
-- **i18n**: UI catalogs (`i18n/pt-BR.tsv`, `i18n/en.tsv`), default/supported
-  locales and admin panel language (`admin_locale` pt-BR/en) in
-  `/admin/settings`, admin templates translated via `t_admin_ui_*` keys,
-  prefixed routes `/en/...` and `/pt-br/...`
+- **i18n**: UI catalogs (`i18n/pt-BR.tsv`, `i18n/en.tsv`, public Spanish
+  `i18n/es.tsv`), default/supported locales and admin panel language
+  (`admin_locale` pt-BR/en) in `/admin/settings`, admin templates translated
+  via `t_admin_ui_*` keys, prefixed routes `/en/...`, `/pt-br/...` and
+  `/es/...`
   (default locale stays unprefixed), content translation tables
   (`seedpress_page_translations`, `seedpress_post_translations`), locale
   editing links in the admin content form, localized lists/archives/search and

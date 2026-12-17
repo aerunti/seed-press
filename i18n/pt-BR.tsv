@@ -412,3 +412,6 @@ admin_err_theme_zip	Pacote de tema inválido (use ZIP sem compressão, máximo 2
 admin_err_theme_path	Caminho ou arquivo não permitido no tema
 admin_err_theme_exists	Já existe um tema com este slug
 admin_err_theme_manifest	Manifesto theme.toml inválido
+lang_es	ES
+admin_ui_es	Español (es)
+admin_ui_lang_es	Espanhol (es)

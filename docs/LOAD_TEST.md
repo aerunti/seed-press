@@ -330,3 +330,17 @@ upload/activation/override, path traversal rejection, compressed ZIP rejection
 and duplicate slug rejection. Post pages rendering a comment form (CSRF token)
 are excluded from public HTML caching (cache store skips pages with
 `name="post_id"`); home cached/dynamic load paths unchanged.
+
+## Note — third locale `es` (2026-12-17)
+
+`i18n/es.tsv` adds a Spanish public UI catalog (100 keys; missing keys fall
+back to pt-BR via the existing pt-BR+locale overlay). Locale validation,
+path prefixes and routing now include `es`: `/es`, `/es/blog`, `/es/blog/:slug`,
+`/es/blog/:slug/comments`, `/es/pages/:slug`, `/es/search`, `/es/category/:slug`,
+`/es/tag/:slug`, `/es/contact`; language switcher has an ES link when `es` is in
+`supported_locales`; `default_locale`/`supported_locales` accept `es`; admin
+content edit form has an ES translation link and saves translation rows.
+Admin panel language remains pt-BR/en (Spanish admin keys fall back to pt-BR if
+selected programmatically). Smoke verifies Spanish home/blog/contact UI,
+hreflang switcher and a saved Spanish page translation. Public cached/dynamic
+load paths unchanged.

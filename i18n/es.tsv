@@ -1,0 +1,101 @@
+nav_home	Inicio
+nav_blog	Blog
+nav_admin	Admin
+nav_search_placeholder	Buscar...
+nav_search_aria	Buscar en el sitio
+footer_home	Inicio
+footer_blog	Blog
+footer_sitemap	Mapa del sitio
+footer_login	Iniciar sesión
+lang_ptbr	PT
+lang_en	EN
+home_eyebrow	Sitio institucional
+home_btn_blog	Leer el blog
+home_btn_about	Acerca del proyecto
+home_feat1_title	Páginas institucionales
+home_feat1_text	Contenido editable en el panel, guardado en PostgreSQL y listo para presentar su organización.
+home_feat2_title	Blog integrado
+home_feat2_text	Artículos con resúmenes, borradores y publicación, servidos con el mismo diseño del sitio.
+home_feat3_title	Personalización sencilla
+home_feat3_text	Ajuste la marca, el color y los textos en el panel o adapte las plantillas HTML y CSS.
+home_pages_eyebrow	Páginas
+home_pages_title	Institucional
+home_pages_link	Ver todas
+home_posts_eyebrow	Blog
+home_posts_title	Últimos artículos
+home_posts_link	Ver todos
+blog_eyebrow	Blog
+blog_lead	Artículos y novedades de la organización.
+blog_meta	{{date}} · {{author}}
+blog_read	Leer artículo
+archive_eyebrow	Archivo
+archive_meta	{{count}} artículo(s)
+archive_read	Leer
+page_eyebrow	Página
+page_back	← Volver al inicio
+post_eyebrow	Artículo
+post_back	← Volver al blog
+search_eyebrow	Búsqueda
+search_title	Buscar en el sitio
+search_placeholder	Escriba un término...
+search_button	Buscar
+search_pages	Páginas
+search_posts	Artículos
+search_empty	Nada encontrado.
+login_eyebrow	Acceso
+login_title	Iniciar sesión
+login_intro	Acceda con su cuenta para gestionar el contenido.
+login_email	Correo electrónico
+login_email_placeholder	usted@ejemplo.com
+login_password	Contraseña
+login_password_placeholder	Su contraseña
+login_submit	Entrar
+login_oidc	Entrar con proveedor externo
+login_back	← Volver al sitio
+login_invalid	Correo o contraseña inválidos.
+reset_eyebrow	Nueva contraseña
+reset_title	Restablecer contraseña
+reset_intro	Elija una contraseña de 12 a 1024 bytes. El enlace es de uso único y expira en 30 minutos.
+reset_password	Nueva contraseña
+reset_password2	Repita la contraseña
+reset_submit	Guardar contraseña
+reset_back	← Volver al inicio de sesión
+reset_invalid	Enlace inválido o expirado
+reset_error	La contraseña debe tener 12..1024 bytes y coincidir en ambos campos.
+t_or	ou
+forgot_eyebrow	Recuperar acceso
+forgot_title	¿Olvidó su contraseña?
+forgot_intro	Informe el correo de su cuenta. Si existe, enviaremos un enlace de restablecimiento válido por 30 minutos.
+forgot_email	Correo electrónico
+forgot_submit	Enviar enlace
+forgot_sent	Si el correo existe, enviaremos las instrucciones en breve.
+forgot_back	← Volver al inicio de sesión
+contact_eyebrow	Contacto
+contact_title	Hable con el equipo
+contact_intro	Envíe su mensaje; queda registrado para moderación en el panel.
+contact_name	Nombre
+contact_email	Correo electrónico
+contact_subject	Asunto (opcional)
+contact_body	Mensaje
+contact_submit	Enviar mensaje
+contact_sent	¡Mensaje recibido! Responderemos pronto.
+contact_error	Verifique los campos obligatorios e inténtelo de nuevo.
+contact_error_rate	Demasiados mensajes desde esta dirección. Inténtelo más tarde.
+footer_contact	Contacto
+login_2fa_eyebrow	Verificación en dos pasos
+login_2fa_title	Código del autenticador
+login_2fa_intro	Ingrese el código de 6 dígitos del autenticador o un código de recuperación.
+login_2fa_code	Código
+login_2fa_submit	Verificar
+login_2fa_invalid	Código inválido o sesión expirada.
+login_2fa_back	← Volver al inicio de sesión
+comments_title	Comentarios
+comments_empty	Aún no hay comentarios aprobados.
+comments_name	Nombre
+comments_email	Correo electrónico (opcional; no publicado)
+comments_body	Comentario
+comments_submit	Enviar comentario
+comments_note	Los comentarios se moderan antes de aparecer en el sitio.
+comments_ok	Comentario enviado y pendiente de moderación.
+comments_error	No se pudo enviar el comentario. Verifique los campos.
+comments_rate	Demasiados comentarios desde esta dirección. Inténtelo más tarde.

@@ -222,7 +222,12 @@ tooling/documentation validated; external audit complete before stable tag.
   keys pt-BR/en, `cms_admin_t`, inserted in admin handlers) with smoke checking
   an English validation error. Remaining non-accented/static handler messages
   (if any) stay in code; see docs/SPECS.
-- [ ] Additional locale catalogs beyond pt-BR/en.
+- [x] Third public locale `es`: `i18n/es.tsv` (100 public UI keys, pt-BR
+  fallback for missing keys), `/es` routes (home/blog/post/comments/page/
+  search/category/tag/contact), language switcher, `default_locale`/
+  `supported_locales` accept `es`, admin content translation ES tab; smoke
+  verifies Spanish UI/content translation. Admin panel remains pt-BR/en.
+- [ ] Additional locales beyond pt-BR/en/es and full Spanish admin catalog.
 - [x] Admin audit log storage + `/admin/audit` UI (last 100 actions).
 - [x] Audit retention setting `audit_retention_days` (default 90, 1..3650) and
   manual prune in `/admin/audit` (`cms.users` + CSRF, audited).
