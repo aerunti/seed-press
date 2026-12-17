@@ -106,7 +106,7 @@
 |---|---|---|
 | `GET /`, `/blog`, `/blog/:slug`, `/pages/:slug`, `/search`, `/category/:slug`, `/tag/:slug` | public CMS (default locale) | none |
 | `GET /en`, `/en/blog`, `/en/blog/:slug`, `/en/pages/:slug`, `/en/search`, `/en/category/:slug`, `/en/tag/:slug` (and `/pt-br/...`) | same handlers with locale prefix | none |
-| `GET /media/:name`, `/style.css`, `/admin-editor.js`, `/admin-media.js`, `/ga4-init.js`, `/favicon.svg`, `/sitemap.xml`, `/robots.txt` | public assets | none |
+| `GET /media/:name`, `/style.css`, `/admin-editor.js`, `/admin-media.js`, `/admin-theme-upload.js`, `/ga4-init.js`, `/favicon.svg`, `/sitemap.xml`, `/robots.txt` | public assets | none |
 | `GET/POST /login`, `GET/POST /login/2fa`, `POST /logout` | identity (2FA challenge handled in `main.sd` + `cms_login_2fa_page`) | public / signed-in + CSRF |
 | `GET/POST /forgot-password` | request reset email (generic response) | public |
 | `GET/POST /contact`, `/en/contact`, `/pt-br/contact` | public contact form + CSRF/antispam (handled in `main.sd` with `cms_contact_*`) | public (CSRF cookie) |

@@ -8,6 +8,19 @@
     </div>
   </div>
   {{#if error}}<p class="alert error">{{error}}</p>{{/if}}
+  <div class="surface form-card" style="margin-bottom:1.2rem">
+    <h2>Enviar tema (ZIP sem compressão, até 256 KB)</h2>
+    <p class="muted small">O ZIP deve conter <code>theme.toml</code> (name, version, description) e, opcionalmente, arquivos em <code>templates/</code> da allowlist (layout, home, page, post, blog, archive, search, login, forgot_password, reset_password, contact, login_2fa, style.css, admin_editor.js, admin_media.js, favicon.svg). Caminhos fora da allowlist, compressão, duplicados e zip bombs são rejeitados.</p>
+    <form id="theme-upload-form" method="post" action="/admin/themes" enctype="application/x-www-form-urlencoded">
+      <input type="hidden" name="csrf" value="{{csrf}}">
+      <input type="hidden" name="action" value="upload">
+      <input type="hidden" name="filedata" id="theme-filedata" value="">
+      <label>Slug do tema <small>minúsculas, números e hífen; não pode existir</small><input name="slug" maxlength="64" pattern="[a-z0-9-]+" required></label>
+      <label>Arquivo ZIP <input type="file" id="theme-file" accept=".zip,application/zip" required></label>
+      <p id="theme-upload-status" class="muted small"></p>
+      <div class="form-actions"><button class="btn" type="submit">Enviar tema</button></div>
+    </form>
+  </div>
   <div class="surface panel">
     <ul class="admin-list">
       {{#each theme}}<li>
@@ -26,3 +39,4 @@
     </ul>
   </div>
 </section>
+<script src="/admin-theme-upload.js"></script>

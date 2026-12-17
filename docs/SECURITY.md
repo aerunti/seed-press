@@ -250,6 +250,18 @@ components in `.refs`; query strings/paths still are not stored in the raw
 events, and no raw IP or full user-agent is stored. `.refs` is covered by the
 same retention compaction as the raw log.
 
+## Theme upload security note (2026-12-17)
+
+Only `cms.settings` + CSRF can upload/activate; uploads are parsed in memory
+with strict limits (256 KB total, ≤16 entries, stored method only, no
+encryption/descriptors/NUL/duplicates, bounded manifest fields) and an entry
+allowlist (`theme.toml` + fixed `templates/` names). Slugs are validated and
+existing theme directories cannot be overwritten. Files are written only after
+the whole archive validates; no archive extraction API/zip-slip is used, no
+network fetch. Upload is audited (`theme.upload`). Themes remain trusted local
+code/templates; admin access must be restricted. Post pages with comment forms
+are excluded from the public HTML cache to avoid caching CSRF tokens.
+
 ## Local theme security note (2026-12-17)
 
 Only trusted local operator files under `SEEDPRESS_THEMES_DIR` are loaded;

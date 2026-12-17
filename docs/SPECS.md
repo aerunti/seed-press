@@ -338,6 +338,20 @@ Implemented deviations/details from the target above:
   Public templates use `{{t_*}}` keys from the TSV catalogs; admin UI remains
   pt-BR for now.
 
+### Theme ZIP upload/validation (implemented 2026-12-17)
+
+- `/admin/themes` `action=upload` (`cms.settings` + CSRF) accepts hex-encoded
+  stored ZIP (max 256 KB, ≤16 entries, ≤60 KB/entry, no encryption/data
+  descriptors/duplicates/NUL) and validates slug `[a-z0-9-]{1,64}` (not
+  `default`, must not exist). Entries allowed: `theme.toml` + `templates/<name>`
+  for layout/home/page/post/blog/archive/search/login/forgot/reset/contact/
+  login_2fa/style.css/editor+media JS/favicon; absolute/traversal/backslash or
+  other paths rejected before writes. Manifest name/version/description bounds
+  validated; writes via `fs_write_text`, audits `theme.upload`; then normal
+  activation. `admin_theme_upload.js` encodes file to hex like media upload.
+- Public HTML cache store skips post pages containing a comment form CSRF token
+  (`name="post_id"`) so tokens/time proofs are never cached.
+
 ### External comment moderation API (v15, implemented 2026-12-17)
 
 - Migration `cms-comment-moderation-v15` adds `comment_moderation_url` and

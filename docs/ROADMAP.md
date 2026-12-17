@@ -244,8 +244,13 @@ tooling/documentation validated; external audit complete before stable tag.
   JSON POST with HMAC-SHA256 signature header, 3 s timeout, failures logged
   without blocking; smoke verifies local webhook receiver contact/comment
   events and signature. External integrations can subscribe via HTTP(S).
-- [ ] In-process PHP-style plugin API (add_action/filter equivalent), theme
-  upload/validation UI and public theme distribution registry/marketplace.
+- [x] Theme upload/validation UI: `/admin/themes` accepts uncompressed ZIP
+  theme packages (hex form data, max 256 KB, ≤16 entries, `theme.toml` +
+  allowlisted `templates/` names only; rejects traversal/backslash/duplicates/
+  NUL/compressed entries and existing slugs before writing); audit
+  `theme.upload`; smoke verifies upload/activate/override and rejections.
+- [ ] In-process PHP-style plugin API (add_action/filter equivalent) and
+  public theme distribution registry/marketplace.
 - [x] Operational docs: systemd unit example, Caddy/nginx TLS proxy examples,
   health/metrics/logs guidance, backup retention policy and restore drill
   procedures in `docs/DEPLOYMENT.md` (`tools/backup-drill.sh` verified).

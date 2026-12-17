@@ -108,6 +108,8 @@ pub fn cms_module_register(ref registry: WebModuleRegistry) -> bool {
       "/admin-editor.js", "cms.editor.js", "") ||
      !web_framework_registry_route_add(ref registry, "cms", "GET",
       "/admin-media.js", "cms.admin.media.js", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/admin-theme-upload.js", "cms.admin.theme.js", "") ||
      !web_framework_registry_route_add(ref registry, "cms", "GET", "/en",
       "cms.home", "") ||
      !web_framework_registry_route_add(ref registry, "cms", "GET", "/en/blog",
@@ -1311,6 +1313,8 @@ fn cms_cache_hit(request: HttpRequest, ref body: string) -> bool {
 pub fn cms_public_cache_store(request: HttpRequest, status: int,
     content_type: string, body: string) {
   if status != 200 || !cms_starts_with(content_type, "text/html") { return; }
+  // Pages carrying a per-form CSRF token/time proof (comments) must not be cached.
+  if cms_find_sub(body, "name=\"post_id\"", 0) >= 0 { return; }
   if request.method != "GET" || len(http_header_value(request.headers, "cookie")) > 0 { return; }
   if cms_find_sub(request.target, "?", 0) >= 0 { return; }
   let path = web_framework_request_path(request.target);
@@ -2431,6 +2435,14 @@ fn cms_public_admin_media_js() -> CmsReply {
   return cms_reply(200, "OK", "application/javascript; charset=utf-8", text);
 }
 
+fn cms_public_admin_theme_js() -> CmsReply {
+  let text = "";
+  if !cms_read_template("admin_theme_upload.js", ref text) {
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "JS indisponível");
+  }
+  return cms_reply(200, "OK", "application/javascript; charset=utf-8", text);
+}
+
 fn cms_public_ga4_js(conn: int) -> CmsReply {
   let provider = ""; let provider_id = "";
   cms_analytics_provider_values(conn, ref provider, ref provider_id);
@@ -2916,6 +2928,99 @@ fn cms_admin_themes(conn: int, csrf: string, error_text: string) -> CmsReply {
   return cms_reply(status, reason, "text/html; charset=utf-8", html);
 }
 
+fn cms_zip_u16(data: bytes, off: int) -> int {
+  return int(data[off]) + int(data[off + 1]) * 256;
+}
+
+fn cms_zip_u32(data: bytes, off: int) -> int {
+  return int(data[off]) + int(data[off + 1]) * 256 +
+      int(data[off + 2]) * 65536 + int(data[off + 3]) * 16777216;
+}
+
+fn cms_theme_template_name_allowed(name: string) -> bool {
+  return name == "layout.html" || name == "home.html" ||
+      name == "page.html" || name == "post.html" ||
+      name == "blog.html" || name == "archive.html" ||
+      name == "search.html" || name == "login.html" ||
+      name == "forgot_password.html" || name == "reset_password.html" ||
+      name == "contact.html" || name == "login_2fa.html" ||
+      name == "style.css" || name == "admin_editor.js" ||
+      name == "admin_media.js" || name == "favicon.svg";
+}
+
+fn cms_theme_entry_allowed(entry: string) -> bool {
+  if entry == "theme.toml" { return true; }
+  if !cms_starts_with(entry, "templates/") { return false; }
+  let name = entry[10..len(entry)];
+  if len(name) == 0 || len(name) > 80 { return false; }
+  return cms_theme_template_name_allowed(name);
+}
+
+fn cms_theme_zip_read(hex: string, ref paths: List[string],
+    ref contents: List[string], ref err_key: string) -> bool {
+  err_key = "admin_err_theme_zip";
+  if len(hex) == 0 || len(hex) > 524288 { return false; }
+  let norm = "";
+  if !cms_lower_hex(hex, ref norm) { return false; }
+  let count = len(norm) / 2;
+  if count == 0 || count > 262144 { return false; }
+  let data = buffer(count);
+  let decoded = 0;
+  if !text_hex_decode(norm, ref data, ref decoded) || decoded != count { return false; }
+  let pos = 0; let entries = 0;
+  while pos + 30 <= count && entries < 16 {
+    if int(data[pos]) != 80 || int(data[pos + 1]) != 75 ||
+       int(data[pos + 2]) != 3 || int(data[pos + 3]) != 4 { break; }
+    let flags = cms_zip_u16(data, pos + 6);
+    let method = cms_zip_u16(data, pos + 8);
+    let comp = cms_zip_u32(data, pos + 18);
+    let uncomp = cms_zip_u32(data, pos + 22);
+    let name_len = cms_zip_u16(data, pos + 26);
+    let extra_len = cms_zip_u16(data, pos + 28);
+    if (flags & 1) != 0 || flags != 0 && (flags & 2048) == 0 { return false; }
+    if method != 0 || comp != uncomp || comp > 60000 { return false; }
+    if name_len == 0 || name_len > 120 || pos + 30 + name_len + extra_len + comp > count {
+      return false;
+    }
+    let name_buf = buffer(name_len);
+    let i = 0;
+    while i < name_len { name_buf[i] = data[pos + 30 + i]; i = i + 1; }
+    let name = string_from_bytes(name_buf, name_len);
+    if cms_find_sub(name, "..", 0) >= 0 || cms_find_sub(name, "\\\\", 0) >= 0 ||
+       byte_at(name, 0) == 47 || !cms_theme_entry_allowed(name) {
+      err_key = "admin_err_theme_path";
+      return false;
+    }
+    let start = pos + 30 + name_len + extra_len;
+    let content_buf = buffer(comp);
+    i = 0;
+    while i < comp {
+      let b = int(data[start + i]);
+      if b == 0 { err_key = "admin_err_theme_zip"; return false; }
+      content_buf[i] = data[start + i];
+      i = i + 1;
+    }
+    let content = string_from_bytes(content_buf, comp);
+    let j = 0;
+    while j < len(paths) {
+      if get(ref paths, j) == name { err_key = "admin_err_theme_zip"; return false; }
+      j = j + 1;
+    }
+    push(ref paths, name);
+    push(ref contents, content);
+    entries = entries + 1;
+    pos = start + comp;
+  }
+  if entries == 0 { return false; }
+  let has_manifest = false;
+  let k = 0;
+  while k < len(paths) {
+    if get(ref paths, k) == "theme.toml" { has_manifest = true; }
+    k = k + 1;
+  }
+  return has_manifest;
+}
+
 fn cms_admin_themes_save(context: WebRequestContext, conn: int,
     have_csrf: bool, csrf: string, csrf_hash: string) -> CmsReply {
   let form = context.request.body;
@@ -2928,8 +3033,61 @@ fn cms_admin_themes_save(context: WebRequestContext, conn: int,
   if !cms_csrf_ok(context, have_csrf, csrf, csrf_hash, submitted) {
     return cms_reply(403, "Forbidden", "text/plain; charset=utf-8", "Invalid request");
   }
+  if action == "upload" {
+    if !cms_theme_slug_valid(slug) || slug == "default" {
+      return cms_admin_themes(conn, csrf, cms_admin_t(conn, "admin_err_theme_manifest"));
+    }
+    let hex = "";
+    if !cms_required_field(form, "filedata", ref hex) {
+      return cms_admin_themes(conn, csrf, cms_admin_t(conn, "admin_err_theme_zip"));
+    }
+    let theme_root = cms_themes_dir() + "/" + slug;
+    if fs_exists(theme_root) {
+      return cms_admin_themes(conn, csrf, cms_admin_t(conn, "admin_err_theme_exists"));
+    }
+    let paths = List[string](); let contents = List[string]();
+    let err_key = "";
+    if !cms_theme_zip_read(hex, ref paths, ref contents, ref err_key) {
+      return cms_admin_themes(conn, csrf, cms_admin_t(conn, err_key));
+    }
+    let manifest = ""; let idx_manifest = -1;
+    let mi = 0;
+    while mi < len(paths) {
+      if get(ref paths, mi) == "theme.toml" { manifest = get(ref contents, mi); idx_manifest = mi; }
+      mi = mi + 1;
+    }
+    let tname = ""; let tversion = ""; let tdesc = "";
+    let _f1 = cms_toml_field(manifest, "name", ref tname);
+    let _f2 = cms_toml_field(manifest, "version", ref tversion);
+    let _f3 = cms_toml_field(manifest, "description", ref tdesc);
+    if len(tname) == 0 || len(tname) > 120 || len(tversion) == 0 ||
+       len(tversion) > 40 || len(tdesc) > 500 {
+      return cms_admin_themes(conn, csrf, cms_admin_t(conn, "admin_err_theme_manifest"));
+    }
+    let _mk1 = fs_mkdir(cms_themes_dir());
+    let mk_slug = fs_mkdir(theme_root);
+    if mk_slug < 0 {
+      return cms_admin_themes(conn, csrf, cms_admin_t(conn, "admin_err_theme_exists"));
+    }
+    let _mk2 = fs_mkdir(theme_root + "/templates");
+    let wi = 0; let write_failed = false;
+    while wi < len(paths) {
+      let p = get(ref paths, wi);
+      let dest = theme_root + "/" + p;
+      match fs_write_text(dest, get(ref contents, wi)) {
+        Result.Ok(sz) => { }
+        Result.Err(e) => { write_failed = true; }
+      }
+      wi = wi + 1;
+    }
+    if write_failed {
+      return cms_admin_themes(conn, csrf, cms_admin_t(conn, "admin_err_theme_zip"));
+    }
+    let _a = cms_audit(conn, context.user_id, "theme.upload", "theme", 0, slug);
+    return cms_redirect("/admin/themes");
+  }
   if action != "activate" || !cms_theme_slug_valid(slug) {
-    return cms_admin_themes(conn, csrf, cms_admin_t(conn, "admin_err_054"));
+    return cms_admin_themes(conn, csrf, cms_admin_t(conn, "admin_err_008"));
   }
   if slug != "default" {
     let manifest_path = cms_themes_dir() + "/" + slug + "/theme.toml";
@@ -7300,6 +7458,8 @@ pub fn cms_handler_known(handler: string) -> bool {
   return handler == "cms.home" || handler == "cms.blog" ||
       handler == "cms.post" || handler == "cms.page" ||
       handler == "cms.css" || handler == "cms.ga4.js" || handler == "cms.editor.js" ||
+      handler == "cms.admin.theme.js" ||
+      handler == "cms.admin.media.js" ||
       handler == "cms.admin.media.js" ||
       handler == "cms.media" || handler == "cms.favicon" ||
       handler == "cms.sitemap" || handler == "cms.robots" ||
@@ -7360,6 +7520,7 @@ pub fn cms_handle(handler: string, context: WebRequestContext, conn: int,
   if handler == "cms.ga4.js" { return cms_public_ga4_js(conn); }
   if handler == "cms.editor.js" { return cms_public_editor_js(); }
   if handler == "cms.admin.media.js" { return cms_public_admin_media_js(); }
+  if handler == "cms.admin.theme.js" { return cms_public_admin_theme_js(); }
   if handler == "cms.favicon" { return cms_public_favicon(); }
   if handler == "cms.sitemap" { return cms_public_sitemap(conn); }
   if handler == "cms.robots" { return cms_public_robots(conn); }

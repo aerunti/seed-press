@@ -127,7 +127,10 @@ rejected after use, expiry or account deactivation.
 - **Local themes**: `/admin/themes` (`cms.settings`) lists `default` plus
   directories under `themes/<slug>/` containing `theme.toml` and optional
   `templates/` overrides; activate with the button (CSRF, audited, caches
-  invalidated). Restart also reloads `theme_slug` from settings.
+  invalidated). Restart also reloads `theme_slug` from settings. Upload a new
+  theme as an uncompressed ZIP (≤256 KB: `theme.toml` + allowlisted
+  `templates/` files) with a new slug; traversal/compressed/duplicate packages
+  are rejected before writing.
 - **Audit retention**: `/admin/audit` (`cms.users`) lists the last 100 actions
   and lets administrators save `audit_retention_days` (1..3650) and prune older
   rows with CSRF; both actions are audited.

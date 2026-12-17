@@ -408,3 +408,7 @@ admin_err_062	Nenhum 2FA pendente
 admin_err_notify	E-mail de notificação de comentários inválido
 admin_ui_ga4	GA4 (Google Analytics 4)
 admin_err_hook	Configuração de webhook inválida
+admin_err_theme_zip	Pacote de tema inválido (use ZIP sem compressão, máximo 256 KB)
+admin_err_theme_path	Caminho ou arquivo não permitido no tema
+admin_err_theme_exists	Já existe um tema com este slug
+admin_err_theme_manifest	Manifesto theme.toml inválido

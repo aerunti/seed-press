@@ -315,3 +315,18 @@ auto-approved emits `comment.approved`. Smoke runs `tools/hook_test_server.py`
 with `/moderation` returning spam for bodies containing SPAM and verifies a
 spam comment is stored hidden, absent publicly, visible/deletable in admin.
 Public cached/dynamic load paths unchanged.
+
+## Note — secure theme ZIP upload (2026-12-17)
+
+`/admin/themes` (and `/admin-themes-upload.js` file-reader helper) can upload a
+`theme.toml` theme package as an uncompressed (stored) ZIP via hex-encoded
+form data, max 256 KB, ≤16 entries, ≤60 KB/entry, slug validated and must not
+already exist. Only `theme.toml` and allowlisted `templates/` names (layout,
+home, page, post, blog, archive, search, login/forgot/reset/contact/2fa,
+style.css, editor/media JS, favicon) are accepted; absolute paths, `..`,
+backslashes, duplicate entries, NUL bytes, encrypted/compressed entries and
+manifest bounds are rejected before any file is written. Smoke verifies valid
+upload/activation/override, path traversal rejection, compressed ZIP rejection
+and duplicate slug rejection. Post pages rendering a comment form (CSRF token)
+are excluded from public HTML caching (cache store skips pages with
+`name="post_id"`); home cached/dynamic load paths unchanged.

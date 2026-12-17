@@ -74,6 +74,19 @@ cp -a i18n/. "$WORK/i18n/"
 cp "$WORK/templates/home.html" "$WORK/themes/dark/templates/home.html"
 printf '\n<p id="theme-marker">Dark theme active</p>\n' >> "$WORK/themes/dark/templates/home.html"
 printf 'name = "Tema Escuro Teste"\nversion = "1.2.3"\ndescription = "Tema local de teste"\n' > "$WORK/themes/dark/theme.toml"
+python3 - "$WORK" << 'PY'
+import sys, zipfile, pathlib
+w = pathlib.Path(sys.argv[1])
+home = (w / "templates" / "home.html").read_text(encoding="utf-8")
+with zipfile.ZipFile(w / "upload.zip", "w", zipfile.ZIP_STORED) as z:
+    z.writestr("theme.toml", 'name = "Uploaded Theme"\nversion = "1.0.0"\ndescription = "Upload test"\n')
+    z.writestr("templates/home.html", home + '\n<p id="uploaded-theme">Uploaded theme active</p>\n')
+with zipfile.ZipFile(w / "evil.zip", "w", zipfile.ZIP_STORED) as z:
+    z.writestr("theme.toml", 'name = "Evil"\nversion = "1.0.0"\n')
+    z.writestr("../evil.txt", "nope")
+with zipfile.ZipFile(w / "compressed.zip", "w", zipfile.ZIP_DEFLATED) as z:
+    z.writestr("theme.toml", 'name = "Compressed"\nversion = "1.0.0"\n')
+PY
 ./build/seedpress migrate "$CONN" >/dev/null || fail "migrate failed"
 printf 'seedpress-smoke-pass\n' | ./build/auth-bootstrap "$CONN" admin@example.test Admin admin >/dev/null || fail "bootstrap admin failed"
 printf 'seedpress-smoke-pass\n' | ./build/auth-bootstrap "$CONN" editor@example.test Editor editor >/dev/null || fail "bootstrap editor failed"
@@ -637,6 +650,34 @@ grep -q '"event": "comment.pending"' "$WORK/hook.log" && grep -q 'Leitor Teste' 
 grep -q 'X-SeedPress-Signature\|"signature": "sha256=' "$WORK/hook.log" || fail "webhook signature missing"
 grep -q 'sha256=' "$WORK/hook.log" || fail "webhook HMAC signature missing"
 
+# ---- secure theme ZIP upload/validation --------------------------------
+THEME_HEX=$(python3 -c 'import sys;print(open(sys.argv[1],"rb").read().hex())' "$WORK/upload.zip")
+expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/themes" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'action=upload' --data-urlencode 'slug=uploaded' \
+  --data-urlencode "filedata=$THEME_HEX"
+expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/themes"
+grep -q 'Uploaded Theme' "$WORK/body" || fail "uploaded theme not listed"
+expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/themes" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'action=activate' --data-urlencode 'slug=uploaded'
+expect_code 200 "http://127.0.0.1:$PORT/"
+grep -q 'Uploaded theme active' "$WORK/body" || fail "uploaded theme override not rendered"
+EVIL_HEX=$(python3 -c 'import sys;print(open(sys.argv[1],"rb").read().hex())' "$WORK/evil.zip")
+expect_code 422 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/themes" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'action=upload' --data-urlencode 'slug=evil-theme' \
+  --data-urlencode "filedata=$EVIL_HEX"
+grep -q 'Caminho ou arquivo não permitido' "$WORK/body" || fail "theme path traversal not rejected"
+[ ! -d "$WORK/themes/evil-theme" ] || fail "rejected theme directory created"
+COMP_HEX=$(python3 -c 'import sys;print(open(sys.argv[1],"rb").read().hex())' "$WORK/compressed.zip")
+expect_code 422 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/themes" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'action=upload' --data-urlencode 'slug=compressed' \
+  --data-urlencode "filedata=$COMP_HEX"
+grep -q 'Pacote de tema inválido' "$WORK/body" || fail "compressed theme zip not rejected"
+expect_code 422 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/themes" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'action=upload' --data-urlencode 'slug=uploaded' \
+  --data-urlencode "filedata=$THEME_HEX"
+grep -q 'Já existe um tema' "$WORK/body" || fail "duplicate theme slug not rejected"
+expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/themes" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'action=activate' --data-urlencode 'slug=default'
 # ---- template/i18n shared cache + public cache store/bump/prune -----------
 expect_code 200 "http://127.0.0.1:$PORT/en/search?q=SeedPress"
 grep -q 'Sitemap' "$WORK/body" || fail "english template/i18n not rendered"
@@ -712,5 +753,5 @@ stored_body=$(sql "select body from seedpress_pages where slug='equipe-renomeada
 printf '%s' "$stored_body" | grep -q '\*\*dedicada\*\*' || fail "markdown not stored in database"
 {
   echo "seedpress-smoke-test $(date -Is) ok"
-  echo "public + i18n(content/UI/routing/pt-BR/en) + SEO/sitemap/robots + settings/theme + lifecycle(markdown/preview/revisions/trash/schedule/301) + taxonomies/search/menu + media + RBAC(users/reset) + XSS/CSRF + analytics(filters/export/retention/utm)/audit(retention)/2fa(recovery/reset) + import(json/wxr/markdown) + contact(csrf/antispam/moderation) + comments(moderated/antispam/external-api) + themes(activate/override) + hooks(webhook) + admin_i18n(en/errors) + ga4(snippet/csp) + cache(html/template/i18n)/prune + export + DB persistence"
+  echo "public + i18n(content/UI/routing/pt-BR/en) + SEO/sitemap/robots + settings/theme + lifecycle(markdown/preview/revisions/trash/schedule/301) + taxonomies/search/menu + media + RBAC(users/reset) + XSS/CSRF + analytics(filters/export/retention/utm)/audit(retention)/2fa(recovery/reset) + import(json/wxr/markdown) + contact(csrf/antispam/moderation) + comments(moderated/antispam/external-api) + themes(activate/override/upload) + hooks(webhook) + admin_i18n(en/errors) + ga4(snippet/csp) + cache(html/template/i18n)/prune + export + DB persistence"
 } | tee "$ROOT/build/smoke-latest.txt"
