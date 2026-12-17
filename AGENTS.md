@@ -55,6 +55,9 @@ Read this file before working on SeedPress.
 - Templates/i18n use the shared-memory slot cache; keep slot names bounded,
   bump via `cms_cache_bump()` on invalidating mutations, and fall back to disk
   on overflow. Never cache request-specific/user content in shared slots.
+- External analytics: stays off by default; only allowlisted provider IDs and
+  fixed origins in CSP; keep consent/LGPD docs current; never inject arbitrary
+  script URLs. UTM/referrer storage keeps only sanitized components/host.
 - Themes: only trusted local files under `SEEDPRESS_THEMES_DIR`; keep theme
   slug validation/path allowlist, activation under `cms.settings` + CSRF and
   cache bump; never add archive upload/extraction without a new security review.

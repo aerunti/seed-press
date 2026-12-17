@@ -93,8 +93,8 @@ Analytics filters/export/retention/compaction are implemented too. Still
 2FA TOTP and audit retention are implemented too. Local theme packages are
 implemented too. Still pending from this PRD: comments, admin-UI full catalog
 translation, additional locales beyond pt-BR/en, runtime plugin/hook API and
-theme marketplace, referrer/UTM and external analytics snippet, external
-security audit and production validation.
+theme marketplace, GA4 external snippet, external security audit and
+production validation.
 
 ## 4. Competitive comparison (qualitative)
 

@@ -168,7 +168,10 @@ tokens secret/short-lived. Login has persistent per-IP throttling.
    (`analytics_retention_days`, migration `cms-settings-v5`), dashboard
    compaction and `build/seedpress analytics-compact [days]` /
    `tools/analytics-compact.sh` (`analytics_rollup` preserves `.days` summaries
-   and drops old raw lines). Referrer/UTM/external snippets are not implemented.
+   and drops old raw lines). UTM source/medium/campaign + referrer host are
+   recorded to `.refs` and shown/exported (sources/referrers/campaigns);
+   Plausible/Umami optional snippet in settings (off by default, CSP origin
+   only when enabled, consent/LGPD documented). GA4 not implemented.
 
 ## Build, run, test
 
@@ -190,7 +193,8 @@ Password must be 12..1024 bytes from stdin. Set `site_url` in `/admin/settings`
 to the public origin so canonical/OG/sitemap/reset links are correct. Current
 verified baseline: smoke passes full P0/i18n/import/cache flow including
 contact form (CSRF/honeypot/time trap/rate limit/moderation), analytics
-filters/export/retention/compaction, 2FA TOTP login challenge, audit
+filters/export/retention/compaction/UTM+referrer and external snippet/CSP,
+2FA TOTP login challenge, audit
 retention/prune and local theme activation/override, and template/i18n cache
 invalidation; SMTP E2E
 (`tools/smtp-test.sh`) passes; backup drill ok;
@@ -246,9 +250,9 @@ delta/earlier runs documented in `docs/LOAD_TEST.md`).
 ## Known limitations / pending roadmap
 
 Comments, admin UI catalog translation, RSS/privacy helpers, runtime plugin/
-hook API and theme marketplace, media post-processing/malware scan, referrer/
-UTM and external analytics snippet, contact e-mail notifications, external
-security audit and production validation. Markdown subset has no raw HTML, tables, footnotes or image
+hook API and theme marketplace, media post-processing/malware scan, GA4
+external snippet, contact e-mail notifications, external security audit and
+production validation. Markdown subset has no raw HTML, tables, footnotes or image
 resizing. SMTP reset delivery is wired via env (`SEEDPRESS_SMTP_*`, implicit
 TLS only, CA file) and verified end-to-end by `tools/smtp-test.sh`;
 `/admin/import` supports JSON/WXR/Markdown front matter; reset links remain
