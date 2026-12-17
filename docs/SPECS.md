@@ -338,6 +338,20 @@ Implemented deviations/details from the target above:
   Public templates use `{{t_*}}` keys from the TSV catalogs; admin UI remains
   pt-BR for now.
 
+### External comment moderation API (v15, implemented 2026-12-17)
+
+- Migration `cms-comment-moderation-v15` adds `comment_moderation_url` and
+  `comment_moderation_secret` (URL validated http(s) ≤500, secret ≤200).
+- `cms_comment_moderate` POSTs `{"event":"comment.moderate","time","data":
+  {post_id,post_slug,post_title,author,email,body}}` with optional HMAC-SHA256
+  `X-SeedPress-Signature` (3 s timeout, IPv4 HTTP/HTTPS like hooks). Parses
+  bounded JSON response `{"action":"approve|spam|pending"}`: `approved` inserts
+  directly approved, `spam` inserts status `spam` (hidden publicly, visible in
+  `/admin/comments`), `pending`/non-2xx/timeout/malformed fail open to
+  `pending`. Notification e-mail/webhook fire only for pending; auto-approved
+  emits `comment.approved`. Smoke uses `tools/hook_test_server.py /moderation`
+  returning spam for SPAM bodies and verifies storage/visibility/delete.
+
 ### Contact SMTP notification (v14, implemented 2026-12-17)
 
 - Migration `cms-contact-notify-v14` inserts setting `contact_notify_email=''`.

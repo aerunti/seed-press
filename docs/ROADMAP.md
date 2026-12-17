@@ -201,8 +201,14 @@ tooling/documentation validated; external audit complete before stable tag.
   publicly; smoke covers the flow. Optional comment notification e-mail uses
   the configured SMTP (`comment_notify_email`, `tools/smtp-test.sh`); optional
   contact notification uses `contact_notify_email` (migration
-  `cms-contact-notify-v14`, `tools/smtp-test.sh`). External comment
-  integrations (Akismet/Disqus/etc.) not implemented.
+  `cms-contact-notify-v14`, `tools/smtp-test.sh`).
+- [x] External comment moderation API (generic webhook): settings
+  `comment_moderation_url`/`comment_moderation_secret` (migration
+  `cms-comment-moderation-v15`), POST JSON `comment.moderate` with optional
+  HMAC-SHA256 signature, response `action=approve|spam|pending` controls stored
+  status (spam hidden; errors fail open to pending); smoke verifies spam
+  handling. Vendor-specific Akismet/Disqus clients are not bundled — use a
+  small adapter endpoint if needed.
 - [x] Content i18n: pt-BR/en public UI catalogs, locale-prefixed routes
   (`/en`, `/pt-br`), page/post translation tables + admin locale editing,
   localized lists/search/sitemap and language switcher.
