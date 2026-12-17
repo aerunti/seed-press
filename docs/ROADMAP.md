@@ -207,10 +207,12 @@ tooling/documentation validated; external audit complete before stable tag.
   across all `admin_*.html` templates, translated status/range labels and
   editor alert messages via data attributes; settings select; smoke switches
   to English and verifies dashboard/settings/analytics/security/messages/
-  import/themes/audit/page form). Admin handler validation/error strings remain
-  Portuguese (outside template catalog).
-- [ ] Additional locale catalogs beyond pt-BR/en and translate remaining
-  handler-side validation/error messages into the TSV catalog.
+  import/themes/audit/page form).
+- [x] Admin handler validation/error messages moved to catalog (`admin_err_*`
+  keys pt-BR/en, `cms_admin_t`, inserted in admin handlers) with smoke checking
+  an English validation error. Remaining non-accented/static handler messages
+  (if any) stay in code; see docs/SPECS.
+- [ ] Additional locale catalogs beyond pt-BR/en.
 - [x] Admin audit log storage + `/admin/audit` UI (last 100 actions).
 - [x] Audit retention setting `audit_retention_days` (default 90, 1..3650) and
   manual prune in `/admin/audit` (`cms.users` + CSRF, audited).

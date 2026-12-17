@@ -343,3 +343,65 @@ admin_comments_moderated	Moderado
 admin_comments_pending_note	Pendente
 admin_comments_approved_note	Aprovado
 admin_ui_comments_nav	Comentários
+admin_err_001	2FA já está ativado
+admin_err_002	2FA não está ativado
+admin_err_003	Arquivo inválido.
+admin_err_004	Arquivo muito grande (máximo 500 KB).
+admin_err_005	Ação inválida
+admin_err_006	Campos inválidos
+admin_err_007	Campos obrigatórios ausentes
+admin_err_008	Configurações inválidas (tema, URL ou fonte)
+admin_err_009	Conteúdo indisponível
+admin_err_010	Conteúdo não encontrado
+admin_err_011	Conteúdo vazio ou acima de 500 KB
+admin_err_012	Código 2FA inválido
+admin_err_013	Dados inválidos
+admin_err_014	Dados inválidos (senha 12..1024 bytes; papel admin/editor).
+admin_err_015	Falha ao atualizar comentário
+admin_err_016	Falha ao excluir mídia
+admin_err_017	Falha ao gerar códigos
+admin_err_018	Falha ao gerar link de redefinição.
+admin_err_019	Falha ao renderizar as configurações
+admin_err_020	Falha ao renderizar o formulário
+admin_err_021	Falha ao revogar sessões.
+admin_err_022	Falha ao salvar mídia
+admin_err_023	Falha ao salvar retenção
+admin_err_024	Formato inválido
+admin_err_025	Formato não reconhecido (use JSON, WXR ou Markdown)
+admin_err_026	ID/domínio do analytics externo inválido
+admin_err_027	Idioma do admin inválido (pt-BR ou en)
+admin_err_028	Idiomas inválidos (use pt-BR,en; padrão deve estar na lista)
+admin_err_029	Label ou caminho inválidos (use /caminho)
+admin_err_030	Link de redefinição gerado (válido por 30 minutos, uso único). Copie e envie ao usuário; ele não será mostrado novamente.
+admin_err_031	Locale inválido
+admin_err_032	Mídia não encontrada
+admin_err_033	Nome/descrição inválidos
+admin_err_034	Não desative sua própria conta.
+admin_err_035	Não foi possível criar o usuário (e-mail duplicado?).
+admin_err_036	Não foi possível salvar
+admin_err_037	Não foi possível salvar a tradução
+admin_err_038	Não foi possível salvar as configurações
+admin_err_039	Não foi possível salvar o item
+admin_err_040	Não é possível desativar o último admin ativo.
+admin_err_041	Não é possível remover o último admin ativo.
+admin_err_042	Papel inválido.
+admin_err_043	Parâmetros inválidos
+admin_err_044	Posição inválida
+admin_err_045	Provedor de analytics externo inválido (off, plausible, umami)
+admin_err_046	Publicação inválida
+admin_err_047	Retenção inválida (use 1..365 dias)
+admin_err_048	Retenção inválida (use 1..3650 dias)
+admin_err_049	Revisão não encontrada
+admin_err_050	Salve o conteúdo padrão antes da tradução
+admin_err_051	Slug inválido
+admin_err_052	Status inválido.
+admin_err_053	Tema local não encontrado
+admin_err_054	Tema ou ação inválidos
+admin_err_055	Tipo de arquivo não permitido (use PNG, JPEG, GIF, WebP ou PDF).
+admin_err_056	Tipo inválido
+admin_err_057	Use /admin/security com um código atual para alterar seu próprio 2FA.
+admin_err_058	Usuário criado, mas falhou atribuir papel.
+admin_err_059	Usuário não encontrado.
+admin_err_060	Valor inválido para comentários (0 ou 1)
+admin_err_061	id inválido
+admin_err_062	Nenhum 2FA pendente

@@ -574,6 +574,34 @@ fn cms_base_admin_context(conn: int, ref keys: List[string],
   return true;
 }
 
+fn cms_ui_lookup_key(locale: string, key: string) -> string {
+  let filename = locale + ".tsv";
+  let text = "";
+  if !cms_shared_cache_read("i18n:" + filename,
+      cms_i18n_dir() + "/" + filename, ref text) {
+    return "";
+  }
+  let lines = text_lines(text);
+  let i = 0;
+  while i < len(lines) {
+    let line = get(ref lines, i);
+    if len(line) > 0 && byte_at(line, 0) != 35 {
+      let tab = cms_find_sub(line, "\t", 0);
+      if tab > 0 && line[0..tab] == key {
+        return line[tab + 1..len(line)];
+      }
+    }
+    i = i + 1;
+  }
+  return "";
+}
+
+pub fn cms_admin_t(conn: int, key: string) -> string {
+  let value = cms_ui_lookup_key(cms_admin_locale(conn), key);
+  if len(value) == 0 { value = cms_ui_lookup_key("pt-BR", key); }
+  return value;
+}
+
 fn cms_supported_locales(conn: int, ref out: List[string]) -> bool {
   let raw = cms_setting_get(conn, "supported_locales", "pt-BR,en");
   let start = 0; let i = 0;
@@ -2320,7 +2348,7 @@ fn cms_admin_dashboard(conn: int, csrf: string) -> CmsReply {
   let values = List[string]();
   if !cms_base_admin_context(conn, ref keys, ref values) {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
-        "Conteúdo indisponível");
+        cms_admin_t(conn, "admin_err_009"));
   }
   let params = List[DbValue]();
   let pages = pgf_run(conn,
@@ -2331,7 +2359,7 @@ fn cms_admin_dashboard(conn: int, csrf: string) -> CmsReply {
       params);
   if !db_result_ok(ref pages) || !db_result_ok(ref posts) {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
-        "Conteúdo indisponível");
+        cms_admin_t(conn, "admin_err_009"));
   }
   let i = 0;
   while i < db_result_row_count(ref pages) {
@@ -2379,7 +2407,7 @@ fn cms_admin_dashboard(conn: int, csrf: string) -> CmsReply {
       params);
   if !db_result_ok(ref dpages) || !db_result_ok(ref dposts) {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
-        "Conteúdo indisponível");
+        cms_admin_t(conn, "admin_err_009"));
   }
   let trash_count = db_result_row_count(ref dpages) + db_result_row_count(ref dposts);
   i = 0;
@@ -2435,7 +2463,7 @@ fn cms_admin_form(conn: int, kind: string, id: int, locale: string, csrf: string
   let values = List[string]();
   if !cms_base_admin_context(conn, ref keys, ref values) {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
-        "Conteúdo indisponível");
+        cms_admin_t(conn, "admin_err_009"));
   }
   let default_locale = cms_default_locale(conn);
   if !cms_locale_valid(locale) { locale = default_locale; }
@@ -2568,14 +2596,14 @@ fn cms_admin_form(conn: int, kind: string, id: int, locale: string, csrf: string
     push(ref keys, "categories"); push(ref values, categories);
     push(ref keys, "tags"); push(ref values, tags);
     if !cms_add_media_options(conn, featured_media_id, ref keys, ref values) {
-      return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+      return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_009"));
     }
     template = "admin_post_form.html";
   }
   let content = "";
   if !cms_render_template(template, keys, values, ref content) {
     return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8",
-        "Falha ao renderizar o formulário");
+        cms_admin_t(conn, "admin_err_020"));
   }
   let html = "";
   if !cms_layout_render(content, keys, values, ref html) {
@@ -2617,7 +2645,7 @@ fn cms_toml_field(text: string, key: string, ref value: string) -> bool {
 fn cms_admin_themes(conn: int, csrf: string, error_text: string) -> CmsReply {
   let keys = List[string](); let values = List[string]();
   if !cms_base_admin_context(conn, ref keys, ref values) {
-    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_009"));
   }
   let active = cms_setting_get(conn, "theme_slug", "default");
   if !cms_theme_slug_valid(active) { active = "default"; }
@@ -2690,13 +2718,13 @@ fn cms_admin_themes_save(context: WebRequestContext, conn: int,
   if !cms_required_field(form, "csrf", ref submitted) ||
      !cms_required_field(form, "action", ref action) ||
      !cms_required_field(form, "slug", ref slug) {
-    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Campos obrigatórios ausentes");
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_007"));
   }
   if !cms_csrf_ok(context, have_csrf, csrf, csrf_hash, submitted) {
     return cms_reply(403, "Forbidden", "text/plain; charset=utf-8", "Invalid request");
   }
   if action != "activate" || !cms_theme_slug_valid(slug) {
-    return cms_admin_themes(conn, csrf, "Tema ou ação inválidos");
+    return cms_admin_themes(conn, csrf, cms_admin_t(conn, "admin_err_054"));
   }
   if slug != "default" {
     let manifest_path = cms_themes_dir() + "/" + slug + "/theme.toml";
@@ -2705,7 +2733,7 @@ fn cms_admin_themes_save(context: WebRequestContext, conn: int,
       Result.Ok(value) => { exists = true; }
       Result.Err(error) => { exists = false; }
     }
-    if !exists { return cms_admin_themes(conn, csrf, "Tema local não encontrado"); }
+    if !exists { return cms_admin_themes(conn, csrf, cms_admin_t(conn, "admin_err_053")); }
   }
   if !cms_setting_set(conn, "theme_slug", slug) {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Falha ao ativar tema");
@@ -2720,7 +2748,7 @@ fn cms_admin_settings(conn: int, csrf: string, error_text: string) -> CmsReply {
   let values = List[string]();
   if !cms_base_admin_context(conn, ref keys, ref values) {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
-        "Conteúdo indisponível");
+        cms_admin_t(conn, "admin_err_009"));
   }
   push(ref keys, "csrf"); push(ref values, csrf);
   push(ref keys, "error"); push(ref values, error_text);
@@ -2756,7 +2784,7 @@ fn cms_admin_settings(conn: int, csrf: string, error_text: string) -> CmsReply {
   let content = "";
   if !cms_render_template("admin_settings.html", keys, values, ref content) {
     return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8",
-        "Falha ao renderizar as configurações");
+        cms_admin_t(conn, "admin_err_019"));
   }
   let html = "";
   if !cms_layout_render(content, keys, values, ref html) {
@@ -3002,7 +3030,7 @@ fn cms_admin_page_save(context: WebRequestContext, conn: int,
      !cms_required_field(form, "slug", ref slug) ||
      !cms_required_field(form, "title", ref title) ||
      !cms_required_field(form, "body", ref body) {
-    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Campos obrigatórios ausentes");
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_007"));
   }
   if !cms_optional_field(form, "published", ref published_raw) ||
      !cms_optional_field(form, "meta_title", ref meta_title) ||
@@ -3010,19 +3038,19 @@ fn cms_admin_page_save(context: WebRequestContext, conn: int,
      !cms_optional_field(form, "og_image", ref og_image) ||
      !cms_optional_field(form, "publish_at", ref publish_at_raw) ||
      !cms_optional_field(form, "locale", ref locale_raw) {
-    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Campos inválidos");
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_006"));
   }
   let default_locale = cms_default_locale(conn);
   let locale = default_locale;
   if len(locale_raw) > 0 {
     if !cms_locale_valid(locale_raw) {
-      return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Locale inválido");
+      return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_031"));
     }
     locale = locale_raw;
   }
   if published_raw == "1" { published = 1; }
   if published == 1 && published_raw != "1" && published_raw != "0" && len(published_raw) > 0 {
-    return cms_reply(422, "Unprocessable Entity", "text/plain; charset=utf-8", "Publicação inválida");
+    return cms_reply(422, "Unprocessable Entity", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_046"));
   }
   if !cms_csrf_ok(context, have_csrf, csrf, csrf_hash, submitted) {
     return cms_reply(403, "Forbidden", "text/plain; charset=utf-8", "Invalid request");
@@ -3032,20 +3060,20 @@ fn cms_admin_page_save(context: WebRequestContext, conn: int,
   if !cms_parse_id(id_raw, ref id) ||
      len(title) == 0 || len(title) > CMS_TITLE_MAX || len(body) > CMS_BODY_MAX ||
      len(meta_title) > 200 || len(meta_description) > 500 {
-    return cms_admin_form(conn, "page", id, locale, csrf, "Dados inválidos");
+    return cms_admin_form(conn, "page", id, locale, csrf, cms_admin_t(conn, "admin_err_013"));
   }
   if locale != default_locale {
     if id <= 0 || len(slug) > CMS_SLUG_MAX {
-      return cms_admin_form(conn, "page", id, locale, csrf, "Salve o conteúdo padrão antes da tradução");
+      return cms_admin_form(conn, "page", id, locale, csrf, cms_admin_t(conn, "admin_err_050"));
     }
     if !cms_save_page_translation(conn, id, locale, title, body, meta_title, meta_description, context.user_id) {
-      return cms_admin_form(conn, "page", id, locale, csrf, "Não foi possível salvar a tradução");
+      return cms_admin_form(conn, "page", id, locale, csrf, cms_admin_t(conn, "admin_err_037"));
     }
     return cms_redirect("/admin/pages/edit?id=" + str(id) + "&locale=" + locale);
   }
   if !cms_slug_valid(slug) || !cms_asset_url_valid(og_image) ||
      !cms_parse_datetime_local(publish_at_raw, ref publish_epoch) {
-    return cms_admin_form(conn, "page", id, locale, csrf, "Dados inválidos");
+    return cms_admin_form(conn, "page", id, locale, csrf, cms_admin_t(conn, "admin_err_013"));
   }
   match cms_save_page(conn, id, slug, title, body, published, publish_epoch,
       meta_title, meta_description, og_image, context.user_id) {
@@ -3068,7 +3096,7 @@ fn cms_admin_post_save(context: WebRequestContext, conn: int,
      !cms_required_field(form, "title", ref title) ||
      !cms_required_field(form, "excerpt", ref excerpt) ||
      !cms_required_field(form, "body", ref body) {
-    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Campos obrigatórios ausentes");
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_007"));
   }
   if !cms_optional_field(form, "published", ref published_raw) ||
      !cms_optional_field(form, "meta_title", ref meta_title) ||
@@ -3079,20 +3107,20 @@ fn cms_admin_post_save(context: WebRequestContext, conn: int,
      !cms_optional_field(form, "categories", ref categories) ||
      !cms_optional_field(form, "tags", ref tags) ||
      !cms_optional_field(form, "locale", ref locale_raw) {
-    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Campos inválidos");
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_006"));
   }
   let default_locale = cms_default_locale(conn);
   let locale = default_locale;
   if len(locale_raw) > 0 {
     if !cms_locale_valid(locale_raw) {
-      return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Locale inválido");
+      return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_031"));
     }
     locale = locale_raw;
   }
   let published = 0;
   if published_raw == "1" { published = 1; }
   else if len(published_raw) > 0 && published_raw != "0" {
-    return cms_reply(422, "Unprocessable Entity", "text/plain; charset=utf-8", "Publicação inválida");
+    return cms_reply(422, "Unprocessable Entity", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_046"));
   }
   if !cms_csrf_ok(context, have_csrf, csrf, csrf_hash, submitted) {
     return cms_reply(403, "Forbidden", "text/plain; charset=utf-8", "Invalid request");
@@ -3101,21 +3129,21 @@ fn cms_admin_post_save(context: WebRequestContext, conn: int,
   if !cms_parse_id(id_raw, ref id) ||
      len(title) == 0 || len(title) > CMS_TITLE_MAX || len(excerpt) > CMS_EXCERPT_MAX ||
      len(body) > CMS_BODY_MAX || len(meta_title) > 200 || len(meta_description) > 500 {
-    return cms_admin_form(conn, "post", id, locale, csrf, "Dados inválidos");
+    return cms_admin_form(conn, "post", id, locale, csrf, cms_admin_t(conn, "admin_err_013"));
   }
   if locale != default_locale {
     if id <= 0 {
-      return cms_admin_form(conn, "post", id, locale, csrf, "Salve o conteúdo padrão antes da tradução");
+      return cms_admin_form(conn, "post", id, locale, csrf, cms_admin_t(conn, "admin_err_050"));
     }
     if !cms_save_post_translation(conn, id, locale, title, excerpt, body, meta_title, meta_description, context.user_id) {
-      return cms_admin_form(conn, "post", id, locale, csrf, "Não foi possível salvar a tradução");
+      return cms_admin_form(conn, "post", id, locale, csrf, cms_admin_t(conn, "admin_err_037"));
     }
     return cms_redirect("/admin/posts/edit?id=" + str(id) + "&locale=" + locale);
   }
   if !cms_parse_id(featured_raw, ref featured) || !cms_slug_valid(slug) ||
      !cms_asset_url_valid(og_image) ||
      !cms_parse_datetime_local(publish_at_raw, ref publish_epoch) {
-    return cms_admin_form(conn, "post", id, locale, csrf, "Dados inválidos");
+    return cms_admin_form(conn, "post", id, locale, csrf, cms_admin_t(conn, "admin_err_013"));
   }
   match cms_save_post(conn, id, slug, title, excerpt, body, published,
       publish_epoch, meta_title, meta_description, og_image, featured,
@@ -3158,7 +3186,7 @@ fn cms_admin_settings_save(context: WebRequestContext, conn: int,
      !cms_optional_field(form, "analytics_provider_id", ref provider_id_raw) ||
      !cms_optional_field(form, "admin_locale", ref admin_locale_raw) ||
      !cms_optional_field(form, "comments_enabled", ref comments_enabled_raw) {
-    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Campos obrigatórios ausentes");
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_007"));
   }
   if !cms_csrf_ok(context, have_csrf, csrf, csrf_hash, submitted) {
     return cms_reply(403, "Forbidden", "text/plain; charset=utf-8", "Invalid request");
@@ -3170,7 +3198,7 @@ fn cms_admin_settings_save(context: WebRequestContext, conn: int,
      !cms_site_url_valid(site_url) || !cms_asset_url_valid(logo_url) ||
      !cms_asset_url_valid(favicon_url) || !cms_asset_url_valid(social_image) ||
      (font_family != "system" && font_family != "serif" && font_family != "mono") {
-    return cms_admin_settings(conn, csrf, "Configurações inválidas (tema, URL ou fonte)");
+    return cms_admin_settings(conn, csrf, cms_admin_t(conn, "admin_err_008"));
   }
   let locs = List[string]();
   let lstart = 0; let li = 0;
@@ -3183,7 +3211,7 @@ fn cms_admin_settings_save(context: WebRequestContext, conn: int,
     li = li + 1;
   }
   if !cms_locale_valid(default_locale) || len(locs) == 0 || !cms_list_has(locs, default_locale) {
-    return cms_admin_settings(conn, csrf, "Idiomas inválidos (use pt-BR,en; padrão deve estar na lista)");
+    return cms_admin_settings(conn, csrf, cms_admin_t(conn, "admin_err_028"));
   }
   let supported_joined = "";
   let lj = 0;
@@ -3200,25 +3228,25 @@ fn cms_admin_settings_save(context: WebRequestContext, conn: int,
   }
   if analytics_provider != "off" && analytics_provider != "plausible" &&
      analytics_provider != "umami" {
-    return cms_admin_settings(conn, csrf, "Provedor de analytics externo inválido (off, plausible, umami)");
+    return cms_admin_settings(conn, csrf, cms_admin_t(conn, "admin_err_045"));
   }
   if analytics_provider != "off" &&
      !cms_analytics_provider_id_valid(analytics_provider, analytics_provider_id) {
-    return cms_admin_settings(conn, csrf, "ID/domínio do analytics externo inválido");
+    return cms_admin_settings(conn, csrf, cms_admin_t(conn, "admin_err_026"));
   }
   if analytics_provider == "off" { analytics_provider_id = ""; }
   let comments_enabled = cms_setting_get(conn, "comments_enabled", "0");
   if comments_enabled != "1" { comments_enabled = "0"; }
   if len(comments_enabled_raw) > 0 {
     if comments_enabled_raw != "0" && comments_enabled_raw != "1" {
-      return cms_admin_settings(conn, csrf, "Valor inválido para comentários (0 ou 1)");
+      return cms_admin_settings(conn, csrf, cms_admin_t(conn, "admin_err_060"));
     }
     comments_enabled = comments_enabled_raw;
   }
   let admin_locale = cms_admin_locale(conn);
   if len(admin_locale_raw) > 0 {
     if !cms_locale_valid(admin_locale_raw) {
-      return cms_admin_settings(conn, csrf, "Idioma do admin inválido (pt-BR ou en)");
+      return cms_admin_settings(conn, csrf, cms_admin_t(conn, "admin_err_027"));
     }
     admin_locale = admin_locale_raw;
   }
@@ -3241,7 +3269,7 @@ fn cms_admin_settings_save(context: WebRequestContext, conn: int,
      !cms_setting_set(conn, "admin_locale", admin_locale) ||
      !cms_setting_set(conn, "comments_enabled", comments_enabled) {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
-        "Não foi possível salvar as configurações");
+        cms_admin_t(conn, "admin_err_038"));
   }
   let _sync = cms_external_analytics_init(conn);
   let _a = cms_audit(conn, context.user_id, "settings.save", "settings", 0, "");
@@ -3255,14 +3283,14 @@ fn cms_admin_toggle_delete(context: WebRequestContext, conn: int,
   let submitted = ""; let id_raw = "";
   if !cms_required_field(form, "csrf", ref submitted) ||
      !cms_required_field(form, "id", ref id_raw) {
-    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Campos obrigatórios ausentes");
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_007"));
   }
   if !cms_csrf_ok(context, have_csrf, csrf, csrf_hash, submitted) {
     return cms_reply(403, "Forbidden", "text/plain; charset=utf-8", "Invalid request");
   }
   let id = 0;
   if !cms_parse_id(id_raw, ref id) || id <= 0 {
-    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "id inválido");
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_061"));
   }
   let result = db_result_empty();
   let p2 = List[DbValue]();
@@ -3288,7 +3316,7 @@ fn cms_admin_toggle_delete(context: WebRequestContext, conn: int,
   else { push(ref p2, db_int(time_now_seconds())); }
   result = pgf_run(conn, sql, p2);
   if !db_result_ok(ref result) || db_result_row_count(ref result) != 1 {
-    return cms_reply(404, "Not Found", "text/plain; charset=utf-8", "Conteúdo não encontrado");
+    return cms_reply(404, "Not Found", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_010"));
   }
   let _a = cms_audit(conn, context.user_id, kind + "." + action, kind, id, "");
   return cms_redirect("/admin");
@@ -3413,7 +3441,7 @@ fn cms_admin_preview(conn: int, context: WebRequestContext) -> CmsReply {
   let id = 0;
   let kf = web_framework_request_query_parameter(context, "type", ref kind);
   if kf != 1 || (kind != "page" && kind != "post") || !cms_query_id(context, ref id) {
-    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Parâmetros inválidos");
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_043"));
   }
   let params = List[DbValue]();
   push(ref params, db_int(id));
@@ -3423,7 +3451,7 @@ fn cms_admin_preview(conn: int, context: WebRequestContext) -> CmsReply {
   let raw_loc = "";
   if web_framework_request_query_parameter(context, "locale", ref raw_loc) == 1 && cms_locale_valid(raw_loc) { locale = raw_loc; }
   if !cms_base_context_locale(conn, locale, "/", ref keys, ref values) {
-    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_009"));
   }
   cms_set_ctx(ref keys, ref values, "noindex", "1");
   let title = ""; let body = ""; let excerpt = "";
@@ -3507,11 +3535,11 @@ fn cms_admin_revisions(conn: int, context: WebRequestContext, csrf: string) -> C
   let id = 0;
   let kf = web_framework_request_query_parameter(context, "type", ref kind);
   if kf != 1 || (kind != "page" && kind != "post") || !cms_query_id(context, ref id) {
-    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Parâmetros inválidos");
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_043"));
   }
   let keys = List[string](); let values = List[string]();
   if !cms_base_admin_context(conn, ref keys, ref values) {
-    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_009"));
   }
   let params = List[DbValue]();
   push(ref params, db_text(kind));
@@ -3520,7 +3548,7 @@ fn cms_admin_revisions(conn: int, context: WebRequestContext, csrf: string) -> C
       "SELECT r.id, r.title, TO_CHAR(TO_TIMESTAMP(r.created_at), 'YYYY-MM-DD HH24:MI:SS'), COALESCE(u.display_name, 'sistema'), r.body FROM seedpress_revisions r LEFT JOIN seedweb_users u ON u.id = r.created_by WHERE r.content_type = $1 AND r.content_id = $2 ORDER BY r.created_at DESC, r.id DESC LIMIT 50",
       params);
   if !db_result_ok(ref result) {
-    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_009"));
   }
   let i = 0;
   while i < db_result_row_count(ref result) {
@@ -3562,7 +3590,7 @@ fn cms_admin_revision_restore(context: WebRequestContext, conn: int,
      !cms_required_field(form, "id", ref id_raw) ||
      !cms_required_field(form, "type", ref kind) ||
      !cms_required_field(form, "content_id", ref content_raw) {
-    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Campos obrigatórios ausentes");
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_007"));
   }
   if !cms_csrf_ok(context, have_csrf, csrf, csrf_hash, submitted) {
     return cms_reply(403, "Forbidden", "text/plain; charset=utf-8", "Invalid request");
@@ -3571,7 +3599,7 @@ fn cms_admin_revision_restore(context: WebRequestContext, conn: int,
   if (kind != "page" && kind != "post") ||
      !cms_parse_id(id_raw, ref rev_id) || rev_id <= 0 ||
      !cms_parse_id(content_raw, ref content_id) || content_id <= 0 {
-    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Parâmetros inválidos");
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_043"));
   }
   let rp = List[DbValue]();
   push(ref rp, db_int(rev_id));
@@ -3581,7 +3609,7 @@ fn cms_admin_revision_restore(context: WebRequestContext, conn: int,
       rp);
   if !db_result_ok(ref rev) || db_result_row_count(ref rev) != 1 ||
      db_as_int(db_result_value(ref rev, 0, 0)) != content_id {
-    return cms_reply(404, "Not Found", "text/plain; charset=utf-8", "Revisão não encontrada");
+    return cms_reply(404, "Not Found", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_049"));
   }
   let rtitle = db_as_text(db_result_value(ref rev, 0, 1));
   let rexcerpt = db_as_text(db_result_value(ref rev, 0, 2));
@@ -3722,14 +3750,14 @@ fn cms_sniff_media_hex(hex: string, ref mime: string, ref ext: string) -> bool {
 fn cms_admin_media(conn: int, csrf: string, error_text: string) -> CmsReply {
   let keys = List[string](); let values = List[string]();
   if !cms_base_admin_context(conn, ref keys, ref values) {
-    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_009"));
   }
   let params = List[DbValue]();
   let result = pgf_run(conn,
       "SELECT id, filename, stored_name, mime, bytes, alt FROM seedpress_media ORDER BY id DESC LIMIT 100",
       params);
   if !db_result_ok(ref result) {
-    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_009"));
   }
   let i = 0;
   while i < db_result_row_count(ref result) {
@@ -3782,25 +3810,25 @@ fn cms_admin_media_upload(context: WebRequestContext, conn: int,
   }
   if !cms_optional_field(form, "filename", ref filename) ||
      !cms_optional_field(form, "alt", ref alt) {
-    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Campos inválidos");
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_006"));
   }
   if !cms_csrf_ok(context, have_csrf, csrf, csrf_hash, submitted) {
     return cms_reply(403, "Forbidden", "text/plain; charset=utf-8", "Invalid request");
   }
   if len(hex) > 1000000 {
-    return cms_admin_media(conn, csrf, "Arquivo muito grande (máximo 500 KB).");
+    return cms_admin_media(conn, csrf, cms_admin_t(conn, "admin_err_004"));
   }
   let norm = "";
   if !cms_lower_hex(hex, ref norm) {
-    return cms_admin_media(conn, csrf, "Arquivo inválido.");
+    return cms_admin_media(conn, csrf, cms_admin_t(conn, "admin_err_003"));
   }
   let bytes_count = len(norm) / 2;
   if bytes_count == 0 || bytes_count > 500000 {
-    return cms_admin_media(conn, csrf, "Arquivo muito grande (máximo 500 KB).");
+    return cms_admin_media(conn, csrf, cms_admin_t(conn, "admin_err_004"));
   }
   let mime = ""; let ext = "";
   if !cms_sniff_media_hex(norm, ref mime, ref ext) {
-    return cms_admin_media(conn, csrf, "Tipo de arquivo não permitido (use PNG, JPEG, GIF, WebP ou PDF).");
+    return cms_admin_media(conn, csrf, cms_admin_t(conn, "admin_err_055"));
   }
   if len(alt) > 300 { alt = alt[0..300]; }
   // Sanitize display filename to printable ASCII.
@@ -3833,7 +3861,7 @@ fn cms_admin_media_upload(context: WebRequestContext, conn: int,
   let out = buffer(bytes_count);
   let decoded = 0;
   if !text_hex_decode(norm, ref out, ref decoded) || decoded != bytes_count {
-    return cms_admin_media(conn, csrf, "Arquivo inválido.");
+    return cms_admin_media(conn, csrf, cms_admin_t(conn, "admin_err_003"));
   }
   let dir = cms_media_dir();
   let _mk = fs_mkdir(dir);
@@ -3848,7 +3876,7 @@ fn cms_admin_media_upload(context: WebRequestContext, conn: int,
       "INSERT INTO seedpress_media (filename, stored_name, mime, bytes, width, height, alt, created_by, created_at) VALUES ($1, $2, $3, $4, NULL, NULL, $5, $6, $7) RETURNING id",
       params);
   if !db_result_ok(ref result) {
-    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Falha ao salvar mídia");
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_022"));
   }
   let mid = db_as_int(db_result_value(ref result, 0, 0));
   let _a = cms_audit(conn, context.user_id, "media.upload", "media", mid, safe);
@@ -3862,21 +3890,21 @@ fn cms_admin_media_alt(context: WebRequestContext, conn: int,
   if !cms_required_field(form, "csrf", ref submitted) ||
      !cms_required_field(form, "id", ref id_raw) ||
      !cms_optional_field(form, "alt", ref alt) {
-    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Campos inválidos");
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_006"));
   }
   if !cms_csrf_ok(context, have_csrf, csrf, csrf_hash, submitted) {
     return cms_reply(403, "Forbidden", "text/plain; charset=utf-8", "Invalid request");
   }
   let id = 0;
   if !cms_parse_id(id_raw, ref id) || id <= 0 || len(alt) > 300 {
-    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Dados inválidos");
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_013"));
   }
   let params = List[DbValue]();
   push(ref params, db_text(alt)); push(ref params, db_int(id));
   let result = pgf_run(conn,
       "UPDATE seedpress_media SET alt = $1 WHERE id = $2 RETURNING id", params);
   if !db_result_ok(ref result) || db_result_row_count(ref result) != 1 {
-    return cms_reply(404, "Not Found", "text/plain; charset=utf-8", "Mídia não encontrada");
+    return cms_reply(404, "Not Found", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_032"));
   }
   let _a = cms_audit(conn, context.user_id, "media.alt", "media", id, "");
   return cms_redirect("/admin/media");
@@ -3888,21 +3916,21 @@ fn cms_admin_media_delete(context: WebRequestContext, conn: int,
   let submitted = ""; let id_raw = "";
   if !cms_required_field(form, "csrf", ref submitted) ||
      !cms_required_field(form, "id", ref id_raw) {
-    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Campos obrigatórios ausentes");
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_007"));
   }
   if !cms_csrf_ok(context, have_csrf, csrf, csrf_hash, submitted) {
     return cms_reply(403, "Forbidden", "text/plain; charset=utf-8", "Invalid request");
   }
   let id = 0;
   if !cms_parse_id(id_raw, ref id) || id <= 0 {
-    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "id inválido");
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_061"));
   }
   let params = List[DbValue]();
   push(ref params, db_int(id));
   let found = pgf_run(conn,
       "SELECT stored_name FROM seedpress_media WHERE id = $1 LIMIT 1", params);
   if !db_result_ok(ref found) || db_result_row_count(ref found) != 1 {
-    return cms_reply(404, "Not Found", "text/plain; charset=utf-8", "Mídia não encontrada");
+    return cms_reply(404, "Not Found", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_032"));
   }
   let stored = db_as_text(db_result_value(ref found, 0, 0));
   let clear = pgf_run(conn,
@@ -3910,7 +3938,7 @@ fn cms_admin_media_delete(context: WebRequestContext, conn: int,
   let del = pgf_run(conn,
       "DELETE FROM seedpress_media WHERE id = $1 RETURNING id", params);
   if !db_result_ok(ref del) {
-    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Falha ao excluir mídia");
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_016"));
   }
   let _rm = fs_remove(cms_media_dir() + "/" + stored);
   let _a = cms_audit(conn, context.user_id, "media.delete", "media", id, stored);
@@ -3920,7 +3948,7 @@ fn cms_admin_media_delete(context: WebRequestContext, conn: int,
 fn cms_admin_taxonomies(conn: int, csrf: string, error_text: string) -> CmsReply {
   let keys = List[string](); let values = List[string]();
   if !cms_base_admin_context(conn, ref keys, ref values) {
-    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_009"));
   }
   let params = List[DbValue]();
   let cats = pgf_run(conn,
@@ -3929,7 +3957,7 @@ fn cms_admin_taxonomies(conn: int, csrf: string, error_text: string) -> CmsReply
   let tags = pgf_run(conn,
       "SELECT id, name, slug FROM seedpress_tags ORDER BY name ASC LIMIT 100", params);
   if !db_result_ok(ref cats) || !db_result_ok(ref tags) {
-    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_009"));
   }
   let i = 0;
   while i < db_result_row_count(ref cats) {
@@ -3973,24 +4001,24 @@ fn cms_admin_taxonomies_save(context: WebRequestContext, conn: int,
   if !cms_required_field(form, "csrf", ref submitted) ||
      !cms_required_field(form, "action", ref action) ||
      !cms_required_field(form, "kind", ref kind) {
-    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Campos obrigatórios ausentes");
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_007"));
   }
   if !cms_optional_field(form, "id", ref id_raw) ||
      !cms_optional_field(form, "name", ref name) ||
      !cms_optional_field(form, "slug", ref slug) ||
      !cms_optional_field(form, "description", ref description) {
-    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Campos inválidos");
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_006"));
   }
   if !cms_csrf_ok(context, have_csrf, csrf, csrf_hash, submitted) {
     return cms_reply(403, "Forbidden", "text/plain; charset=utf-8", "Invalid request");
   }
   if kind != "category" && kind != "tag" {
-    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Tipo inválido");
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_056"));
   }
   if action == "delete" {
     let id = 0;
     if !cms_parse_id(id_raw, ref id) || id <= 0 {
-      return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "id inválido");
+      return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_061"));
     }
     let p = List[DbValue]();
     push(ref p, db_int(id));
@@ -4012,19 +4040,19 @@ fn cms_admin_taxonomies_save(context: WebRequestContext, conn: int,
     return cms_redirect("/admin/taxonomies");
   }
   if action != "create" {
-    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Ação inválida");
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_005"));
   }
   name = cms_trim_ws(name);
   if len(name) == 0 || len(name) > 100 || len(description) > 500 {
-    return cms_admin_taxonomies(conn, csrf, "Nome/descrição inválidos");
+    return cms_admin_taxonomies(conn, csrf, cms_admin_t(conn, "admin_err_033"));
   }
   if len(slug) == 0 {
     if !cms_slugify(name, ref slug) {
-      return cms_admin_taxonomies(conn, csrf, "Slug inválido");
+      return cms_admin_taxonomies(conn, csrf, cms_admin_t(conn, "admin_err_051"));
     }
   }
   if !cms_slug_valid(slug) {
-    return cms_admin_taxonomies(conn, csrf, "Slug inválido");
+    return cms_admin_taxonomies(conn, csrf, cms_admin_t(conn, "admin_err_051"));
   }
   let params = List[DbValue]();
   push(ref params, db_text(slug)); push(ref params, db_text(name));
@@ -4040,7 +4068,7 @@ fn cms_admin_taxonomies_save(context: WebRequestContext, conn: int,
         params);
   }
   if !db_result_ok(ref result) || db_result_row_count(ref result) != 1 {
-    return cms_admin_taxonomies(conn, csrf, "Não foi possível salvar");
+    return cms_admin_taxonomies(conn, csrf, cms_admin_t(conn, "admin_err_036"));
   }
   let _a = cms_audit(conn, context.user_id, kind + ".save", kind,
       db_as_int(db_result_value(ref result, 0, 0)), slug);
@@ -4050,14 +4078,14 @@ fn cms_admin_taxonomies_save(context: WebRequestContext, conn: int,
 fn cms_admin_menus(conn: int, csrf: string, error_text: string) -> CmsReply {
   let keys = List[string](); let values = List[string]();
   if !cms_base_admin_context(conn, ref keys, ref values) {
-    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_009"));
   }
   let params = List[DbValue]();
   let items = pgf_run(conn,
       "SELECT id, label, path, position FROM seedpress_menu_items ORDER BY position ASC, id ASC LIMIT 100",
       params);
   if !db_result_ok(ref items) {
-    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_009"));
   }
   let i = 0;
   while i < db_result_row_count(ref items) {
@@ -4092,13 +4120,13 @@ fn cms_admin_menus_save(context: WebRequestContext, conn: int,
   let path = ""; let pos_raw = "";
   if !cms_required_field(form, "csrf", ref submitted) ||
      !cms_required_field(form, "action", ref action) {
-    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Campos obrigatórios ausentes");
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_007"));
   }
   if !cms_optional_field(form, "id", ref id_raw) ||
      !cms_optional_field(form, "label", ref label) ||
      !cms_optional_field(form, "path", ref path) ||
      !cms_optional_field(form, "position", ref pos_raw) {
-    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Campos inválidos");
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_006"));
   }
   if !cms_csrf_ok(context, have_csrf, csrf, csrf_hash, submitted) {
     return cms_reply(403, "Forbidden", "text/plain; charset=utf-8", "Invalid request");
@@ -4106,7 +4134,7 @@ fn cms_admin_menus_save(context: WebRequestContext, conn: int,
   if action == "delete" {
     let id = 0;
     if !cms_parse_id(id_raw, ref id) || id <= 0 {
-      return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "id inválido");
+      return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_061"));
     }
     let p = List[DbValue](); push(ref p, db_int(id));
     let d = pgf_run(conn, "DELETE FROM seedpress_menu_items WHERE id = $1 RETURNING id", p);
@@ -4115,22 +4143,22 @@ fn cms_admin_menus_save(context: WebRequestContext, conn: int,
     return cms_redirect("/admin/menus");
   }
   if action != "save" {
-    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Ação inválida");
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_005"));
   }
   label = cms_trim_ws(label); path = cms_trim_ws(path);
   let position = 0;
   if len(pos_raw) > 0 {
     if !web_framework_parse_positive_integer(pos_raw, ref position) || position > 100000 {
-      return cms_admin_menus(conn, csrf, "Posição inválida");
+      return cms_admin_menus(conn, csrf, cms_admin_t(conn, "admin_err_044"));
     }
   }
   if len(label) == 0 || len(label) > 100 || len(path) == 0 || len(path) > 200 ||
      byte_at(path, 0) != 47 || !cms_safe_url(path) || len(path) > 1 && byte_at(path, 1) == 47 {
-    return cms_admin_menus(conn, csrf, "Label ou caminho inválidos (use /caminho)");
+    return cms_admin_menus(conn, csrf, cms_admin_t(conn, "admin_err_029"));
   }
   let id = 0;
   if !cms_parse_id(id_raw, ref id) {
-    return cms_admin_menus(conn, csrf, "id inválido");
+    return cms_admin_menus(conn, csrf, cms_admin_t(conn, "admin_err_061"));
   }
   let params = List[DbValue]();
   push(ref params, db_text(label)); push(ref params, db_text(path));
@@ -4147,7 +4175,7 @@ fn cms_admin_menus_save(context: WebRequestContext, conn: int,
         params);
   }
   if !db_result_ok(ref result) || db_result_row_count(ref result) != 1 {
-    return cms_admin_menus(conn, csrf, "Não foi possível salvar o item");
+    return cms_admin_menus(conn, csrf, cms_admin_t(conn, "admin_err_039"));
   }
   let _a = cms_audit(conn, context.user_id, "menu.save", "menu",
       db_as_int(db_result_value(ref result, 0, 0)), path);
@@ -4182,14 +4210,14 @@ fn cms_admin_users_page(conn: int, csrf: string, error_text: string,
     message: string, reset_link: string) -> CmsReply {
   let keys = List[string](); let values = List[string]();
   if !cms_base_admin_context(conn, ref keys, ref values) {
-    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_009"));
   }
   let params = List[DbValue]();
   let users = pgf_run(conn,
       "SELECT id, email, display_name, is_active FROM seedweb_users ORDER BY id ASC LIMIT 200",
       params);
   if !db_result_ok(ref users) {
-    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_009"));
   }
   let i = 0;
   while i < db_result_row_count(ref users) {
@@ -4239,7 +4267,7 @@ fn cms_admin_users_save(context: WebRequestContext, conn: int,
   let submitted = ""; let action = "";
   if !cms_required_field(form, "csrf", ref submitted) ||
      !cms_required_field(form, "action", ref action) {
-    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Campos obrigatórios ausentes");
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_007"));
   }
   if !cms_csrf_ok(context, have_csrf, csrf, csrf_hash, submitted) {
     return cms_reply(403, "Forbidden", "text/plain; charset=utf-8", "Invalid request");
@@ -4256,16 +4284,16 @@ fn cms_admin_users_save(context: WebRequestContext, conn: int,
     if (role != "admin" && role != "editor") ||
        !web_auth_postgres_libpq_email_valid(email) || len(name) == 0 || len(name) > 200 ||
        len(password) < 12 || len(password) > 1024 {
-      return cms_admin_users_page(conn, csrf, "Dados inválidos (senha 12..1024 bytes; papel admin/editor).", "", "");
+      return cms_admin_users_page(conn, csrf, cms_admin_t(conn, "admin_err_014"), "", "");
     }
     let uid = 0;
     match web_auth_postgres_libpq_user_create(conn, email, name, password, now) {
       Result.Ok(id) => { uid = id; }
-      Result.Err(error) => { return cms_admin_users_page(conn, csrf, "Não foi possível criar o usuário (e-mail duplicado?).", "", ""); }
+      Result.Err(error) => { return cms_admin_users_page(conn, csrf, cms_admin_t(conn, "admin_err_035"), "", ""); }
     }
     match web_auth_postgres_libpq_user_assign_role(conn, uid, role, now) {
       Result.Ok(done) => { }
-      Result.Err(error) => { return cms_admin_users_page(conn, csrf, "Usuário criado, mas falhou atribuir papel.", "", ""); }
+      Result.Err(error) => { return cms_admin_users_page(conn, csrf, cms_admin_t(conn, "admin_err_058"), "", ""); }
     }
     let _a = cms_audit(conn, context.user_id, "user.create", "user", uid, email);
     return cms_redirect("/admin/users");
@@ -4273,21 +4301,21 @@ fn cms_admin_users_save(context: WebRequestContext, conn: int,
   let id = 0;
   let id_raw = "";
   if !cms_required_field(form, "id", ref id_raw) || !cms_parse_id(id_raw, ref id) || id <= 0 {
-    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "id inválido");
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_061"));
   }
   let target_role = "";
   if !cms_user_role(conn, id, ref target_role) {
-    return cms_admin_users_page(conn, csrf, "Usuário não encontrado.", "", "");
+    return cms_admin_users_page(conn, csrf, cms_admin_t(conn, "admin_err_059"), "", "");
   }
   if action == "role" {
     let role = "";
     if !cms_required_field(form, "role", ref role) || (role != "admin" && role != "editor") {
-      return cms_admin_users_page(conn, csrf, "Papel inválido.", "", "");
+      return cms_admin_users_page(conn, csrf, cms_admin_t(conn, "admin_err_042"), "", "");
     }
     if target_role == "admin" && role != "admin" {
       let count = 0;
       if !cms_count_active_admins(conn, ref count) || count <= 1 {
-        return cms_admin_users_page(conn, csrf, "Não é possível remover o último admin ativo.", "", "");
+        return cms_admin_users_page(conn, csrf, cms_admin_t(conn, "admin_err_041"), "", "");
       }
     }
     let _b = pgf_exec(conn, "BEGIN");
@@ -4304,17 +4332,17 @@ fn cms_admin_users_save(context: WebRequestContext, conn: int,
   if action == "status" {
     let active_raw = "";
     if !cms_required_field(form, "active", ref active_raw) || (active_raw != "0" && active_raw != "1") {
-      return cms_admin_users_page(conn, csrf, "Status inválido.", "", "");
+      return cms_admin_users_page(conn, csrf, cms_admin_t(conn, "admin_err_052"), "", "");
     }
     let active = active_raw == "1";
     if !active {
       if id == context.user_id {
-        return cms_admin_users_page(conn, csrf, "Não desative sua própria conta.", "", "");
+        return cms_admin_users_page(conn, csrf, cms_admin_t(conn, "admin_err_034"), "", "");
       }
       if target_role == "admin" {
         let count = 0;
         if !cms_count_active_admins(conn, ref count) || count <= 1 {
-          return cms_admin_users_page(conn, csrf, "Não é possível desativar o último admin ativo.", "", "");
+          return cms_admin_users_page(conn, csrf, cms_admin_t(conn, "admin_err_040"), "", "");
         }
       }
     }
@@ -4330,14 +4358,14 @@ fn cms_admin_users_save(context: WebRequestContext, conn: int,
     let r = pgf_run(conn,
         "UPDATE seedweb_sessions SET revoked_at = $2 WHERE user_id = $1 AND revoked_at IS NULL", p);
     if !db_result_ok(ref r) {
-      return cms_admin_users_page(conn, csrf, "Falha ao revogar sessões.", "", "");
+      return cms_admin_users_page(conn, csrf, cms_admin_t(conn, "admin_err_021"), "", "");
     }
     let _a = cms_audit(conn, context.user_id, "user.sessions", "user", id, "");
     return cms_redirect("/admin/users");
   }
   if action == "reset_2fa" {
     if id == context.user_id {
-      return cms_admin_users_page(conn, csrf, "Use /admin/security com um código atual para alterar seu próprio 2FA.", "", "");
+      return cms_admin_users_page(conn, csrf, cms_admin_t(conn, "admin_err_057"), "", "");
     }
     let p = List[DbValue](); push(ref p, db_int(id));
     let _a1 = pgf_run(conn, "DELETE FROM seedpress_user_totp WHERE user_id = $1", p);
@@ -4359,17 +4387,17 @@ fn cms_admin_users_save(context: WebRequestContext, conn: int,
         "INSERT INTO seedpress_password_resets (user_id, token_hash, expires_at, created_at) VALUES ($1, $2, $3, $4)",
         p);
     if !db_result_ok(ref r) {
-      return cms_admin_users_page(conn, csrf, "Falha ao gerar link de redefinição.", "", "");
+      return cms_admin_users_page(conn, csrf, cms_admin_t(conn, "admin_err_018"), "", "");
     }
     let keys = List[string](); let values = List[string]();
     let _ok = cms_settings_load(conn, ref keys, ref values);
     let base = cms_base_url(keys, values);
     let _a = cms_audit(conn, context.user_id, "user.reset_link", "user", id, "");
     return cms_admin_users_page(conn, csrf, "",
-        "Link de redefinição gerado (válido por 30 minutos, uso único). Copie e envie ao usuário; ele não será mostrado novamente.",
+        cms_admin_t(conn, "admin_err_030"),
         base + "/reset-password?token=" + token);
   }
-  return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Ação inválida");
+  return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_005"));
 }
 
 // ---- content import (JSON export / WordPress WXR) -------------------------
@@ -5088,7 +5116,7 @@ fn cms_admin_import_page(conn: int, csrf: string, error_text: string,
     report: string, content: string, format: string, has_report: bool) -> CmsReply {
   let keys = List[string](); let values = List[string]();
   if !cms_base_admin_context(conn, ref keys, ref values) {
-    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_009"));
   }
   cms_set_ctx(ref keys, ref values, "meta_title", "Importar conteúdo — " + cms_get_value(keys, values, "site_name"));
   cms_set_ctx(ref keys, ref values, "og_title", cms_get_value(keys, values, "meta_title"));
@@ -5134,13 +5162,13 @@ fn cms_admin_import_submit(context: WebRequestContext, conn: int,
      !cms_required_field(form, "content", ref content) ||
      !cms_optional_field(form, "format", ref format) ||
      !cms_optional_field(form, "confirm", ref confirm) {
-    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Campos obrigatórios ausentes");
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_007"));
   }
   if !cms_csrf_ok(context, have_csrf, csrf, csrf_hash, submitted) {
     return cms_reply(403, "Forbidden", "text/plain; charset=utf-8", "Invalid request");
   }
   if len(content) == 0 || len(content) > 500000 {
-    return cms_admin_import_page(conn, csrf, "Conteúdo vazio ou acima de 500 KB", "", content, format, false);
+    return cms_admin_import_page(conn, csrf, cms_admin_t(conn, "admin_err_011"), "", content, format, false);
   }
   let trimmed = cms_trim_ws(content);
   let kind = format;
@@ -5157,7 +5185,7 @@ fn cms_admin_import_submit(context: WebRequestContext, conn: int,
     else if cms_find_sub(trimmed, "<item>", 0) < 0 { kind = "markdown"; }
   }
   if kind != "json" && kind != "wxr" && kind != "markdown" {
-    return cms_admin_import_page(conn, csrf, "Formato não reconhecido (use JSON, WXR ou Markdown)", "", content, format, false);
+    return cms_admin_import_page(conn, csrf, cms_admin_t(conn, "admin_err_025"), "", content, format, false);
   }
   let apply = confirm == "1";
   let report = "";
@@ -5888,7 +5916,7 @@ fn cms_admin_analytics(conn: int, context: WebRequestContext, csrf: string,
     error_text: string) -> CmsReply {
   let keys = List[string](); let values = List[string]();
   if !cms_base_admin_context(conn, ref keys, ref values) {
-    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_009"));
   }
   let range = cms_analytics_range(context);
   let stats = analytics_new();
@@ -5996,7 +6024,7 @@ fn cms_admin_analytics_save(context: WebRequestContext, conn: int,
   if !cms_required_field(form, "csrf", ref submitted) ||
      !cms_required_field(form, "action", ref action) ||
      !cms_optional_field(form, "retention_days", ref retention_raw) {
-    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Campos inválidos");
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_006"));
   }
   if !cms_csrf_ok(context, have_csrf, csrf, csrf_hash, submitted) {
     return cms_reply(403, "Forbidden", "text/plain; charset=utf-8", "Invalid request");
@@ -6006,17 +6034,17 @@ fn cms_admin_analytics_save(context: WebRequestContext, conn: int,
     let parsed_days = 0;
     let ok = web_framework_parse_positive_integer(retention_raw, ref parsed_days);
     if !ok || parsed_days < 1 || parsed_days > 365 {
-      return cms_admin_analytics(conn, context, csrf, "Retenção inválida (use 1..365 dias)");
+      return cms_admin_analytics(conn, context, csrf, cms_admin_t(conn, "admin_err_047"));
     }
     days = parsed_days;
     if !cms_setting_set(conn, "analytics_retention_days", str(days)) {
-      return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Falha ao salvar retenção");
+      return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_023"));
     }
     let _a = cms_audit(conn, context.user_id, "analytics.retention", "setting", 0, str(days));
     return cms_redirect("/admin/analytics");
   }
   if action != "compact" {
-    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Ação inválida");
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_005"));
   }
   let stats = analytics_new();
   let _open = analytics_open(ref stats, cms_analytics_path());
@@ -6035,7 +6063,7 @@ fn cms_admin_analytics_export(conn: int, context: WebRequestContext) -> CmsReply
   let format = "";
   if web_framework_request_query_parameter(context, "format", ref format) != 1 { format = "json"; }
   if format != "csv" && format != "json" {
-    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Formato inválido");
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_024"));
   }
   let range = cms_analytics_range(context);
   let stats = analytics_new();
@@ -6136,14 +6164,14 @@ pub fn cms_analytics_compact_cli(days: int) -> bool {
 fn cms_admin_comments(conn: int, csrf: string, error_text: string) -> CmsReply {
   let keys = List[string](); let values = List[string]();
   if !cms_base_admin_context(conn, ref keys, ref values) {
-    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_009"));
   }
   let p = List[DbValue]();
   let rows = pgf_run(conn,
       "SELECT c.id, c.author_name, c.author_email, c.body, c.status, TO_CHAR(TO_TIMESTAMP(c.created_at), 'YYYY-MM-DD HH24:MI'), p.slug, c.post_id FROM seedpress_comments c JOIN seedpress_posts p ON p.id = c.post_id ORDER BY c.created_at DESC, c.id DESC LIMIT 100",
       p);
   if !db_result_ok(ref rows) {
-    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_009"));
   }
   let i = 0;
   while i < db_result_row_count(ref rows) {
@@ -6182,14 +6210,14 @@ fn cms_admin_comments_save(context: WebRequestContext, conn: int,
   if !cms_required_field(form, "csrf", ref submitted) ||
      !cms_required_field(form, "action", ref action) ||
      !cms_required_field(form, "id", ref id_raw) {
-    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Campos obrigatórios ausentes");
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_007"));
   }
   if !cms_csrf_ok(context, have_csrf, csrf, csrf_hash, submitted) {
     return cms_reply(403, "Forbidden", "text/plain; charset=utf-8", "Invalid request");
   }
   let id = 0;
   if !cms_parse_id(id_raw, ref id) || id <= 0 {
-    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "id inválido");
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_061"));
   }
   let p = List[DbValue](); push(ref p, db_int(id));
   let r = db_result_empty();
@@ -6206,10 +6234,10 @@ fn cms_admin_comments_save(context: WebRequestContext, conn: int,
     r = pgf_run(conn, "DELETE FROM seedpress_comments WHERE id = $1 RETURNING id", p);
     let _a = cms_audit(conn, context.user_id, "comment.delete", "comment", id, "");
   } else {
-    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Ação inválida");
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_005"));
   }
   if !db_result_ok(ref r) {
-    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Falha ao atualizar comentário");
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_015"));
   }
   return cms_redirect("/admin/comments");
 }
@@ -6225,14 +6253,14 @@ fn cms_audit_retention(conn: int) -> int {
 fn cms_admin_audit(conn: int, csrf: string, error_text: string) -> CmsReply {
   let keys = List[string](); let values = List[string]();
   if !cms_base_admin_context(conn, ref keys, ref values) {
-    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_009"));
   }
   let params = List[DbValue]();
   let result = pgf_run(conn,
       "SELECT a.id, a.action, a.target_type, COALESCE(a.target_id, 0), a.detail, TO_CHAR(TO_TIMESTAMP(a.created_at), 'YYYY-MM-DD HH24:MI:SS'), COALESCE(u.email, 'sistema') FROM seedpress_audit_log a LEFT JOIN seedweb_users u ON u.id = a.user_id ORDER BY a.created_at DESC, a.id DESC LIMIT 100",
       params);
   if !db_result_ok(ref result) {
-    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_009"));
   }
   let i = 0;
   while i < db_result_row_count(ref result) {
@@ -6269,7 +6297,7 @@ fn cms_admin_audit_save(context: WebRequestContext, conn: int,
   if !cms_required_field(form, "csrf", ref submitted) ||
      !cms_required_field(form, "action", ref action) ||
      !cms_optional_field(form, "retention_days", ref retention_raw) {
-    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Campos inválidos");
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_006"));
   }
   if !cms_csrf_ok(context, have_csrf, csrf, csrf_hash, submitted) {
     return cms_reply(403, "Forbidden", "text/plain; charset=utf-8", "Invalid request");
@@ -6278,16 +6306,16 @@ fn cms_admin_audit_save(context: WebRequestContext, conn: int,
     let parsed = 0;
     let ok = web_framework_parse_positive_integer(retention_raw, ref parsed);
     if !ok || parsed < 1 || parsed > 3650 {
-      return cms_admin_audit(conn, csrf, "Retenção inválida (use 1..3650 dias)");
+      return cms_admin_audit(conn, csrf, cms_admin_t(conn, "admin_err_048"));
     }
     if !cms_setting_set(conn, "audit_retention_days", str(parsed)) {
-      return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Falha ao salvar retenção");
+      return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_023"));
     }
     let _a = cms_audit(conn, context.user_id, "audit.retention", "setting", 0, str(parsed));
     return cms_redirect("/admin/audit");
   }
   if action != "prune" {
-    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Ação inválida");
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_005"));
   }
   let days = cms_audit_retention(conn);
   let cutoff = time_now_seconds() - days * 86400;
@@ -6619,7 +6647,7 @@ fn cms_admin_security_codes(context: WebRequestContext, conn: int,
     csrf: string, error_text: string, codes: List[string]) -> CmsReply {
   let keys = List[string](); let values = List[string]();
   if !cms_base_admin_context(conn, ref keys, ref values) {
-    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_009"));
   }
   let p = List[DbValue](); push(ref p, db_int(context.user_id));
   let r = pgf_run(conn,
@@ -6684,7 +6712,7 @@ fn cms_admin_security_save(context: WebRequestContext, conn: int,
   if !cms_required_field(form, "csrf", ref submitted) ||
      !cms_required_field(form, "action", ref action) ||
      !cms_optional_field(form, "code", ref code) {
-    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Campos inválidos");
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_006"));
   }
   if !cms_csrf_ok(context, have_csrf, csrf, csrf_hash, submitted) {
     return cms_reply(403, "Forbidden", "text/plain; charset=utf-8", "Invalid request");
@@ -6693,7 +6721,7 @@ fn cms_admin_security_save(context: WebRequestContext, conn: int,
   let now = time_now_seconds();
   if action == "begin" {
     if cms_2fa_confirmed(conn, uid) {
-      return cms_admin_security(context, conn, csrf, "2FA já está ativado");
+      return cms_admin_security(context, conn, csrf, cms_admin_t(conn, "admin_err_001"));
     }
     let secret = cms_totp_new_secret();
     let p = List[DbValue]();
@@ -6724,10 +6752,10 @@ fn cms_admin_security_save(context: WebRequestContext, conn: int,
   }
   if action == "confirm" {
     if len(secret) == 0 || confirmed == 1 {
-      return cms_admin_security(context, conn, csrf, "Nenhum 2FA pendente");
+      return cms_admin_security(context, conn, csrf, cms_admin_t(conn, "admin_err_062"));
     }
     if !cms_totp_verify(secret, code, now) {
-      return cms_admin_security(context, conn, csrf, "Código 2FA inválido");
+      return cms_admin_security(context, conn, csrf, cms_admin_t(conn, "admin_err_012"));
     }
     let up = List[DbValue](); push(ref up, db_int(uid)); push(ref up, db_int(now));
     let u = pgf_run(conn,
@@ -6742,24 +6770,24 @@ fn cms_admin_security_save(context: WebRequestContext, conn: int,
   }
   if action == "regenerate" {
     if len(secret) == 0 || confirmed != 1 {
-      return cms_admin_security(context, conn, csrf, "2FA não está ativado");
+      return cms_admin_security(context, conn, csrf, cms_admin_t(conn, "admin_err_002"));
     }
     if !cms_totp_verify(secret, code, now) {
-      return cms_admin_security(context, conn, csrf, "Código 2FA inválido");
+      return cms_admin_security(context, conn, csrf, cms_admin_t(conn, "admin_err_012"));
     }
     let codes = List[string]();
     if !cms_recovery_generate(conn, uid, ref codes) {
-      return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Falha ao gerar códigos");
+      return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_017"));
     }
     let _a = cms_audit(conn, uid, "totp.recovery_regen", "user", uid, "");
     return cms_admin_security_codes(context, conn, csrf, "", codes);
   }
   if action == "disable" {
     if len(secret) == 0 || confirmed != 1 {
-      return cms_admin_security(context, conn, csrf, "2FA não está ativado");
+      return cms_admin_security(context, conn, csrf, cms_admin_t(conn, "admin_err_002"));
     }
     if !cms_totp_verify(secret, code, now) {
-      return cms_admin_security(context, conn, csrf, "Código 2FA inválido");
+      return cms_admin_security(context, conn, csrf, cms_admin_t(conn, "admin_err_012"));
     }
     let dp = List[DbValue](); push(ref dp, db_int(uid));
     let _d = pgf_run(conn, "DELETE FROM seedpress_user_totp WHERE user_id = $1", dp);
@@ -6768,7 +6796,7 @@ fn cms_admin_security_save(context: WebRequestContext, conn: int,
     let _a = cms_audit(conn, uid, "totp.disabled", "user", uid, "");
     return cms_redirect("/admin/security");
   }
-  return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Ação inválida");
+  return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_005"));
 }
 
 // ---- public contact form and admin inbox ----------------------------------
@@ -6859,14 +6887,14 @@ pub fn cms_contact_store(conn: int, name_raw: string, email_raw: string,
 fn cms_admin_messages(conn: int, csrf: string, error_text: string) -> CmsReply {
   let keys = List[string](); let values = List[string]();
   if !cms_base_admin_context(conn, ref keys, ref values) {
-    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_009"));
   }
   let params = List[DbValue]();
   let rows = pgf_run(conn,
       "SELECT id, name, email, subject, body, status, TO_CHAR(TO_TIMESTAMP(created_at), 'YYYY-MM-DD HH24:MI') FROM seedpress_contact_messages ORDER BY created_at DESC, id DESC LIMIT 100",
       params);
   if !db_result_ok(ref rows) {
-    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_009"));
   }
   let i = 0;
   while i < db_result_row_count(ref rows) {
@@ -6911,14 +6939,14 @@ fn cms_admin_messages_save(context: WebRequestContext, conn: int,
   if !cms_required_field(form, "csrf", ref submitted) ||
      !cms_required_field(form, "action", ref action) ||
      !cms_required_field(form, "id", ref id_raw) {
-    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Campos obrigatórios ausentes");
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_007"));
   }
   if !cms_csrf_ok(context, have_csrf, csrf, csrf_hash, submitted) {
     return cms_reply(403, "Forbidden", "text/plain; charset=utf-8", "Invalid request");
   }
   let id = 0;
   if !cms_parse_id(id_raw, ref id) || id <= 0 {
-    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "id inválido");
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_061"));
   }
   let p = List[DbValue]();
   push(ref p, db_int(id));
@@ -6936,7 +6964,7 @@ fn cms_admin_messages_save(context: WebRequestContext, conn: int,
         "DELETE FROM seedpress_contact_messages WHERE id = $1 RETURNING id", p);
     let _a = cms_audit(conn, context.user_id, "contact.delete", "contact", id, "");
   } else {
-    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Ação inválida");
+    return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_005"));
   }
   if !db_result_ok(ref r) {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Falha ao atualizar mensagem");

@@ -658,6 +658,9 @@ expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/themes"
 grep -q 'Local themes' "$WORK/body" || fail "admin themes not translated"
 expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/audit"
 grep -q 'Audit log' "$WORK/body" || fail "admin audit not translated"
+expect_code 422 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/audit" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'action=save_retention' --data-urlencode 'retention_days=0'
+grep -q 'Invalid retention (use 1..3650 days)' "$WORK/body" || fail "admin validation error not translated"
 expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/pages/new"
 grep -q 'Save page' "$WORK/body" || fail "admin page form not translated"
 
@@ -667,5 +670,5 @@ stored_body=$(sql "select body from seedpress_pages where slug='equipe-renomeada
 printf '%s' "$stored_body" | grep -q '\*\*dedicada\*\*' || fail "markdown not stored in database"
 {
   echo "seedpress-smoke-test $(date -Is) ok"
-  echo "public + i18n(content/UI/routing/pt-BR/en) + SEO/sitemap/robots + settings/theme + lifecycle(markdown/preview/revisions/trash/schedule/301) + taxonomies/search/menu + media + RBAC(users/reset) + XSS/CSRF + analytics(filters/export/retention/utm)/audit(retention)/2fa(recovery/reset) + import(json/wxr/markdown) + contact(csrf/antispam/moderation) + comments(moderated/antispam) + themes(activate/override) + admin_i18n(en) + cache(html/template/i18n)/prune + export + DB persistence"
+  echo "public + i18n(content/UI/routing/pt-BR/en) + SEO/sitemap/robots + settings/theme + lifecycle(markdown/preview/revisions/trash/schedule/301) + taxonomies/search/menu + media + RBAC(users/reset) + XSS/CSRF + analytics(filters/export/retention/utm)/audit(retention)/2fa(recovery/reset) + import(json/wxr/markdown) + contact(csrf/antispam/moderation) + comments(moderated/antispam) + themes(activate/override) + admin_i18n(en/errors) + cache(html/template/i18n)/prune + export + DB persistence"
 } | tee "$ROOT/build/smoke-latest.txt"

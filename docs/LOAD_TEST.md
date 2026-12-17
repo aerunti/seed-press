@@ -253,3 +253,11 @@ Submitted comments stay `pending` until approved at `/admin/comments`
 rendered publicly; approved bodies are escaped by templates. Smoke covers
 default-off, en/pt form, pending/hidden, approve, XSS escape, honeypot, time
 trap, CSRF and delete. Public cached/dynamic load paths are unchanged.
+
+## Note — admin validation/error catalog (2026-12-17)
+
+Admin handler validation/error messages (~50 strings) now use `admin_err_*`
+keys in `i18n/pt-BR.tsv` and `i18n/en.tsv`, resolved by `cms_admin_t(conn,key)`
+using the admin locale. Smoke checks an English validation error on
+`/admin/audit` (`Invalid retention (use 1..3650 days)`). Admin-only change;
+public cached/dynamic load numbers are unchanged.

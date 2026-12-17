@@ -343,3 +343,65 @@ admin_comments_moderated	Moderated
 admin_comments_pending_note	Pending
 admin_comments_approved_note	Approved
 admin_ui_comments_nav	Comments
+admin_err_001	2FA is already enabled
+admin_err_002	2FA is not enabled
+admin_err_003	Invalid file.
+admin_err_004	File too large (maximum 500 KB).
+admin_err_005	Invalid action
+admin_err_006	Invalid fields
+admin_err_007	Required fields missing
+admin_err_008	Invalid settings (theme, URL or font)
+admin_err_009	Content unavailable
+admin_err_010	Content not found
+admin_err_011	Content empty or over 500 KB
+admin_err_012	Invalid 2FA code
+admin_err_013	Invalid data
+admin_err_014	Invalid data (password 12..1024 bytes; admin/editor role).
+admin_err_015	Failed to update comment
+admin_err_016	Failed to delete media
+admin_err_017	Failed to generate codes
+admin_err_018	Failed to generate reset link.
+admin_err_019	Failed to render settings
+admin_err_020	Failed to render form
+admin_err_021	Failed to revoke sessions.
+admin_err_022	Failed to save media
+admin_err_023	Failed to save retention
+admin_err_024	Invalid format
+admin_err_025	Unrecognized format (use JSON, WXR or Markdown)
+admin_err_026	Invalid external analytics ID/domain
+admin_err_027	Invalid admin language (pt-BR or en)
+admin_err_028	Invalid languages (use pt-BR,en; default must be listed)
+admin_err_029	Invalid label or path (use /path)
+admin_err_030	Reset link generated (valid for 30 minutes, single use). Copy and send it to the user; it will not be shown again.
+admin_err_031	Invalid locale
+admin_err_032	Media not found
+admin_err_033	Invalid name/description
+admin_err_034	Do not deactivate your own account.
+admin_err_035	Could not create user (duplicate email?).
+admin_err_036	Could not save
+admin_err_037	Could not save translation
+admin_err_038	Could not save settings
+admin_err_039	Could not save item
+admin_err_040	Cannot deactivate the last active admin.
+admin_err_041	Cannot remove the last active admin.
+admin_err_042	Invalid role.
+admin_err_043	Invalid parameters
+admin_err_044	Invalid position
+admin_err_045	Invalid external analytics provider (off, plausible, umami)
+admin_err_046	Invalid publication
+admin_err_047	Invalid retention (use 1..365 days)
+admin_err_048	Invalid retention (use 1..3650 days)
+admin_err_049	Revision not found
+admin_err_050	Save the default content before translating
+admin_err_051	Invalid slug
+admin_err_052	Invalid status.
+admin_err_053	Local theme not found
+admin_err_054	Invalid theme or action
+admin_err_055	File type not allowed (use PNG, JPEG, GIF, WebP or PDF).
+admin_err_056	Invalid type
+admin_err_057	Use /admin/security with a current code to change your own 2FA.
+admin_err_058	User created, but role assignment failed.
+admin_err_059	User not found.
+admin_err_060	Invalid value for comments (0 or 1)
+admin_err_061	invalid id
+admin_err_062	No pending 2FA
