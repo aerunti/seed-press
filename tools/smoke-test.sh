@@ -116,6 +116,11 @@ expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/analytics?ran
 grep -q '7 dias' "$WORK/body" || fail "analytics 7d filter missing"
 expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/analytics?range=30"
 grep -q '30 dias' "$WORK/body" || fail "analytics 30d filter missing"
+curl -s -e 'https://news.example/article' -o /dev/null "http://127.0.0.1:$PORT/?utm_source=newsletter&utm_medium=email&utm_campaign=launch"
+expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/analytics?range=7"
+grep -q 'newsletter' "$WORK/body" && grep -q 'news.example' "$WORK/body" && grep -q 'launch' "$WORK/body" || fail "analytics UTM/referrer aggregation missing"
+expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/analytics/export?format=json&range=7"
+grep -q '"sources"' "$WORK/body" && grep -q 'newsletter' "$WORK/body" && grep -q '"referrers"' "$WORK/body" || fail "analytics JSON UTM/referrer export missing"
 expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/analytics/export?format=json&range=7"
 grep -q '"range":"7"' "$WORK/body" && grep -q '"paths"' "$WORK/body" || fail "analytics JSON export missing"
 expect_code 200 -b "$WORK/admin.jar" "http://127.0.0.1:$PORT/admin/analytics/export?format=csv&range=30"
@@ -138,6 +143,8 @@ SEEDPRESS_ANALYTICS_LOG="$WORK/cli-analytics.log" ./build/seedpress analytics-co
 grep -q 'analytics-compact ok' "$WORK/cli-compact.out" || fail "analytics-compact CLI output missing"
 grep -q "^$CLI_OLD" "$WORK/cli-analytics.log" && fail "analytics-compact CLI kept old raw line"
 grep -q "^$CLI_OLD" "$WORK/cli-analytics.log.days" || fail "analytics-compact CLI lost summary"
+expect_code 200 "http://127.0.0.1:$PORT/"
+grep -q 'plausible.io/js/script.js' "$WORK/body" && fail "external analytics enabled by default"
 csrf=$(csrf_of "$WORK/admin.jar")
 expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/settings" \
   --data-urlencode "csrf=$csrf" --data-urlencode 'site_name=SeedPress Teste' \
@@ -146,9 +153,13 @@ expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/setti
   --data-urlencode 'default_locale=pt-BR' --data-urlencode 'supported_locales=pt-BR,en' \
   --data-urlencode 'logo_url=' --data-urlencode 'favicon_url=' --data-urlencode 'social_image=' \
   --data-urlencode 'hero_title=Hero' --data-urlencode 'hero_text=Texto' \
-  --data-urlencode 'footer_text=Rodape' --data-urlencode 'blog_title=Noticias'
+  --data-urlencode 'footer_text=Rodape' --data-urlencode 'blog_title=Noticias' \
+  --data-urlencode 'analytics_provider=plausible' --data-urlencode 'analytics_provider_id=smoke.example'
 expect_code 200 "http://127.0.0.1:$PORT/"
 grep -q 'SeedPress Teste' "$WORK/body" && grep -q -- '--brand: #0f766e' "$WORK/body" && grep -q 'class="font-serif"' "$WORK/body" || fail "settings not applied"
+grep -q 'data-domain="smoke.example"' "$WORK/body" && grep -q 'https://plausible.io/js/script.js' "$WORK/body" || fail "external analytics snippet missing"
+curl -s -D "$WORK/headers.txt" -o "$WORK/body" "http://127.0.0.1:$PORT/"
+grep -qi 'Content-Security-Policy:.*https://plausible.io' "$WORK/headers.txt" || fail "CSP missing external analytics origin"
 
 # ---- content lifecycle: markdown, SEO, slug redirect, preview, revisions, trash
 expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/pages" \
@@ -563,5 +574,5 @@ stored_body=$(sql "select body from seedpress_pages where slug='equipe-renomeada
 printf '%s' "$stored_body" | grep -q '\*\*dedicada\*\*' || fail "markdown not stored in database"
 {
   echo "seedpress-smoke-test $(date -Is) ok"
-  echo "public + i18n(content/UI/routing/pt-BR/en) + SEO/sitemap/robots + settings/theme + lifecycle(markdown/preview/revisions/trash/schedule/301) + taxonomies/search/menu + media + RBAC(users/reset) + XSS/CSRF + analytics(filters/export/retention)/audit(retention)/2fa(recovery/reset) + import(json/wxr/markdown) + contact(csrf/antispam/moderation) + themes(activate/override) + cache(html/template/i18n)/prune + export + DB persistence"
+  echo "public + i18n(content/UI/routing/pt-BR/en) + SEO/sitemap/robots + settings/theme + lifecycle(markdown/preview/revisions/trash/schedule/301) + taxonomies/search/menu + media + RBAC(users/reset) + XSS/CSRF + analytics(filters/export/retention/utm)/audit(retention)/2fa(recovery/reset) + import(json/wxr/markdown) + contact(csrf/antispam/moderation) + themes(activate/override) + cache(html/template/i18n)/prune + export + DB persistence"
 } | tee "$ROOT/build/smoke-latest.txt"

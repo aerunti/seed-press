@@ -81,10 +81,14 @@ x86-64, PostgreSQL, loopback HTTP behind a TLS reverse proxy.
   view/visitor/error counters and top paths, aggregated from
   `data/analytics.log` (override `SEEDPRESS_ANALYTICS_LOG`) using the
   `seed-libs/analytics` raw log format; 7d/30d/all range filters, JSON/CSV
-  export, `analytics_retention_days` setting and raw-log compaction
-  (`analytics_rollup`, dashboard button or `tools/analytics-compact.sh` for
-  cron/systemd); excludes admin/login/health/assets and known bots; visitor
-  hash is derived from day + user-agent, never raw IP.
+  export, UTM source/medium/campaign + referrer-host capture (dashboard shows
+  top sources/referrers/campaigns; JSON export includes them), optional
+  external snippet setting for Plausible/Umami (disabled by default, allowlisted
+  ID and CSP origin only when enabled), `analytics_retention_days` setting and
+  raw-log compaction (`analytics_rollup`, dashboard button or
+  `tools/analytics-compact.sh` for cron/systemd); excludes
+  admin/login/health/assets and known bots; visitor hash is derived from day +
+  user-agent, never raw IP.
 - **Public HTML cache**: anonymous GET requests for public content routes are
   served from `data/cache/<hash>.html` without opening a PostgreSQL connection;
   the cache key includes a generation token bumped on every admin mutation
@@ -224,10 +228,9 @@ while running need an admin action or restart).
   `excerpt`, `meta_title`, `meta_description`, `date`, `categories`, `tags`);
   no external media download, 500 KB per import, dry-run + explicit
   confirmation. Full database restore is via `tools/restore.sh`/`pg_dump`.
-- No comments (native moderated or external), RSS, referrer/UTM analytics,
-  external analytics snippet, admin UI TSV translation or runtime
-  plugin/hook/extension API yet (local theme packages with template overrides
-  exist); contact form messages are stored in PostgreSQL and must be checked in
+- No comments (native moderated or external), RSS, GA4 external snippet,
+  admin UI TSV translation or runtime plugin/hook/extension API yet (local
+  theme packages with template overrides exist); contact form messages are stored in PostgreSQL and must be checked in
   `/admin/messages` (no e-mail notification). 2FA includes 8 single-use hashed
   recovery codes and admin reset for another user in `/admin/users`; TOTP
   secrets are stored in the DB (restrict DB access/encryption at rest).

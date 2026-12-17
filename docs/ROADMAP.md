@@ -166,10 +166,15 @@ tooling/documentation validated; external audit complete before stable tag.
   `analytics_retention_days` setting (1..365), dashboard compaction and
   `tools/analytics-compact.sh` / `analytics-compact` CLI preserving `.days`
   summaries; smoke covers filters/export/retention/compaction.
-- [ ] Referrer/UTM capture and reporting (raw log format currently stores only
-  day/status/visitor/path).
-- [ ] Optional external snippet setting (Plausible/Umami/GA4), disabled by
-  default, with consent/LGPD docs and CSP note.
+- [x] Referrer host and UTM source/medium/campaign capture to
+  `<analytics.log>.refs`; dashboard top sources/referrers/campaigns for
+  7d/30d/all and JSON export; compaction trims `.refs`. UTM medium is stored
+  in `.refs` but not shown as a separate dashboard table yet.
+- [x] Optional external snippet setting for **Plausible/Umami** (disabled by
+  default, validated ID/domain, layout script only when enabled, CSP allows
+  only the selected provider origin; consent/LGPD documented).
+- [ ] GA4 snippet option (currently only Plausible/Umami; adding GA4 needs a
+  separate CSP/consent design for inline gtag).
 - [x] Load gate measured after analytics: 725.8 req/s, p95 56 ms vs baseline
   801.7 req/s/p95 50 ms (delta documented in `docs/LOAD_TEST.md`; error gate ok).
 

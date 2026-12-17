@@ -135,8 +135,11 @@ rejected after use, expiry or account deactivation.
 - Internal analytics lives at `/admin/analytics` (`cms.read`), reading
   `data/analytics.log` (`SEEDPRESS_ANALYTICS_LOG` override): total/today
   views, anonymous daily visitors, errors, top paths and per-day counts, with
-  `7 dias` / `30 dias` / `Tudo` filters and JSON/CSV export links
-  (`/admin/analytics/export?format=json|csv&range=...`). Administrators
+  `7 dias` / `30 dias` / `Tudo` filters, top UTM sources/referrers/campaigns
+  per range, and JSON/CSV export links
+  (`/admin/analytics/export?format=json|csv&range=...`). `/admin/settings`
+  offers optional Plausible/Umami Cloud snippet (off by default; enabling it
+  loads a third-party script and requires consent/LGPD documentation). Administrators
   (`cms.settings`) can set `analytics_retention_days` (1..365) and click
   “Compactar log bruto agora”; summaries `.days`/`.paths` are preserved while
   old raw events are removed.

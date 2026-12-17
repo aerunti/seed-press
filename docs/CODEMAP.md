@@ -64,6 +64,9 @@
 - `examples/auth_server/link_identity.sd` — explicit OIDC identity linking.
 - `themes/` — local theme packages (`themes/default/theme.toml` bundled;
   active theme selected by `theme_slug`).
+- `data/analytics.log` (+ `.days`, `.paths`, `.refs`) — analytics raw events,
+  daily summaries, path counts and UTM/referrer rows (`SEEDPRESS_ANALYTICS_LOG`
+  override).
 - `data/cache/` — generated public HTML cache (ignored/gitignored); version
   token + hashed HTML entries (old `.html` entries pruned on bump).
 - `tools/` — `build.sh`, `migrate.sh`, `auth-bootstrap.sh`,

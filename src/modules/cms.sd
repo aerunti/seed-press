@@ -359,9 +359,17 @@ pub fn cms_migrations_register(ref module_names: List[string],
   let v8 = List[string]();
   push(ref v8,
       "CREATE TABLE seedpress_user_recovery_codes (user_id BIGINT NOT NULL, code_hash TEXT NOT NULL, used_at BIGINT, created_at BIGINT NOT NULL, PRIMARY KEY (user_id, code_hash))");
+  if !web_modules_postgres_libpq_migration_register(ref module_names,
+      ref versions, ref migration_keys, ref statement_starts,
+      ref statement_counts, ref statements, "cms", 8, "cms-recovery-v8", v8) {
+    return false;
+  }
+  let v9 = List[string]();
+  push(ref v9,
+      "INSERT INTO seedpress_settings (key, value) VALUES ('analytics_provider', 'off'), ('analytics_provider_id', '') ON CONFLICT (key) DO NOTHING");
   return web_modules_postgres_libpq_migration_register(ref module_names,
       ref versions, ref migration_keys, ref statement_starts,
-      ref statement_counts, ref statements, "cms", 8, "cms-recovery-v8", v8);
+      ref statement_counts, ref statements, "cms", 9, "cms-external-analytics-v9", v9);
 }
 
 // ---- validation and persistence -------------------------------------------
@@ -601,6 +609,57 @@ pub fn cms_theme_init(conn: int) -> bool {
   if !cms_theme_slug_valid(slug) { slug = "default"; }
   cms_env_set("SEEDPRESS_ACTIVE_THEME", slug);
   return true;
+}
+
+fn cms_analytics_provider_id_valid(provider: string, id: string) -> bool {
+  if len(id) == 0 || len(id) > 100 { return false; }
+  let i = 0;
+  while i < len(id) {
+    let c = byte_at(id, i);
+    let ok = (c >= 97 && c <= 122) || (c >= 65 && c <= 90) ||
+        (c >= 48 && c <= 57) || c == 46 || c == 45 || c == 95;
+    if !ok { return false; }
+    i = i + 1;
+  }
+  return true;
+}
+
+fn cms_analytics_provider_values(conn: int, ref provider: string,
+    ref provider_id: string) {
+  provider = cms_setting_get(conn, "analytics_provider", "off");
+  provider_id = cms_setting_get(conn, "analytics_provider_id", "");
+  if provider != "plausible" && provider != "umami" { provider = "off"; }
+  if provider != "off" &&
+     !cms_analytics_provider_id_valid(provider, provider_id) {
+    provider = "off";
+    provider_id = "";
+  }
+  if provider == "off" { provider_id = ""; }
+}
+
+fn cms_analytics_provider_origin(provider: string) -> string {
+  if provider == "plausible" { return "https://plausible.io"; }
+  if provider == "umami" { return "https://cloud.umami.is"; }
+  return "";
+}
+
+pub fn cms_external_analytics_init(conn: int) -> bool {
+  let provider = ""; let provider_id = "";
+  cms_analytics_provider_values(conn, ref provider, ref provider_id);
+  cms_env_set("SEEDPRESS_ANALYTICS_PROVIDER", provider);
+  cms_env_set("SEEDPRESS_ANALYTICS_PROVIDER_ID", provider_id);
+  cms_env_set("SEEDPRESS_ANALYTICS_ORIGIN",
+      cms_analytics_provider_origin(provider));
+  return true;
+}
+
+pub fn cms_security_csp() -> string {
+  let origin = cms_env_get("SEEDPRESS_ANALYTICS_ORIGIN");
+  let extra = "";
+  if len(origin) > 0 { extra = " " + origin; }
+  return "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'" +
+      extra + "; img-src 'self' data:; font-src 'self'; connect-src 'self'" +
+      extra + "; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
 }
 
 pub fn cms_shared_cache_init() -> bool {
@@ -863,6 +922,9 @@ fn cms_base_context_locale(conn: int, locale: string, path: string,
   cms_ensure(ref keys, ref values, "default_locale", "pt-BR");
   cms_ensure(ref keys, ref values, "supported_locales", "pt-BR,en");
   cms_ensure(ref keys, ref values, "analytics_retention_days", "30");
+  cms_ensure(ref keys, ref values, "audit_retention_days", "90");
+  cms_ensure(ref keys, ref values, "analytics_provider", "off");
+  cms_ensure(ref keys, ref values, "analytics_provider_id", "");
   let default_locale = cms_default_locale(conn);
   if !cms_locale_valid(locale) { locale = default_locale; }
   let supported = List[string]();
@@ -885,6 +947,13 @@ fn cms_base_context_locale(conn: int, locale: string, path: string,
   cms_ensure(ref keys, ref values, "noindex", "");
   cms_ensure(ref keys, ref values, "featured_image", "");
   cms_set_lang_links(path, locale, default_locale, supported, ref keys, ref values);
+  let aprov = ""; let aid = "";
+  cms_analytics_provider_values(conn, ref aprov, ref aid);
+  cms_ensure(ref keys, ref values, "analytics_plausible", "0");
+  cms_ensure(ref keys, ref values, "analytics_umami", "0");
+  if aprov == "plausible" { cms_set_ctx(ref keys, ref values, "analytics_plausible", "1"); }
+  else if aprov == "umami" { cms_set_ctx(ref keys, ref values, "analytics_umami", "1"); }
+  cms_set_ctx(ref keys, ref values, "analytics_provider_id", aid);
   let params = List[DbValue]();
   let menu = pgf_run(conn,
       "SELECT label, path FROM seedpress_menu_items ORDER BY position ASC, id ASC LIMIT 20",
@@ -1145,7 +1214,7 @@ pub fn cms_public_cache_serve(ref socket: file, request: HttpRequest,
   http_header_add(ref headers, "X-Content-Type-Options", "nosniff");
   http_header_add(ref headers, "X-Frame-Options", "DENY");
   http_header_add(ref headers, "Referrer-Policy", "strict-origin-when-cross-origin");
-  http_header_add(ref headers, "Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+  http_header_add(ref headers, "Content-Security-Policy", cms_security_csp());
   let response = http_response_headers(200, "OK", "text/html; charset=utf-8",
       headers, body, false);
   match http_write_all_with_timeout(ref socket, response, write_timeout_ms) {
@@ -2488,6 +2557,13 @@ fn cms_admin_settings(conn: int, csrf: string, error_text: string) -> CmsReply {
   if font == "serif" { cms_set_ctx(ref keys, ref values, "font_serif", "1"); }
   else if font == "mono" { cms_set_ctx(ref keys, ref values, "font_mono", "1"); }
   else { cms_set_ctx(ref keys, ref values, "font_system", "1"); }
+  let ext_provider = cms_get_value(keys, values, "analytics_provider");
+  cms_set_ctx(ref keys, ref values, "provider_off_selected", "0");
+  cms_set_ctx(ref keys, ref values, "provider_plausible_selected", "0");
+  cms_set_ctx(ref keys, ref values, "provider_umami_selected", "0");
+  if ext_provider == "plausible" { cms_set_ctx(ref keys, ref values, "provider_plausible_selected", "1"); }
+  else if ext_provider == "umami" { cms_set_ctx(ref keys, ref values, "provider_umami_selected", "1"); }
+  else { cms_set_ctx(ref keys, ref values, "provider_off_selected", "1"); }
   let dloc = cms_get_value(keys, values, "default_locale");
   cms_set_ctx(ref keys, ref values, "locale_pt_selected", "0");
   cms_set_ctx(ref keys, ref values, "locale_en_selected", "0");
@@ -2877,6 +2953,7 @@ fn cms_admin_settings_save(context: WebRequestContext, conn: int,
   let site_url = ""; let logo_url = ""; let favicon_url = "";
   let social_image = ""; let font_family = "";
   let default_locale = ""; let supported_locales = "";
+  let provider_raw = ""; let provider_id_raw = "";
   if !cms_required_field(form, "csrf", ref submitted) ||
      !cms_required_field(form, "site_name", ref site_name) ||
      !cms_required_field(form, "tagline", ref tagline) ||
@@ -2891,7 +2968,9 @@ fn cms_admin_settings_save(context: WebRequestContext, conn: int,
      !cms_required_field(form, "social_image", ref social_image) ||
      !cms_required_field(form, "font_family", ref font_family) ||
      !cms_required_field(form, "default_locale", ref default_locale) ||
-     !cms_required_field(form, "supported_locales", ref supported_locales) {
+     !cms_required_field(form, "supported_locales", ref supported_locales) ||
+     !cms_optional_field(form, "analytics_provider", ref provider_raw) ||
+     !cms_optional_field(form, "analytics_provider_id", ref provider_id_raw) {
     return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "Campos obrigatórios ausentes");
   }
   if !cms_csrf_ok(context, have_csrf, csrf, csrf_hash, submitted) {
@@ -2926,6 +3005,21 @@ fn cms_admin_settings_save(context: WebRequestContext, conn: int,
     supported_joined = supported_joined + get(ref locs, lj);
     lj = lj + 1;
   }
+  let analytics_provider = cms_setting_get(conn, "analytics_provider", "off");
+  let analytics_provider_id = cms_setting_get(conn, "analytics_provider_id", "");
+  if len(provider_raw) > 0 || len(provider_id_raw) > 0 {
+    analytics_provider = cms_trim_ws(provider_raw);
+    analytics_provider_id = cms_trim_ws(provider_id_raw);
+  }
+  if analytics_provider != "off" && analytics_provider != "plausible" &&
+     analytics_provider != "umami" {
+    return cms_admin_settings(conn, csrf, "Provedor de analytics externo inválido (off, plausible, umami)");
+  }
+  if analytics_provider != "off" &&
+     !cms_analytics_provider_id_valid(analytics_provider, analytics_provider_id) {
+    return cms_admin_settings(conn, csrf, "ID/domínio do analytics externo inválido");
+  }
+  if analytics_provider == "off" { analytics_provider_id = ""; }
   if !cms_setting_set(conn, "site_name", site_name) ||
      !cms_setting_set(conn, "tagline", tagline) ||
      !cms_setting_set(conn, "theme_color", theme_color) ||
@@ -2939,10 +3033,13 @@ fn cms_admin_settings_save(context: WebRequestContext, conn: int,
      !cms_setting_set(conn, "social_image", social_image) ||
      !cms_setting_set(conn, "font_family", font_family) ||
      !cms_setting_set(conn, "default_locale", default_locale) ||
-     !cms_setting_set(conn, "supported_locales", supported_joined) {
+     !cms_setting_set(conn, "supported_locales", supported_joined) ||
+     !cms_setting_set(conn, "analytics_provider", analytics_provider) ||
+     !cms_setting_set(conn, "analytics_provider_id", analytics_provider_id) {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
         "Não foi possível salvar as configurações");
   }
+  let _sync = cms_external_analytics_init(conn);
   let _a = cms_audit(conn, context.user_id, "settings.save", "settings", 0, "");
   return cms_redirect("/admin");
 }
@@ -5341,6 +5438,171 @@ fn cms_analytics_path() -> string {
   return path;
 }
 
+fn cms_analytics_refs_path() -> string { return cms_analytics_path() + ".refs"; }
+
+fn cms_ref_clean(raw: string, max_len: int) -> string {
+  let out = "";
+  let i = 0;
+  while i < len(raw) && len(out) < max_len {
+    let c = byte_at(raw, i);
+    if c == 9 || c == 10 || c == 13 || c == 32 { out = out + "_"; }
+    else if (c >= 97 && c <= 122) || (c >= 65 && c <= 90) ||
+            (c >= 48 && c <= 57) || c == 46 || c == 45 || c == 95 ||
+            c == 43 || c == 58 { out = out + raw[i..i + 1]; }
+    i = i + 1;
+  }
+  return out;
+}
+
+fn cms_query_value(target: string, wanted: string, ref value: string) -> bool {
+  value = "";
+  let q = cms_find_sub(target, "?", 0);
+  if q < 0 { return false; }
+  let seg = q + 1;
+  let i = q + 1;
+  while i <= len(target) {
+    if i == len(target) || byte_at(target, i) == 38 {
+      let part = target[seg..i];
+      let eq = cms_find_sub(part, "=", 0);
+      if eq > 0 && part[0..eq] == wanted {
+        value = part[eq + 1..len(part)];
+        return true;
+      }
+      seg = i + 1;
+    }
+    i = i + 1;
+  }
+  return false;
+}
+
+fn cms_referrer_host(referrer: string) -> string {
+  let value = cms_trim_ws(referrer);
+  if len(value) == 0 { return ""; }
+  if cms_starts_with(value, "https://") { value = value[8..len(value)]; }
+  else if cms_starts_with(value, "http://") { value = value[7..len(value)]; }
+  let slash = cms_find_sub(value, "/", 0);
+  if slash >= 0 { value = value[0..slash]; }
+  let question = cms_find_sub(value, "?", 0);
+  if question >= 0 { value = value[0..question]; }
+  let colon = cms_find_sub(value, ":", 0);
+  if colon >= 0 { value = value[0..colon]; }
+  return cms_ref_clean(value, 100);
+}
+
+fn cms_refs_compact(keep_from_day: int) -> bool {
+  let path = cms_analytics_refs_path();
+  let raw = "";
+  match try_read_file(path) {
+    Result.Ok(value) => { raw = value; }
+    Result.Err(error) => { return true; }
+  }
+  let lines = text_lines(raw);
+  let kept = "";
+  let i = 0;
+  while i < len(lines) {
+    let line = get(ref lines, i);
+    let tab = cms_find_sub(line, "\t", 0);
+    let day = 0; let ok = false;
+    if tab > 0 {
+      ok = false;
+      let part = line[0..tab];
+      let all_digits = len(part) > 0;
+      let k = 0;
+      while k < len(part) { let c = byte_at(part, k); if c < 48 || c > 57 { all_digits = false; } k = k + 1; }
+      if all_digits { day = int(part); ok = true; }
+    }
+    if ok && day >= keep_from_day { kept = kept + line + "\n"; }
+    i = i + 1;
+  }
+  match try_open(path, "w") {
+    Result.Ok(handle) => {
+      let _w = write(handle, kept);
+    }
+    Result.Err(error) => { }
+  }
+  return true;
+}
+
+fn cms_count_add(ref names: List[string], ref counts: List[int],
+    name: string) {
+  if len(name) == 0 || len(names) >= 256 { return; }
+  let i = 0;
+  while i < len(names) {
+    if get(ref names, i) == name {
+      set(ref counts, i, get(ref counts, i) + 1);
+      return;
+    }
+    i = i + 1;
+  }
+  push(ref names, name);
+  push(ref counts, 1);
+}
+
+fn cms_count_sort(ref names: List[string], ref counts: List[int]) {
+  let n = len(names);
+  let i = 0;
+  while i < n {
+    let j = 0;
+    while j + 1 < n - i {
+      if get(ref counts, j) < get(ref counts, j + 1) {
+        let cv = get(ref counts, j);
+        set(ref counts, j, get(ref counts, j + 1));
+        set(ref counts, j + 1, cv);
+        let cn = get(ref names, j);
+        set(ref names, j, get(ref names, j + 1));
+        set(ref names, j + 1, cn);
+      }
+      j = j + 1;
+    }
+    i = i + 1;
+  }
+}
+
+fn cms_refs_aggregate(cutoff: int, today: int, ref sources: List[string],
+    ref source_counts: List[int], ref referrers: List[string],
+    ref referrer_counts: List[int], ref campaigns: List[string],
+    ref campaign_counts: List[int]) {
+  let raw = "";
+  match try_read_file(cms_analytics_refs_path()) {
+    Result.Ok(value) => { raw = value; }
+    Result.Err(error) => { return; }
+  }
+  let lines = text_lines(raw);
+  let i = 0;
+  while i < len(lines) {
+    let line = get(ref lines, i);
+    let fields = List[string]();
+    let start = 0; let k = 0;
+    while k < len(line) {
+      if byte_at(line, k) == 9 {
+        push(ref fields, line[start..k]); start = k + 1;
+      }
+      k = k + 1;
+    }
+    push(ref fields, line[start..len(line)]);
+    if len(fields) >= 6 {
+      let day = 0;
+      let day_ok = len(get(ref fields, 0)) > 0;
+      let j = 0;
+      while j < len(get(ref fields, 0)) {
+        let c = byte_at(get(ref fields, 0), j);
+        if c < 48 || c > 57 { day_ok = false; }
+        j = j + 1;
+      }
+      if day_ok { day = int(get(ref fields, 0)); }
+      if day_ok && day >= cutoff && day <= today {
+        cms_count_add(ref sources, ref source_counts, get(ref fields, 2));
+        cms_count_add(ref referrers, ref referrer_counts, get(ref fields, 5));
+        cms_count_add(ref campaigns, ref campaign_counts, get(ref fields, 4));
+      }
+    }
+    i = i + 1;
+  }
+  cms_count_sort(ref sources, ref source_counts);
+  cms_count_sort(ref referrers, ref referrer_counts);
+  cms_count_sort(ref campaigns, ref campaign_counts);
+}
+
 pub fn cms_analytics_record(request: HttpRequest, status: int) {
   if request.method != "GET" || status < 200 || status >= 500 { return; }
   let path = web_framework_request_path(request.target);
@@ -5360,6 +5622,23 @@ pub fn cms_analytics_record(request: HttpRequest, status: int) {
   while li < len(log_path) { if byte_at(log_path, li) == 47 { slash = li; } li = li + 1; }
   if slash > 0 { let _mk = fs_mkdir(log_path[0..slash]); }
   let _rc = analytics_append_event(log_path, day, status, visitor, path);
+  let source = ""; let medium = ""; let campaign = "";
+  let _q1 = cms_query_value(request.target, "utm_source", ref source);
+  let _q2 = cms_query_value(request.target, "utm_medium", ref medium);
+  let _q3 = cms_query_value(request.target, "utm_campaign", ref campaign);
+  source = cms_ref_clean(source, 80);
+  medium = cms_ref_clean(medium, 80);
+  campaign = cms_ref_clean(campaign, 80);
+  let ref_host = cms_referrer_host(http_header_value(request.headers, "referer"));
+  if len(ref_host) == 0 { ref_host = "direct"; }
+  if len(source) == 0 { source = ref_host; }
+  let refs_line = str(day) + "\t" + str(status) + "\t" + source + "\t" +
+      medium + "\t" + campaign + "\t" + ref_host + "\n";
+  let rp = cms_analytics_refs_path();
+  let rslash = -1; let ri = 0;
+  while ri < len(rp) { if byte_at(rp, ri) == 47 { rslash = ri; } ri = ri + 1; }
+  if rslash > 0 { let _rmk = fs_mkdir(rp[0..rslash]); }
+  let _rapp = fs_append_text(rp, refs_line);
 }
 
 fn cms_analytics_range(context: WebRequestContext) -> string {
@@ -5417,6 +5696,11 @@ fn cms_admin_analytics(conn: int, context: WebRequestContext, csrf: string,
   let range_views = 0; let range_errors = 0; let range_visitors = 0;
   let _w = cms_analytics_window(ref stats, cutoff, today, ref range_views,
       ref range_errors, ref range_visitors);
+  let sources = List[string](); let source_counts = List[int]();
+  let referrers = List[string](); let referrer_counts = List[int]();
+  let campaigns = List[string](); let campaign_counts = List[int]();
+  cms_refs_aggregate(cutoff, today, ref sources, ref source_counts,
+      ref referrers, ref referrer_counts, ref campaigns, ref campaign_counts);
   cms_set_ctx(ref keys, ref values, "metric_total", str(analytics_total(ref stats)));
   cms_set_ctx(ref keys, ref values, "metric_errors", str(analytics_errors(ref stats)));
   cms_set_ctx(ref keys, ref values, "metric_today_views", str(analytics_day_views(ref stats, today)));
@@ -5436,6 +5720,27 @@ fn cms_admin_analytics(conn: int, context: WebRequestContext, csrf: string,
   else if range == "all" { cms_set_ctx(ref keys, ref values, "range_all_active", "1"); }
   else { cms_set_ctx(ref keys, ref values, "range_30_active", "1"); }
   cms_set_ctx(ref keys, ref values, "retention_days", str(cms_analytics_retention(conn)));
+  let si = 0;
+  while si < len(sources) && si < 10 {
+    let prefix = "source_" + str(si);
+    push(ref keys, prefix + ".name"); push(ref values, get(ref sources, si));
+    push(ref keys, prefix + ".views"); push(ref values, str(get(ref source_counts, si)));
+    si = si + 1;
+  }
+  let ri = 0;
+  while ri < len(referrers) && ri < 10 {
+    let prefix = "referrer_" + str(ri);
+    push(ref keys, prefix + ".name"); push(ref values, get(ref referrers, ri));
+    push(ref keys, prefix + ".views"); push(ref values, str(get(ref referrer_counts, ri)));
+    ri = ri + 1;
+  }
+  let cai = 0;
+  while cai < len(campaigns) && cai < 10 {
+    let prefix = "campaign_" + str(cai);
+    push(ref keys, prefix + ".name"); push(ref values, get(ref campaigns, cai));
+    push(ref keys, prefix + ".views"); push(ref values, str(get(ref campaign_counts, cai)));
+    cai = cai + 1;
+  }
   let i = 0;
   let shown = 0;
   while i < analytics_day_count(ref stats) && shown < 366 {
@@ -5517,6 +5822,7 @@ fn cms_admin_analytics_save(context: WebRequestContext, conn: int,
   if rc != 0 {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Falha ao compactar analytics");
   }
+  let _rc = cms_refs_compact(cutoff);
   let _a = cms_audit(conn, context.user_id, "analytics.compact", "setting", 0, str(days));
   return cms_redirect("/admin/analytics");
 }
@@ -5535,6 +5841,11 @@ fn cms_admin_analytics_export(conn: int, context: WebRequestContext) -> CmsReply
   let range_views = 0; let range_errors = 0; let range_visitors = 0;
   let _w = cms_analytics_window(ref stats, cutoff, today, ref range_views,
       ref range_errors, ref range_visitors);
+  let sources = List[string](); let source_counts = List[int]();
+  let referrers = List[string](); let referrer_counts = List[int]();
+  let campaigns = List[string](); let campaign_counts = List[int]();
+  cms_refs_aggregate(cutoff, today, ref sources, ref source_counts,
+      ref referrers, ref referrer_counts, ref campaigns, ref campaign_counts);
   if format == "csv" {
     let csv = "day,views,errors,visitors\n";
     let i = 0;
@@ -5580,6 +5891,30 @@ fn cms_admin_analytics_export(conn: int, context: WebRequestContext) -> CmsReply
         ",\"views\":" + str(analytics_path_views(ref stats, i)) + "}";
     i = i + 1;
   }
+  json = json + "],\"sources\":[";
+  i = 0;
+  while i < len(sources) {
+    if i > 0 { json = json + ","; }
+    json = json + "{\"name\":" + cms_json_str(get(ref sources, i)) +
+        ",\"views\":" + str(get(ref source_counts, i)) + "}";
+    i = i + 1;
+  }
+  json = json + "],\"referrers\":[";
+  i = 0;
+  while i < len(referrers) {
+    if i > 0 { json = json + ","; }
+    json = json + "{\"name\":" + cms_json_str(get(ref referrers, i)) +
+        ",\"views\":" + str(get(ref referrer_counts, i)) + "}";
+    i = i + 1;
+  }
+  json = json + "],\"campaigns\":[";
+  i = 0;
+  while i < len(campaigns) {
+    if i > 0 { json = json + ","; }
+    json = json + "{\"name\":" + cms_json_str(get(ref campaigns, i)) +
+        ",\"views\":" + str(get(ref campaign_counts, i)) + "}";
+    i = i + 1;
+  }
   json = json + "]}";
   return cms_reply(200, "OK", "application/json; charset=utf-8", json);
 }
@@ -5589,7 +5924,9 @@ pub fn cms_analytics_compact_cli(days: int) -> bool {
   let stats = analytics_new();
   let _open = analytics_open(ref stats, cms_analytics_path());
   let today = time_now_seconds() / 86400;
-  return analytics_rollup(ref stats, today - days + 1) == 0;
+  let cutoff = today - days + 1;
+  let _rc = cms_refs_compact(cutoff);
+  return analytics_rollup(ref stats, cutoff) == 0;
 }
 
 fn cms_audit_retention(conn: int) -> int {

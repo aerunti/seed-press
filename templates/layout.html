@@ -46,5 +46,7 @@
       <p class="footer-links"><a href="{{home_url}}">{{t_footer_home}}</a> · <a href="{{blog_url}}">{{t_footer_blog}}</a> · <a href="{{contact_url}}">{{t_footer_contact}}</a> · <a href="/sitemap.xml">{{t_footer_sitemap}}</a> · <a href="/login">{{t_footer_login}}</a></p>
     </div>
   </footer>
+  {{#if analytics_plausible}}<script defer data-domain="{{analytics_provider_id}}" src="https://plausible.io/js/script.js"></script>{{/if}}
+  {{#if analytics_umami}}<script defer data-website-id="{{analytics_provider_id}}" src="https://cloud.umami.is/script.js"></script>{{/if}}
 </body>
 </html>

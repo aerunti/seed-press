@@ -21,6 +21,8 @@
       <label>Texto do destaque <input name="hero_text" value="{{hero_text}}" maxlength="500"></label>
       <label>Rodapé <input name="footer_text" value="{{footer_text}}" maxlength="500"></label>
       <label>Título do blog <input name="blog_title" value="{{blog_title}}" maxlength="500"></label>
+      <label>Analytics externo (opcional; requer consentimento/LGPD) <select name="analytics_provider"><option value="off" {{#if provider_off_selected}}selected{{/if}}>Desativado</option><option value="plausible" {{#if provider_plausible_selected}}selected{{/if}}>Plausible</option><option value="umami" {{#if provider_umami_selected}}selected{{/if}}>Umami Cloud</option></select></label>
+      <label>ID/domínio do provedor externo <small>Plausible: domínio (ex.: exemplo.com); Umami: website ID</small><input name="analytics_provider_id" value="{{analytics_provider_id}}" maxlength="100"></label>
       <div class="form-actions"><button class="btn" type="submit">Salvar configurações</button><a class="btn ghost" href="/admin">Cancelar</a></div>
     </form>
   </div>

@@ -41,6 +41,26 @@
       </ul>
     </div>
   </div>
+  <div class="split" style="margin-top:1.2rem">
+    <div class="surface panel">
+      <div class="section-head"><h2>Origens (UTM source / referrer/direto) · {{range_label}}</h2></div>
+      <ul class="admin-list">
+        {{#each source}}<li><div><code>{{source.name}}</code></div><span class="badge">{{source.views}} views</span></li>{{/each}}
+      </ul>
+    </div>
+    <div class="surface panel">
+      <div class="section-head"><h2>Referrers · {{range_label}}</h2></div>
+      <ul class="admin-list">
+        {{#each referrer}}<li><div><code>{{referrer.name}}</code></div><span class="badge">{{referrer.views}} views</span></li>{{/each}}
+      </ul>
+    </div>
+    <div class="surface panel">
+      <div class="section-head"><h2>Campanhas (UTM campaign) · {{range_label}}</h2></div>
+      <ul class="admin-list">
+        {{#each campaign}}<li><div><code>{{campaign.name}}</code></div><span class="badge">{{campaign.views}} views</span></li>{{/each}}
+      </ul>
+    </div>
+  </div>
   <div class="surface form-card" style="margin-top:1.2rem">
     <h2>Retenção do log bruto</h2>
     <p class="muted small">Os resumos diários são mantidos no histórico; a compactação remove do log bruto apenas os eventos mais antigos que a retenção. Configure também um cron/systemd timer com <code>tools/analytics-compact.sh</code>.</p>

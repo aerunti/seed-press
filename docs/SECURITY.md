@@ -182,6 +182,19 @@ do not open a connection. Cache pruning removes only `.html` files in
 `SEEDPRESS_CACHE_DIR` on admin mutation redirects (`cms_cache_bump`); keep that
 directory writable only by the service account and gitignored.
 
+## External analytics + UTM/referrer privacy note (2026-12-17)
+
+External snippets are **disabled by default**. Enabling Plausible or Umami
+Cloud adds only the selected provider origin to CSP `script-src`/`connect-src`
+and renders a single external `<script>` in the layout; the operator is
+responsible for consent banner/policy (LGPD/GDPR) because third-party scripts
+may set cookies/collect data. Provider/ID are allowlisted/validated and only
+`cms.settings` + CSRF can change them. Internal analytics records only the
+Referer **host** (not full URL) and sanitized UTM source/medium/campaign
+components in `.refs`; query strings/paths still are not stored in the raw
+events, and no raw IP or full user-agent is stored. `.refs` is covered by the
+same retention compaction as the raw log.
+
 ## Local theme security note (2026-12-17)
 
 Only trusted local operator files under `SEEDPRESS_THEMES_DIR` are loaded;

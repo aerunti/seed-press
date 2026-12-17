@@ -26,6 +26,10 @@ and outside version control. Wrappers read:
   /opt/seedpress/tools/analytics-compact.sh 30` (or
   `build/seedpress analytics-compact 30`); daily summaries stay in
   `analytics.log.days` and are never dropped by compaction.
+- External analytics (optional): configure Plausible/Umami Cloud in
+  `/admin/settings` only after adding consent/LGPD disclosure to the public
+  site; keep it `off` otherwise. CSP automatically allows only the chosen
+  provider origin.
 - Password-reset SMTP (optional): `SEEDPRESS_SMTP_HOST`,
   `SEEDPRESS_SMTP_PORT` (default 465, implicit TLS only), optional
   `SEEDPRESS_SMTP_USER`, `SEEDPRESS_SMTP_PASSWORD`, `SEEDPRESS_SMTP_FROM`, and

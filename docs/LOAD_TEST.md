@@ -217,3 +217,17 @@ CSRF, audited `totp.admin_reset`; self reset must use `/admin/security` with a
 current code). Smoke covers code generation, recovery-code login, single-use
 consumption, disable cleanup and admin reset. Public cached/dynamic load paths
 are unchanged.
+
+## Note — UTM/referrer analytics and external snippet (2026-12-17)
+
+`cms_analytics_record` now appends `day,status,utm_source/fallback,utm_medium,
+utm_campaign,referrer_host` to `<analytics.log>.refs` (sanitized/truncated, no
+full referrer URL or raw IP); `/admin/analytics` shows top sources, referrers
+and campaigns for the selected 7d/30d/all range and JSON export includes
+`sources`/`referrers`/`campaigns`; compaction also trims `.refs` by day.
+Migration `cms-external-analytics-v9` adds `analytics_provider` (`off` default,
+`plausible` or `umami`) + validated `analytics_provider_id`; settings render
+the allowlisted external script and CSP adds only that provider origin when
+enabled (init/settings save sync process env so cached hits use the same CSP).
+Smoke covers default-off, Plausible script/CSP, UTM/referrer aggregation and
+JSON export. Public cached/dynamic load numbers are unaffected.

@@ -338,6 +338,25 @@ Implemented deviations/details from the target above:
   Public templates use `{{t_*}}` keys from the TSV catalogs; admin UI remains
   pt-BR for now.
 
+### UTM/referrer + external snippet addition (v9, implemented 2026-12-17)
+
+- Migration `cms-external-analytics-v9` adds settings `analytics_provider`
+  (`off` default, `plausible`/`umami`) and `analytics_provider_id` (validated
+  `[A-Za-z0-9._-]{1,100}`, required when enabled). Settings page edits both;
+  `cms_external_analytics_init` syncs process env provider/id/CSP origin at
+  startup and settings save.
+- Layout renders `<script defer>` for Plausible (`https://plausible.io/js/script.js`
+  + `data-domain`) or Umami Cloud (`https://cloud.umami.is/script.js` +
+  `data-website-id`) only when enabled; `cms_security_csp()` adds only that
+  origin to `script-src`/`connect-src` (including cached HTML responses).
+  Third-party scripts/cookies require operator consent/LGPD docs; default off.
+- `cms_analytics_record` appends `<log>.refs` lines `day,status,source,medium,
+  campaign,referrer_host` from UTM query params and Referer host (sanitized/
+  truncated; no raw IP/full URL); `source` falls back to referrer host or
+  `direct`. `/admin/analytics` shows top sources/referrers/campaigns per
+  range; JSON export includes arrays `sources`, `referrers`, `campaigns`;
+  compaction drops `.refs` lines older than cutoff.
+
 ### 2FA recovery codes + admin reset addition (v8, implemented 2026-12-17)
 
 - Migration `cms-recovery-v8` adds `seedpress_user_recovery_codes(user_id,

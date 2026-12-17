@@ -524,7 +524,7 @@ fn handle(db: int, secure: bool, trusted_proxy: string,
   http_header_add(ref headers, "X-Content-Type-Options", "nosniff");
   http_header_add(ref headers, "X-Frame-Options", "DENY");
   http_header_add(ref headers, "Referrer-Policy", "strict-origin-when-cross-origin");
-  http_header_add(ref headers, "Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+  http_header_add(ref headers, "Content-Security-Policy", cms_security_csp());
   if !http_request_ok(request) { status = 400; reason = "Bad Request"; body = "Bad request"; }
   else {
     let cookies = http_header_value(request.headers, "cookie");
@@ -1195,6 +1195,7 @@ fn main() {
     Result.Ok(done) => { }
   }
   let _theme = cms_theme_init(db);
+  let _ext_analytics = cms_external_analytics_init(db);
   let oidc = web_auth_oidc_config_empty();
   if !web_auth_oidc_config_load(get(ref a, 4), ref oidc) {
     pgf_close(db); die("OIDC configuration is invalid or provider discovery failed");
