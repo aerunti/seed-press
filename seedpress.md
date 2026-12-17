@@ -10,9 +10,10 @@ template (predefined briefing/layout), pages and blog posts stored in
 PostgreSQL as Markdown, an authenticated admin with RBAC, and theme settings.
 It is an MVP/adaptable starting point, not a hardened product release.
 
-Read this file and `docs/SECURITY.md` before changing code. Read
-`docs/ADMIN.md` for account/bootstrap procedures and `docs/CODEMAP.md` for the
-file/route map.
+Read this file, `docs/PRD.md` (product priorities), `docs/SPECS.md`
+(technical target contracts), `docs/ROADMAP.md` (sequence/gates) and
+`docs/SECURITY.md` before changing code. Read `docs/ADMIN.md` for
+account/bootstrap procedures and `docs/CODEMAP.md` for the file/route map.
 
 ## Project layout
 

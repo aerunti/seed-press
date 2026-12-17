@@ -134,6 +134,9 @@ one PostgreSQL connection per request and render from the database.
 
 ## Documentation
 
+- [`docs/PRD.md`](docs/PRD.md) — product requirements (vision, audience, P0/P1/P2, analytics, reuse policy).
+- [`docs/SPECS.md`](docs/SPECS.md) — technical specification for the 0.2+ evolution.
+- [`docs/ROADMAP.md`](docs/ROADMAP.md) — phased roadmap, seed-libs workstream and gates.
 - [`AGENTS.md`](AGENTS.md) — regras para agentes de IA neste projeto.
 - [`seedpress.md`](seedpress.md) — skill LLM (arquitetura, rotas/RBAC, Markdown/WYSIWYG, build, testes e segurança).
 - [`docs/ADMIN.md`](docs/ADMIN.md) — criação de admin/editor, papéis RBAC, login e operação.

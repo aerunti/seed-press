@@ -1,0 +1,255 @@
+# SeedPress — Technical Specification
+
+Status: target specification for the 0.2+ evolution; the MVP `0.1.0` baseline
+is described in `README.md` and `docs/CODEMAP.md`. Product requirements and
+priorities are in `docs/PRD.md`; sequencing is in `docs/ROADMAP.md`.
+
+Conventions: Linux x86-64, Seed + SeedWeb, PostgreSQL 16 (primary target),
+loopback HTTP/1.1 behind a TLS reverse proxy, 32 request workers
+(`AUTH_SERVER_MAX_WORKERS`), one PostgreSQL connection per request until
+pooling is introduced. All application content is stored as Markdown; raw
+HTML is never accepted from editors. All migration changes are forward-only
+(new version); applied SQL is immutable.
+
+## 1. Architecture and boundaries
+
+- `src/main.sd`: server entry point; migrations, session/permission loading,
+  route resolution, worker pool, response headers. Response headers must
+  include `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`,
+  `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`
+  and the CSP allowlist in `main.sd`.
+- `src/modules/identity.sd`: local login/logout and optional OIDC (SeedWeb).
+- `src/modules/operations.sd`: `/health/live`, `/health/ready`.
+- `src/modules/cms.sd`: CMS module (currently pages/posts/settings,
+  WYSIWYG/Markdown renderer, admin).
+- Future business modules: separate files under `src/modules/`, each owning
+  routes, permissions, navigation, migrations and handlers; registered in
+  `WebModuleRegistry` and migrated in validated dependency order.
+- Reusable primitives live in `seed-libs` (with independent consumer/tests),
+  then are vendored through SeedWeb (`tools/vendor.sh`, `VENDORED`,
+  `seed.lock`) and into SeedPress. Application code must not edit vendored
+  `src/<package>/` files.
+- New packages required for this spec: extension of `analytics` package (P1),
+  consolidation of safe Markdown rendering and media/cache/backup primitives
+  in `seed-libs`.
+
+## 2. Data model (current + planned)
+
+Current tables (migration `cms-initial`, version 1 — immutable):
+- `seedpress_pages(id BIGINT identity PK, slug TEXT UNIQUE NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '', published INTEGER NOT NULL DEFAULT 1, created_at BIGINT, updated_at BIGINT)`
+- `seedpress_posts(id, slug UNIQUE, title, excerpt, body, published, created_at, updated_at)`
+- `seedpress_settings(key TEXT PK, value TEXT NOT NULL)`
+  keys: `site_name`, `tagline`, `theme_color` (`#RRGGBB`), `hero_title`,
+  `hero_text`, `footer_text`, `blog_title`.
+
+Planned migration versions (new versions, never edit `cms-initial`):
+- **Content lifecycle:** `published_at BIGINT NULL`, `deleted_at BIGINT NULL`,
+  `created_by BIGINT NULL`, `updated_by BIGINT NULL` on pages/posts;
+  `seedpress_revisions(id, content_type TEXT, content_id BIGINT, title TEXT,
+  excerpt TEXT, body TEXT, created_by BIGINT, created_at BIGINT)` with index
+  `(content_type, content_id, created_at DESC)`; optional
+  `seedpress_redirects(from_path TEXT PK, to_path TEXT, status INTEGER DEFAULT 301)`.
+- **Taxonomies:** `seedpress_categories(id, slug UNIQUE, name, description)`,
+  `seedpress_tags(id, slug UNIQUE, name)`,
+  `seedpress_post_categories(post_id, category_id, PK)`,
+  `seedpress_post_tags(post_id, tag_id, PK)`.
+- **Menus:** `seedpress_menus(id, key UNIQUE, name)`,
+  `seedpress_menu_items(id, menu_id, label, path, position, parent_id NULL)`.
+- **Media:** `seedpress_media(id, filename, stored_name UNIQUE, mime, bytes,
+  width INT NULL, height INT NULL, alt TEXT DEFAULT '', created_by, created_at)`;
+  local storage path configured by `MEDIA_DIR` (default `data/media`), files
+  served by route, never executed.
+- **Analytics:** storage contract owned by `seed-libs/analytics` (append log or
+  batched PostgreSQL table); app keeps optional content mapping
+  (`content_type`, `content_id`) and dashboard.
+- **Users/roles:** reuse SeedWeb tables `seedweb_users`, `seedweb_roles`,
+  `seedweb_user_roles`, `seedweb_role_permissions`, `seedweb_sessions`;
+  add app-level audit table `seedpress_audit_log(id, user_id, action,
+  target_type, target_id, detail, created_at)`.
+
+Validation limits: slug `[a-z0-9-]+`, max 80, no leading/trailing hyphen;
+title ≤ 200 bytes; excerpt ≤ 500; body ≤ 100000 bytes; settings ≤ 500 bytes;
+theme_color `#RRGGBB`. HTTP body limit must be raised deliberately when media
+or larger Markdown forms are enabled; keep a single documented limit.
+
+## 3. Routes, permissions and content lifecycle
+
+Current public routes (no permission): `GET /`, `/blog`, `/blog/:slug`,
+`/pages/:slug`, `/style.css`, `/admin-editor.js`.
+Current admin routes:
+- `GET /admin` — `cms.read`
+- `GET/POST /admin/pages*`, `/admin/posts*` — `cms.write`
+- `GET/POST /admin/settings` — `cms.settings`
+
+Planned additions:
+- Content lifecycle: `POST` delete/restore routes for pages/posts
+  (`cms.write`), preview route `GET /preview/:type/:id?token=...` with
+  short-lived signed token (noindex/no-store), `GET /admin/revisions` and
+  restore route (`cms.write`), `publish_at` scheduling evaluated per request or
+  by explicit publish job; public queries filter `deleted_at IS NULL AND
+  published = 1 AND (published_at IS NULL OR published_at <= now)`.
+- Taxonomies/menus: public `/category/:slug`, `/tag/:slug`, `/search?q=...`;
+  admin CRUD routes `cms.write` (menus/taxonomies), search uses parameterized
+  `ILIKE`/full-text with bounded query length and result limit; no raw SQL.
+- Media: `POST /admin/media` (multipart or bounded upload), `GET /media/:name`
+  public with safe filename mapping, `POST /admin/media/:id` alt text; upload
+  requires `cms.write` + CSRF. Reject unknown MIME, executables/scripts, SVG by
+  default; cap bytes and dimensions; store under configured non-webroot or
+  controlled directory with random stored names; serve `Content-Type` from
+  stored MIME + `nosniff`, no directory listing, no path traversal.
+- Users/RBAC: `GET /admin/users`, `POST /admin/users`, `POST /admin/users/:id/role`,
+  `POST /admin/users/:id/deactivate`, `POST /admin/users/:id/sessions/revoke`
+  — permission `cms.users` (grant admin only); admin UI must require CSRF and
+  never expose password hashes. Password reset uses one-time hashed token with
+  short TTL (≤ 30 min), single use, sent via SMTP; login never reveals whether
+  an email exists.
+- SEO: `GET /sitemap.xml`, `GET /robots.txt`; per-content `meta_title`,
+  `meta_description`, `og_image`, canonical; JSON-LD generated server-side with
+  escaped values. Permalinks configurable in settings; slug change creates a
+  301 redirect entry transactionally.
+- Admin dashboard: `GET /admin` includes content counts, recent activity and
+  analytics summary; optional `/admin/analytics` with date range.
+
+All state-changing routes must validate: registry permission, signed-in
+session (where protected), form/content-type, CSRF (`seedweb_csrf` cookie +
+submitted token matching session `csrf_hash`), input validation, and must use
+parameterized SQL.
+
+## 4. Editor, Markdown and rendering contract
+
+- Editor remains dependency-free `contenteditable` WYSIWYG
+  (`templates/admin_editor.js`) or a vetted replacement; it must build DOM
+  with `textContent`/created elements, never `innerHTML` for untrusted text,
+  and serialize to Markdown matching the server parser.
+- Server `cms_markdown_html` (consolidated into `seed-libs/markdown` and
+  consumed by SeedPress) must:
+  - escape `& < > " '` in all literal text and code;
+  - allow inline code, strong, emphasis, links; link URLs only with
+    `http://`, `https://`, `mailto:`, `/`, `#`; reject quotes, angle brackets,
+    spaces/control chars; `rel="noopener"`;
+  - support headings `#`..`####`, unordered/ordered lists, blockquotes,
+    horizontal rules, fenced code, paragraphs and `<br>`;
+  - never pass raw HTML through; unsupported syntax renders as escaped text;
+  - recursion/nesting bounded and output-size bounded.
+- Markdown is stored verbatim in `body`; revisions store previous title,
+  excerpt, body snapshot on every save (bounded retention configurable).
+- Media insertion in Markdown uses a controlled form (`![alt](/media/<name>)`)
+  and the renderer must validate image URLs through the same allowlist and
+  attribute escaping; images are rendered with `loading="lazy"` and bounded
+  dimensions.
+
+## 5. Users, RBAC, email and sessions
+
+- Roles/permissions:
+  - `admin`: `cms.read`, `cms.write`, `cms.settings`, `cms.users` (new),
+    optionally `cms.analytics`.
+  - `editor`: `cms.read`, `cms.write`; denied settings/users.
+  - Future viewer/author roles only by explicit product decision.
+- Bootstrap (`examples/auth_server/bootstrap.sd`) creates roles idempotently,
+  enforces password length 12..1024 bytes read from stdin, never accepts a
+  password argument, and never grants roles by email or OIDC claims.
+- SMTP configuration stays in environment/file with restrictive permissions
+  (not committed); configuration keys for host/port/user/password/from/TLS.
+  Password reset tokens are random ≥ 256 bits, stored hashed, expire ≤ 30 min,
+  consumed atomically; responses are generic to avoid account enumeration.
+- Sessions remain opaque, hashed in DB, revocable, 8 h TTL (configurable),
+  `HttpOnly`, `SameSite=Lax`, `Secure` when `COOKIE_SECURE=true`.
+- Audit log records admin login/logout, content create/update/delete/restore,
+  media upload/delete, settings/user/role changes with user id and timestamp;
+  audit UI/admin route requires `cms.read`/`cms.users`; never log secrets or
+  raw passwords.
+
+## 6. Analytics specification (P1, seed-libs first)
+
+Ownership:
+- `seed-libs/analytics` provides: event record/append, concurrency-safe
+  backend interface, aggregation (day, path/content, status, referrer/UTM),
+  privacy hashing, bot/filter rules, retention/compaction, JSON/CSV export,
+  unit/consumer examples.
+- SeedPress provides: server-side event hook in request pipeline, mapping to
+  content id/type, `/admin/analytics` dashboard/templates, settings for
+  retention/external snippet; no generic aggregation logic duplicated in app.
+
+Event fields: timestamp/day bucket, method, route/handler, status bucket,
+content_type/content_id (optional), path (normalized, no query with sensitive
+params), referrer host (bounded), UTM fields (bounded), anonymous visitor key
+= HMAC/SHA-256(secret, day | ip | user-agent) truncated; raw IP/UA are not
+stored. Never record authenticated user ids in analytics.
+
+Exclusions: `/admin*`, `/login`, `/logout`, `/health/*`, `/style.css`,
+`/admin-editor.js`, static/media? (configurable), bots by UA heuristic,
+requests with status 0; sample/config cap. Retention default 90 days, daily
+aggregation and purge.
+
+Concurrency/performance: must be safe with 32 spawned workers. Preferred
+approach: append compact line to a log file with `O_APPEND`/single write per
+request, periodically aggregate/compact into PostgreSQL (or batch inserts);
+no shared in-memory mutable counters across workers. Load test gate: after
+implementation, compare `tools/load-test.sh 32 250 /` against the baseline
+(~800 req/s, p95 ~50 ms) and document the delta; failure to stay within agreed
+budget (e.g., ≤ 10% p95 regression and no error-rate increase) blocks merge.
+
+External integration: optional settings key to inject a provider snippet
+(Plausible/Umami/GA4) only after explicit admin configuration; disabled by
+default; docs cover consent/LGPD and CSP adjustments.
+
+## 7. Operations, backup, import/export and performance
+
+- Backup/restore: document and script `pg_dump` + media directory archive,
+  restore drill with exact content check and tamper detection; export content
+  as Markdown+JSON archive including metadata/taxonomies/menus/settings;
+  import validates sizes/types and never executes SQL from archive.
+- WordPress importer (P1): parse WXR XML offline/CLI; map posts/pages,
+  categories/tags, authors, dates, slugs, Markdown conversion; dry-run report
+  and explicit confirmation; no media fetch over network in first version.
+- Performance: P0/P1 introduces connection pooling or persistent DB connection
+  per worker and page/content cache invalidated on write; templates loaded
+  once per process/worker rather than per request. Add cache headers for
+  public static/content where safe; keep `no-store` for admin/login. Load
+  gates run on a fixed reference host and record raw artifacts; targets in
+  `docs/PRD.md` (≥2× baseline initial, then 5–10k req/s with cache/edge).
+- Deployment: systemd/service supervision, reverse proxy TLS (`COOKIE_SECURE=true`,
+  explicit `TRUSTED_PROXIES`), migrations explicit before deploy, health
+  checks, log rotation, backup retention; production validation gate remains.
+
+## 8. Security and verification gates
+
+Required invariants:
+- RBAC route registry + signed-in check + CSRF on all mutation routes;
+- output escaping/template autoescape and safe Markdown allowlist; no raw
+  HTML; admin JS DOM-safe;
+- parameterized SQL only; path handling confined to configured media dir;
+  upload MIME/size validation; no secrets in logs/argv/repo;
+- security headers and CSP kept; cookie flags; login throttling; generic
+  auth errors;
+- bootstrap password length 12..1024; mutation/audit tests for each new
+  feature; smoke test extended for RBAC/CSRF/XSS/upload path traversal/slug
+  redirects; manual/browser check for editor round-trip;
+- external security audit and production-scale validation are release gates
+  (tracked in `docs/SECURITY.md`/roadmap), not optional.
+
+## 9. Acceptance and testing contract
+
+- `bash tools/build.sh` (seed_project verify/check/build + helpers) and
+  `bash tools/smoke-test.sh` must pass.
+- Every new route/permission has positive and negative tests (guest 303 to
+  login, wrong role 403, invalid CSRF 403, invalid input 400/422, valid flow
+  success and DB persistence).
+- Migrations have ledger checksum; tests use disposable PostgreSQL and never
+  mutate production data.
+- Load test artifact updated on performance-affecting changes; no unmeasured
+  claims in docs.
+- Documentation updated in the same change: `README.md`, `seedpress.md`,
+  `AGENTS.md`, `docs/CODEMAP.md`, `docs/ADMIN.md`, `docs/SECURITY.md`,
+  `docs/ROADMAP.md`.
+
+## 10. Open technical decisions
+
+1. Analytics storage backend: file append + aggregate vs PostgreSQL batch
+   table (decide after load measurement).
+2. Media storage abstraction local vs S3-compatible in 0.2.
+3. Comments: none vs native moderated vs external embed.
+4. Theme/extension package format and hook API surface.
+5. Pooling implementation (`postgres` package vs worker-held connection) and
+   cache invalidation across workers.
+6. CI policy for SeedPress and release/tag approval workflow.

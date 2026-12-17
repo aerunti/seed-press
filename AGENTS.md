@@ -7,6 +7,9 @@ Leia este arquivo antes de trabalhar no SeedPress.
 - `seedpress.md` é a skill LLM deste projeto (arquitetura, rotas/RBAC, dados,
   WYSIWYG/Markdown, build/testes e invariantes de segurança). Leia-a antes de
   implementar ou revisar código.
+- `docs/PRD.md` define visão, público, prioridades P0/P1/P2, analytics e política de reutilização.
+- `docs/SPECS.md` descreve os contratos técnicos alvo (dados, rotas, mídia, SEO, analytics, segurança).
+- `docs/ROADMAP.md` registra a sequência de releases, frentes em `seed-libs` e gates.
 - `docs/ADMIN.md` explica criação de contas admin/editor, papéis e operação.
 - `docs/SECURITY.md` registra a verificação de segurança, correções e riscos
   residuais.
