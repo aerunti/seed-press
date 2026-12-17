@@ -58,7 +58,9 @@ Read this file before working on SeedPress.
 - Themes: only trusted local files under `SEEDPRESS_THEMES_DIR`; keep theme
   slug validation/path allowlist, activation under `cms.settings` + CSRF and
   cache bump; never add archive upload/extraction without a new security review.
-- 2FA: never log TOTP secrets/codes; challenges are hashed, single-use, 5 min,
+- 2FA: never log TOTP secrets/codes/recovery codes; recovery codes are hashed,
+  single-use and shown once; admin reset requires `cms.users` + CSRF and is
+  audited. Challenges are hashed, single-use, 5 min,
   5 attempts max; session creation must stay after TOTP verification. Audit
   prune requires `cms.users` + CSRF and must keep audit details secret-free.
 - Contact form writes use double-submit CSRF, honeypot, signed fill-time proof

@@ -156,7 +156,8 @@ tokens secret/short-lived. Login has persistent per-IP throttling.
    5-min challenge (`seedpress_login_challenges`, max 5 attempts) and redirects
    to `/login/2fa`; the session is issued only after code verification.
    `/admin/audit` saves `audit_retention_days` and prunes older rows
-   (`cms.users` + CSRF).
+   (`cms.users` + CSRF). Recovery codes (8 hashed single-use, shown once) and
+   admin reset of another user's 2FA in `/admin/users` (`cms-recovery-v8`).
 10. Internal analytics: `cms_analytics_record` records public GET content views
    by appending one line via `analytics_append_event` to
    `SEEDPRESS_ANALYTICS_LOG` (default `data/analytics.log`); excludes
@@ -246,8 +247,8 @@ delta/earlier runs documented in `docs/LOAD_TEST.md`).
 
 Comments, admin UI catalog translation, RSS/privacy helpers, runtime plugin/
 hook API and theme marketplace, media post-processing/malware scan, referrer/
-UTM and external analytics snippet, contact e-mail notifications, 2FA
-recovery codes/admin reset, external security audit and production validation. Markdown subset has no raw HTML, tables, footnotes or image
+UTM and external analytics snippet, contact e-mail notifications, external
+security audit and production validation. Markdown subset has no raw HTML, tables, footnotes or image
 resizing. SMTP reset delivery is wired via env (`SEEDPRESS_SMTP_*`, implicit
 TLS only, CA file) and verified end-to-end by `tools/smtp-test.sh`;
 `/admin/import` supports JSON/WXR/Markdown front matter; reset links remain
