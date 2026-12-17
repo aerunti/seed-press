@@ -239,6 +239,17 @@
       "path": "src/smtp",
       "version": "0.1.0"
     },
+    "sync": {
+      "files": {
+        "src/sync.sd": "1593d5b60665b088f4b86027f2e017666c6dcddb9520c82b9c03f7a968350634",
+        "tests/macos_arm64_mutex_cond_smoke.sd": "f50ed38f9810a91a222a603ff6e6e7e337d520be3efe5278d7d8705684c75358",
+        "tests/sync_bench.sd": "24a81d3fa1298a7c431e00c17597be29f69c6d2190ad221a3c68c8f03895977e",
+        "tests/sync_test.sd": "5ef0f29c9efd49ba796f05c1dfd4d44baa2545659a7c0cb498242c3eaaf9ae9e",
+        "tests/wait_cost.sd": "fc55782e29d420b5949a837b782ed0ffc56c72839f83e06cb71d780e49801f46"
+      },
+      "path": "src/sync",
+      "version": "0.1.0"
+    },
     "text": {
       "files": {
         "src/text.sd": "4bd2a744a356db3adc64fe1647a3cec600f6c531dea18c994af950f2d7f56e6f",

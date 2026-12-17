@@ -182,6 +182,16 @@ do not open a connection. Cache pruning removes only `.html` files in
 `SEEDPRESS_CACHE_DIR` on admin mutation redirects (`cms_cache_bump`); keep that
 directory writable only by the service account and gitignored.
 
+## Shared template/i18n cache note (2026-12-17)
+
+Templates and i18n catalogs are trusted application files. The shared cache
+stores them in a process-local shared page; slot lengths are bounds-checked
+(≤ 16 KiB) and writes take a shared lock, while reads verify the generation
+counter before and after copying. `cms_cache_bump()` increments the generation
+on admin mutations so stale content is not served; oversized files bypass the
+cache and read disk. No user-supplied file path or content enters the cache
+keys (fixed slot allowlist), and no secrets are stored there.
+
 ## i18n security note (2026-12-17)
 
 Locale is chosen only from the allowlisted path prefixes (`/en`, `/pt-br`) or

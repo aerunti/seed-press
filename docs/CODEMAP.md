@@ -26,6 +26,9 @@
     `cms_admin_import*`).
   - Public HTML cache with `SEEDPRESS_CACHE_DIR` override and full `.html`
     prune on `cms_cache_bump()`.
+  - Shared-memory template/i18n cache (`cms_shared_cache_init/read/bump`,
+    fixed 32 × 16 KiB slots, generation invalidation) with
+    `SEEDPRESS_TEMPLATE_DIR`/`SEEDPRESS_I18N_DIR` overrides.
   - Admin handlers: content CRUD, preview, trash/restore, revisions/restore,
     media upload/alt/delete, taxonomies, menus, users/roles/sessions/reset
     links, settings/theme, analytics, export, import.
@@ -46,6 +49,8 @@
     `admin_import.html`, `admin_editor.js`, `admin_media.js`.
 - `src/smtp/`, `src/tls/`, `src/x509/`, `src/mlkem/`, `src/mem/`, `src/ecdsa/`
   — vendored `seed-libs` TLS/SMTP dependencies used for reset email delivery.
+- `src/sync/` — vendored `seed-libs/sync` shared memory/atomics used by the
+  template/i18n shared cache and connection pool primitives.
 - `examples/auth_server/bootstrap.sd` — account bootstrap and role setup
   (`admin`: read/write/settings/users; `editor`: read/write; password 12..1024
   bytes from stdin).

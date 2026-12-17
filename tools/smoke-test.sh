@@ -51,10 +51,13 @@ podman run -d --name "$PG" -e POSTGRES_USER=seedpress -e POSTGRES_PASSWORD=seed 
 for i in $(seq 1 90); do podman exec "$PG" pg_isready -U seedpress -d seedpress >/dev/null 2>&1 && break; sleep 0.5; done
 podman exec "$PG" pg_isready -U seedpress -d seedpress >/dev/null 2>&1 || fail "pg not ready"
 
+mkdir -p "$WORK/templates" "$WORK/i18n"
+cp -a templates/. "$WORK/templates/"
+cp -a i18n/. "$WORK/i18n/"
 ./build/seedpress migrate "$CONN" >/dev/null || fail "migrate failed"
 printf 'seedpress-smoke-pass\n' | ./build/auth-bootstrap "$CONN" admin@example.test Admin admin >/dev/null || fail "bootstrap admin failed"
 printf 'seedpress-smoke-pass\n' | ./build/auth-bootstrap "$CONN" editor@example.test Editor editor >/dev/null || fail "bootstrap editor failed"
-SEEDPRESS_CACHE_DIR="$WORK/cache" SEEDPRESS_ANALYTICS_LOG="$WORK/analytics.log" ./build/seedpress "$PORT" "$CONN" false "" "" 16384 1048576 5000 30000 false >"$WORK/server.log" 2>&1 &
+SEEDPRESS_CACHE_DIR="$WORK/cache" SEEDPRESS_TEMPLATE_DIR="$WORK/templates" SEEDPRESS_I18N_DIR="$WORK/i18n" SEEDPRESS_ANALYTICS_LOG="$WORK/analytics.log" ./build/seedpress "$PORT" "$CONN" false "" "" 16384 1048576 5000 30000 false >"$WORK/server.log" 2>&1 &
 SERVER_PID=$!
 for i in $(seq 1 40); do
   [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/health/live" || true)" = 200 ] && break
@@ -316,7 +319,23 @@ grep -q '<h1>Plain Markdown Page</h1>' "$WORK/body" || fail "plain Markdown page
 expect_code 403 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/import" \
   --data-urlencode 'csrf=bad' --data-urlencode 'content=x' 
 
-# ---- public cache: store, generation bump and pruning ---------------------
+# ---- template/i18n shared cache + public cache store/bump/prune -----------
+expect_code 200 "http://127.0.0.1:$PORT/en/search?q=SeedPress"
+grep -q 'Sitemap' "$WORK/body" || fail "english template/i18n not rendered"
+python3 - "$WORK/i18n/en.tsv" << 'PY'
+import sys
+p = sys.argv[1]
+lines = []
+for line in open(p, encoding="utf-8"):
+    if line.startswith("footer_sitemap\t"):
+        line = "footer_sitemap\tSitemap cached2\n"
+    lines.append(line)
+open(p, "w", encoding="utf-8").writelines(lines)
+PY
+# Cached catalog must still serve the old text before invalidation.
+expect_code 200 "http://127.0.0.1:$PORT/en/search?q=SeedPress"
+grep -q 'Sitemap cached2' "$WORK/body" && fail "template/i18n cache did not hold cached catalog"
+grep -q 'Sitemap' "$WORK/body" || fail "cached i18n content missing"
 expect_code 200 "http://127.0.0.1:$PORT/"
 [ -n "$(find "$WORK/cache" -name '*.html' -print -quit)" ] || fail "public cache did not store HTML"
 expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/menus" \
@@ -324,6 +343,8 @@ expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/menus
   --data-urlencode 'label=Cache Prune' --data-urlencode 'path=/cache-prune' --data-urlencode 'position=99'
 [ -z "$(find "$WORK/cache" -name '*.html' -print -quit)" ] || fail "cache prune left old HTML files"
 [ -f "$WORK/cache/version" ] || fail "cache version missing after bump"
+expect_code 200 "http://127.0.0.1:$PORT/en/search?q=SeedPress"
+grep -q 'Sitemap cached2' "$WORK/body" || fail "template/i18n cache not invalidated by admin mutation"
 expect_code 200 "http://127.0.0.1:$PORT/"
 [ -n "$(find "$WORK/cache" -name '*.html' -print -quit)" ] || fail "public cache did not refill after bump"
 
@@ -333,5 +354,5 @@ stored_body=$(sql "select body from seedpress_pages where slug='equipe-renomeada
 printf '%s' "$stored_body" | grep -q '\*\*dedicada\*\*' || fail "markdown not stored in database"
 {
   echo "seedpress-smoke-test $(date -Is) ok"
-  echo "public + i18n(content/UI/routing/pt-BR/en) + SEO/sitemap/robots + settings/theme + lifecycle(markdown/preview/revisions/trash/schedule/301) + taxonomies/search/menu + media + RBAC(users/reset) + XSS/CSRF + analytics/audit + import(json/wxr/markdown) + cache/prune + export + DB persistence"
+  echo "public + i18n(content/UI/routing/pt-BR/en) + SEO/sitemap/robots + settings/theme + lifecycle(markdown/preview/revisions/trash/schedule/301) + taxonomies/search/menu + media + RBAC(users/reset) + XSS/CSRF + analytics/audit + import(json/wxr/markdown) + cache(html/template/i18n)/prune + export + DB persistence"
 } | tee "$ROOT/build/smoke-latest.txt"

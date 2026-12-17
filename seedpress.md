@@ -136,8 +136,12 @@ tokens secret/short-lived. Login has persistent per-IP throttling.
    old `.html` files. Cookie/admin/search/media/query requests use the full DB
    path. The accept loop pools up to 32 PostgreSQL connections across request
    tasks (liveness probe/reconnect, closed on shutdown); dynamic search improved
-   497→1338 req/s. `/admin/import` also accepts Markdown with optional front
-   matter; `tools/smtp-test.sh` verifies SMTP reset over implicit TLS end-to-end.
+   497→1338 req/s. Templates and `i18n/*.tsv` are cached in a 1 MiB shared
+   memory page (`src/sync`, fixed 32×16 KiB slots, generation bumped by
+   `cms_cache_bump()`, overflow falls back to disk; `SEEDPRESS_TEMPLATE_DIR`/
+   `SEEDPRESS_I18N_DIR` override sources). `/admin/import` also accepts
+   Markdown with optional front matter; `tools/smtp-test.sh` verifies SMTP reset
+   over implicit TLS end-to-end.
 7. Internal analytics: `cms_analytics_record` records public GET content views
    by appending one line via `analytics_append_event` to
    `SEEDPRESS_ANALYTICS_LOG` (default `data/analytics.log`); excludes
@@ -164,11 +168,12 @@ bash tools/restore.sh BACKUP_DIR [CONNINFO]
 
 Password must be 12..1024 bytes from stdin. Set `site_url` in `/admin/settings`
 to the public origin so canonical/OG/sitemap/reset links are correct. Current
-verified baseline: smoke passes full P0/i18n/import/cache flow; SMTP E2E
-(`tools/smtp-test.sh`) passes; backup drill ok; load with the public HTML cache
-+ DB connection pool is **3825.9 req/s p95 11 ms** (0 errors, 18 MiB peak RSS)
-and dynamic search **1337.8 req/s p95 13 ms** (delta/earlier runs documented in
-`docs/LOAD_TEST.md`).
+verified baseline: smoke passes full P0/i18n/import/cache flow including
+template/i18n cache invalidation; SMTP E2E (`tools/smtp-test.sh`) passes;
+backup drill ok; load with the public HTML cache + DB connection pool is
+**3822.3 req/s p95 11 ms** (0 errors, 18 MiB peak RSS) and dynamic search
+**1333.3 req/s p95 13 ms** (template/i18n shared cache neutral because DB/route
+work dominates; delta/earlier runs documented in `docs/LOAD_TEST.md`).
 
 ## i18n
 
@@ -217,12 +222,13 @@ and dynamic search **1337.8 req/s p95 13 ms** (delta/earlier runs documented in
 ## Known limitations / pending roadmap
 
 Comments/contact form, admin UI catalog translation, 2FA/audit retention,
-RSS/privacy helpers, extension/theme API, in-memory template/i18n catalog
-caching for dynamic requests, media post-processing/malware scan, analytics
-retention/7d-30d/UTM/export, external security audit and production validation.
-Markdown subset has no raw HTML, tables, footnotes or image resizing. SMTP
-reset delivery is wired via env (`SEEDPRESS_SMTP_*`, implicit TLS only, CA
-file) and verified end-to-end by `tools/smtp-test.sh`; `/admin/import`
-supports JSON/WXR/Markdown front matter; reset links remain copyable from
-`/admin/users` as fallback. Cache pruning and PostgreSQL connection pooling
+RSS/privacy helpers, extension/theme API, media post-processing/malware scan,
+analytics retention/7d-30d/UTM/export, external security audit and production
+validation. Markdown subset has no raw HTML, tables, footnotes or image
+resizing. SMTP reset delivery is wired via env (`SEEDPRESS_SMTP_*`, implicit
+TLS only, CA file) and verified end-to-end by `tools/smtp-test.sh`;
+`/admin/import` supports JSON/WXR/Markdown front matter; reset links remain
+copyable from `/admin/users` as fallback. Cache pruning, PostgreSQL connection
+pooling and the shared-memory template/i18n cache (invalidated on admin
+mutations/restart; template/i18n edits while running need a bump or restart)
 are implemented (see the architecture notes above).

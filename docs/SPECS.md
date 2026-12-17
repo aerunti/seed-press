@@ -303,6 +303,16 @@ Implemented deviations/details from the target above:
   remains pending.
 - Cache pruning: `cms_cache_bump()` rewrites the generation token and removes
   all `.html` files in `SEEDPRESS_CACHE_DIR` (default `data/cache`).
+- Shared template/i18n cache: `cms_shared_cache_init()` allocates a 1 MiB
+  shared page via vendored `src/sync` and publishes its address to request
+  tasks; 32 fixed slots of 16 KiB cache templates and `i18n/*.tsv` with
+  length/generation metadata and a lock for writes. Reads copy slot bytes into
+  a string; generation mismatch or missing slot reloads from disk
+  (`SEEDPRESS_TEMPLATE_DIR`/`SEEDPRESS_I18N_DIR` overrides allow isolated
+  tests); entries larger than the slot fall back to disk. `cms_cache_bump()`
+  increments the shared generation, invalidating all slots on admin mutations;
+  server restart starts a fresh page. File edits while running require a bump
+  (admin mutation) or restart.
 - Markdown import: `/admin/import` format `markdown-post`/`markdown-page`
   parses optional `---` front matter (`title`, `slug`, `type`, `status`,
   `excerpt`, `meta_title`, `meta_description`, `date`, `categories`, `tags`) or

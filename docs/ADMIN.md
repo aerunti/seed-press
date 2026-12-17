@@ -94,7 +94,9 @@ rejected after use, expiry or account deactivation.
   `pt-BR`, `en`) select the unprefixed default language and available locales.
   Public routes are also available under `/pt-br/...` and `/en/...`; the content
   edit form exposes PT-BR/EN links to edit translations (stored in translation
-  tables) and preview them. UI catalogs live in `i18n/<locale>.tsv`.
+  tables) and preview them. UI catalogs live in `i18n/<locale>.tsv` and are
+  cached in process memory; any admin mutation invalidates the template/i18n
+  cache (restart also does).
 - The panel (`/admin`) lists pages/posts (with scheduled/draft/published
   status and trash restore), media library, categories/tags, menu, users,
   analytics, JSON export and `/admin/import`. Content import accepts the

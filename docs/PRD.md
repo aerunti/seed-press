@@ -90,8 +90,8 @@ and extended smoke/load evidence. SMTP reset delivery (verified end-to-end with 
 (JSON/WXR/Markdown front matter), cache pruning and PostgreSQL connection
 pooling are now implemented too. Still pending from this PRD: comments/contact,
 admin-UI full catalog translation/2FA, additional locales beyond pt-BR/en,
-template/i18n in-memory caching, extension/theme API, analytics
-retention/UTM/export, external security audit and production validation.
+extension/theme API, analytics retention/UTM/export, external security audit
+and production validation.
 
 ## 4. Competitive comparison (qualitative)
 

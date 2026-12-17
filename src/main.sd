@@ -1048,6 +1048,7 @@ fn main() {
     die("COOKIE_SECURE must be true or false");
   }
   let secure = secure_setting == "true";
+  let _shared_cache = cms_shared_cache_init();
   if listen_v4 && listen_v6 {
     match auth_server_listen_v4(http_port) {
       Result.Err(error) => { die(error); }

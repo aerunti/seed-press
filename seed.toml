@@ -4,6 +4,7 @@ version = "0.1.0"
 kind = "bin"
 
 [dependencies]
+sync = "src/sync"
 ecdsa = "src/ecdsa"
 mem = "src/mem"
 mlkem = "src/mlkem"

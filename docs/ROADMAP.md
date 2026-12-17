@@ -1,17 +1,17 @@
 # SeedPress — Roadmap
 
 Status snapshot: 2026-12-17. Implementation progress: public HTML cache +
-pruning and PostgreSQL connection pooling (3826 req/s cached, 1338 req/s
-dynamic search p95 13 ms); the 0.2 P0 feature set (content lifecycle, media,
+pruning, PostgreSQL connection pooling (3822 req/s cached, 1333 req/s dynamic
+search p95 13 ms) and shared-memory template/i18n caching with generation
+invalidation; the 0.2 P0 feature set (content lifecycle, media,
 taxonomies/search/menu, users/RBAC/reset-link + SMTP forgot-password tested
 end-to-end with local TLS SMTP, SEO, theme, backup/restore/export,
 JSON/WXR/Markdown import, smoke tests), i18n (public UI/content, pt-BR/en,
 locale routing) and internal analytics/audit are implemented and verified by
 `tools/smoke-test.sh`, `tools/smtp-test.sh`, `tools/backup-drill.sh` and
 `tools/load-test.sh`; items below left unchecked remain future work (notably
-in-memory template/i18n catalog caching for dynamic requests, comments/contact,
-admin UI catalog translation/additional locales, extension API and external
-audit/production validation).
+comments/contact, admin UI catalog translation/additional locales, extension
+API and external audit/production validation).
 
 Product requirements: `docs/PRD.md`. Technical
 contracts: `docs/SPECS.md`. Security state: `docs/SECURITY.md`.
@@ -119,9 +119,11 @@ security review updated; docs/PRD/SPECS in sync.
   reused across request tasks with liveness probe/reconnect and clean shutdown;
   dynamic DB-backed search 497→1338 req/s, p95 37→13 ms (see
   `docs/LOAD_TEST.md`).
-- [ ] In-memory template/i18n catalog caching for authenticated/admin/dynamic
-  requests (files are still read per request; public HTML cache covers
-  anonymous content).
+- [x] Shared-memory template/i18n catalog cache across request tasks
+  (`src/sync` shared page, fixed slots, generation invalidation on admin
+  mutation, overflow fallback to disk, dir overrides); smoke regression proves
+  cached read and invalidation. Dynamic throughput stayed ~1333 req/s (p95
+  13 ms) because DB/route work dominates; see `docs/LOAD_TEST.md`.
 - [ ] External security audit commission/fix high/critical findings; release
   policy approval; production-like validation (proxy/TLS/backup/restore).
 - [x] Extended `tools/smoke-test.sh` for every new P0 flow

@@ -79,6 +79,11 @@ x86-64, PostgreSQL, loopback HTTP behind a TLS reverse proxy.
   connections idle and lends one to each request task (liveness probe +
   reconnect on failure; cache hits do not touch the DB). Dynamic DB-backed
   requests improved 497 → 1338 req/s (2.7x) in the lab test.
+- **Template/i18n shared cache**: `seed-libs/sync` shared page (1 MiB) with
+  fixed slots caches templates and `i18n/*.tsv` across request tasks; admin
+  mutations bump the generation (`cms_cache_bump`) to invalidate; overflow
+  falls back to disk. `SEEDPRESS_TEMPLATE_DIR`/`SEEDPRESS_I18N_DIR` override
+  the source directories (used by the smoke regression).
 - **Backup/restore/export/import**: `tools/backup.sh` (pg_dump custom dump +
   media archive + checksums), `tools/restore.sh`, `tools/backup-drill.sh`,
   `/admin/export` JSON content export, and `/admin/import` with JSON, WXR and
@@ -185,8 +190,9 @@ DB-backed search improved from **497.2** to **1337.8 req/s** (p95 37→13 ms)
 with pooled connections. Earlier baseline without cache was 801.7 req/s p95
 50 ms (pre-P0) and 620.4 req/s p95 63 ms (with i18n/analytics); details and
 deltas in [`docs/LOAD_TEST.md`](docs/LOAD_TEST.md). Lab loopback measurements
-are not production capacity claims; template/i18n catalog in-memory caching
-for dynamic requests remains pending.
+are not production capacity claims; the template/i18n shared cache is
+process-local and invalidated on admin mutations/restart (template file edits
+while running need an admin action or restart).
 
 ## Limitations (current)
 
@@ -204,9 +210,10 @@ for dynamic requests remains pending.
   confirmation. Full database restore is via `tools/restore.sh`/`pg_dump`.
 - No comments, contact form, 2FA, RSS or extension/theme API yet.
 - Public HTML cache is file-backed (`data/cache/`); old `.html` files are
-  pruned on admin mutations. Template/UI-catalog in-memory caching for dynamic
-  requests, production-scale validation, external security audit and release
-  policy gates remain roadmap items.
+  pruned on admin mutations. Template/i18n files are cached in a process-local
+  shared page that is invalidated on admin mutations/restart; template edits
+  while running are not auto-detected without one. Production-scale validation,
+  external security audit and release policy gates remain roadmap items.
 - Public UI/content is available in pt-BR and en; admin UI strings are still
   Brazilian Portuguese (not yet in the TSV catalog). Locale route prefixes are
   registered for `/pt-br` and `/en`; adding a new locale requires catalog +

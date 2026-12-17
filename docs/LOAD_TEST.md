@@ -125,3 +125,31 @@ Public cached path (32 workers x 250 requests to `/`):
   pre-P0 baseline (801.7 req/s) and within run-to-run noise of the earlier
   4147 req/s cache baseline. Template/UI-catalog in-memory caching for dynamic
   requests is still pending (templates and i18n TSV are read per request).
+
+## Update — shared-memory template/i18n cache (2026-12-17)
+
+Implementation: `seed-libs/sync` vendored as `src/sync`; `cms_shared_cache_init`
+allocates a 1 MiB shared page at startup and publishes its address to request
+tasks. Fixed slots (32 × 16 KiB) cache template files and the two i18n TSV
+catalogs keyed by a generation counter in shared memory. `cms_cache_bump()`
+increments the generation on admin mutations, invalidating all slots (and
+pruning HTML cache files). File-size overflow falls back to reading disk.
+`SEEDPRESS_TEMPLATE_DIR` / `SEEDPRESS_I18N_DIR` override template/catalog
+directories (used by the smoke regression).
+
+Regression (`tools/smoke-test.sh`, temp template/i18n copies): `/en/search`
+renders cached catalog; editing `i18n/en.tsv` on disk does not change the
+response while generation is unchanged; after an admin mutation bumps the
+generation, `/en/search` reflects the edited catalog. Passes.
+
+Load on the same lab host:
+
+- dynamic DB-backed `/search?q=SeedPress` (16 x 50): **1333.3 req/s**,
+  p50/p95/p99 **10/13/37 ms**, peak RSS 21 MiB, `wrk -c20` 1451.72 req/s.
+  Previous pool run without template cache: 1337.8 req/s, p95 13 ms — within
+  noise. Dynamic cost is dominated by route initialization, per-request task
+  setup, DB probe and search query; the cache removes template/catalog file
+  I/O but byte-copying slots in Seed offsets part of that gain.
+- cached public `/` (32 x 250): **3822.3 req/s**, p50/p95/p99 **7/11/14 ms**,
+  peak RSS 18 MiB, `wrk -c20` 3731.32 req/s, 0 errors (unchanged; public HTML
+  cache hits do not touch templates).

@@ -3,6 +3,18 @@
 // PostgreSQL; layout/markup templates live under templates/ and can be adapted
 // without changing this module.
 
+import "../sync/src/sync.sd";
+extern fn setenv(name: ptr u8, value: ptr u8, overwrite: int) -> int from "libc.so.6";
+extern fn getenv(name: ptr u8) -> int from "libc.so.6";
+
+// Shared-memory cache for templates and UI catalogs (1 MiB page):
+// byte offsets 0/8: generation counter + lock word; 4096+: fixed slots of
+// 16384 bytes, each with 8-byte length, 8-byte generation, then UTF-8 bytes.
+const CMS_SHARED_BYTES = 1048576;
+const CMS_SHARED_HEADER = 4096;
+const CMS_SHARED_SLOTS = 32;
+const CMS_SHARED_SLOT_BYTES = 16384;
+
 const CMS_TITLE_MAX = 200;
 const CMS_SLUG_MAX = 80;
 const CMS_EXCERPT_MAX = 500;
@@ -441,30 +453,192 @@ fn cms_supported_locales(conn: int, ref out: List[string]) -> bool {
   return true;
 }
 
-fn cms_ui_load_file(path: string, ref keys: List[string], ref values: List[string]) -> bool {
-  match try_read_file(path) {
-    Result.Ok(text) => {
-      let lines = text_lines(text);
+fn cms_env_cstr(value: string) -> bytes {
+  let out = buffer(len(value) + 1);
+  let i = 0;
+  while i < len(value) {
+    out[i] = u8(byte_at(value, i));
+    i = i + 1;
+  }
+  out[len(value)] = u8(0);
+  return out;
+}
+
+pub fn cms_shared_cache_init() -> bool {
+  let addr = sync_page_open(CMS_SHARED_BYTES);
+  if addr <= 0 { return false; }
+  sync_set(sync_word(addr, 0), 1);
+  sync_set(sync_word(addr, 1), 0);
+  let name = cms_env_cstr("SEEDPRESS_SHARED_CACHE_ADDR");
+  let value = cms_env_cstr(str(addr));
+  let rc = 1;
+  unsafe { rc = setenv(bytes_ptr(name), bytes_ptr(value), 1); }
+  return rc == 0;
+}
+
+fn cms_shared_addr() -> int {
+  let name = cms_env_cstr("SEEDPRESS_SHARED_CACHE_ADDR");
+  let ptr = 0;
+  unsafe { ptr = getenv(bytes_ptr(name)); }
+  if ptr == 0 { return 0; }
+  let n = 0;
+  let valid = true;
+  while valid {
+    let ch = 0;
+    unsafe { ch = int(peek8(ptr + n)); }
+    if ch == 0 { break; }
+    if ch < 48 || ch > 57 { valid = false; }
+    else {
+      n = n + 1;
+      if n > 20 { valid = false; }
+    }
+  }
+  if !valid || n == 0 || n > 20 { return 0; }
+  let digits = buffer(n);
+  let i = 0;
+  while i < n {
+    let ch = 0;
+    unsafe { ch = int(peek8(ptr + i)); }
+    digits[i] = u8(ch);
+    i = i + 1;
+  }
+  return int(string_from_bytes(digits, n));
+}
+
+fn cms_shared_slot(key: string) -> int {
+  if key == "template:layout.html" { return 0; }
+  if key == "template:home.html" { return 1; }
+  if key == "template:page.html" { return 2; }
+  if key == "template:post.html" { return 3; }
+  if key == "template:blog.html" { return 4; }
+  if key == "template:archive.html" { return 5; }
+  if key == "template:search.html" { return 6; }
+  if key == "template:login.html" { return 7; }
+  if key == "template:forgot_password.html" { return 8; }
+  if key == "template:reset_password.html" { return 9; }
+  if key == "template:admin_dashboard.html" { return 10; }
+  if key == "template:admin_page_form.html" { return 11; }
+  if key == "template:admin_post_form.html" { return 12; }
+  if key == "template:admin_settings.html" { return 13; }
+  if key == "template:admin_media.html" { return 14; }
+  if key == "template:admin_taxonomies.html" { return 15; }
+  if key == "template:admin_menus.html" { return 16; }
+  if key == "template:admin_users.html" { return 17; }
+  if key == "template:admin_revisions.html" { return 18; }
+  if key == "template:admin_analytics.html" { return 19; }
+  if key == "template:admin_audit.html" { return 20; }
+  if key == "template:admin_import.html" { return 21; }
+  if key == "i18n:pt-BR.tsv" { return 22; }
+  if key == "i18n:en.tsv" { return 23; }
+  return -1;
+}
+
+fn cms_shared_cache_read(key: string, disk_path: string,
+    ref text: string) -> bool {
+  text = "";
+  let addr = cms_shared_addr();
+  let slot = cms_shared_slot(key);
+  if addr > 0 && slot >= 0 && slot < CMS_SHARED_SLOTS {
+    let epoch = sync_get(sync_word(addr, 0));
+    let slot_base = addr + CMS_SHARED_HEADER + slot * CMS_SHARED_SLOT_BYTES;
+    let len_addr = slot_base;
+    let ep_addr = slot_base + 8;
+    let data_addr = slot_base + 16;
+    let cached_len = 0;
+    let cached_ep = 0;
+    unsafe {
+      cached_len = peek64(len_addr);
+      cached_ep = peek64(ep_addr);
+    }
+    if cached_ep == epoch && cached_len > 0 &&
+       cached_len <= CMS_SHARED_SLOT_BYTES - 16 {
+      let buf = buffer(cached_len);
       let i = 0;
-      while i < len(lines) {
-        let line = get(ref lines, i);
-        if len(line) > 0 && byte_at(line, 0) != 35 {
-          let tab = cms_find_sub(line, "\t", 0);
-          if tab > 0 {
-            cms_set_ctx(ref keys, ref values, "t_" + line[0..tab], line[tab + 1..len(line)]);
-          }
-        }
+      while i < cached_len {
+        unsafe { buf[i] = peek8(data_addr + i); }
         i = i + 1;
       }
-      return true;
+      let ep2 = 0;
+      unsafe { ep2 = peek64(ep_addr); }
+      if ep2 == epoch {
+        text = string_from_bytes(buf, cached_len);
+        return true;
+      }
     }
+  }
+  let value = "";
+  match try_read_file(disk_path) {
+    Result.Ok(loaded) => { value = loaded; }
     Result.Err(error) => { return false; }
+  }
+  if addr > 0 && slot >= 0 && slot < CMS_SHARED_SLOTS &&
+     len(value) > 0 && len(value) <= CMS_SHARED_SLOT_BYTES - 16 {
+    let lock = sync_word(addr, 1);
+    sync_lock(lock);
+    let epoch = sync_get(sync_word(addr, 0));
+    let slot_base = addr + CMS_SHARED_HEADER + slot * CMS_SHARED_SLOT_BYTES;
+    let len_addr = slot_base;
+    let ep_addr = slot_base + 8;
+    let data_addr = slot_base + 16;
+    let i = 0;
+    unsafe {
+      while i < len(value) {
+        poke8(data_addr + i, u8(byte_at(value, i)));
+        i = i + 1;
+      }
+      poke64(len_addr, len(value));
+      poke64(ep_addr, epoch);
+    }
+    sync_unlock(lock);
+  }
+  text = value;
+  return true;
+}
+
+fn cms_shared_cache_bump() {
+  let addr = cms_shared_addr();
+  if addr > 0 {
+    let _old = sync_add(sync_word(addr, 0), 1);
   }
 }
 
+fn cms_templates_dir() -> string {
+  let dir = env("SEEDPRESS_TEMPLATE_DIR");
+  if len(dir) == 0 { dir = "templates"; }
+  return dir;
+}
+
+fn cms_i18n_dir() -> string {
+  let dir = env("SEEDPRESS_I18N_DIR");
+  if len(dir) == 0 { dir = "i18n"; }
+  return dir;
+}
+
+fn cms_ui_load_file(locale: string, ref keys: List[string], ref values: List[string]) -> bool {
+  let filename = locale + ".tsv";
+  let text = "";
+  if !cms_shared_cache_read("i18n:" + filename,
+      cms_i18n_dir() + "/" + filename, ref text) {
+    return false;
+  }
+  let lines = text_lines(text);
+  let i = 0;
+  while i < len(lines) {
+    let line = get(ref lines, i);
+    if len(line) > 0 && byte_at(line, 0) != 35 {
+      let tab = cms_find_sub(line, "\t", 0);
+      if tab > 0 {
+        cms_set_ctx(ref keys, ref values, "t_" + line[0..tab], line[tab + 1..len(line)]);
+      }
+    }
+    i = i + 1;
+  }
+  return true;
+}
+
 fn cms_ui_load(locale: string, ref keys: List[string], ref values: List[string]) -> bool {
-  let _base = cms_ui_load_file("i18n/pt-BR.tsv", ref keys, ref values);
-  if locale != "pt-BR" { let _loc = cms_ui_load_file("i18n/" + locale + ".tsv", ref keys, ref values); }
+  let _base = cms_ui_load_file("pt-BR", ref keys, ref values);
+  if locale != "pt-BR" { let _loc = cms_ui_load_file(locale, ref keys, ref values); }
   return true;
 }
 
@@ -637,10 +811,8 @@ fn cms_add_paragraphs(body: string, ref keys: List[string],
 }
 
 fn cms_read_template(name: string, ref text: string) -> bool {
-  match try_read_file("templates/" + name) {
-    Result.Ok(value) => { text = value; return true; }
-    Result.Err(error) => { return false; }
-  }
+  return cms_shared_cache_read("template:" + name,
+      cms_templates_dir() + "/" + name, ref text);
 }
 
 fn cms_render_template(name: string, keys: List[string],
@@ -775,6 +947,7 @@ fn cms_cache_bump() {
   let _mk = fs_mkdir(cms_cache_dir());
   let _w = fs_write_text(cms_cache_dir() + "/version", token);
   cms_cache_prune();
+  cms_shared_cache_bump();
 }
 
 fn cms_cache_hit(request: HttpRequest, ref body: string) -> bool {

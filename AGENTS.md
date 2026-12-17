@@ -52,6 +52,9 @@ Read this file before working on SeedPress.
 - Keep `cms_cache_prune()` with `cms_cache_bump()` and close every pooled DB
   connection at shutdown; a request borrows at most one connection from the
   main loop's idle pool and returns it (cache hits must not query the DB).
+- Templates/i18n use the shared-memory slot cache; keep slot names bounded,
+  bump via `cms_cache_bump()` on invalidating mutations, and fall back to disk
+  on overflow. Never cache request-specific/user content in shared slots.
 - Public anonymous GETs may be served from the file cache (`data/cache/`);
   keep `cms_cache_bump()` on every admin mutation path (currently through
   `cms_redirect`) and never serve cache for cookie/query/admin/search/media
