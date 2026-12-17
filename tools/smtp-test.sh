@@ -41,7 +41,7 @@ for i in $(seq 1 90); do podman exec "$PG" pg_isready -U seedpress -d seedpress 
 podman exec "$PG" pg_isready -U seedpress -d seedpress >/dev/null 2>&1 || fail "pg not ready"
 ./build/seedpress migrate "$CONN" >/dev/null || fail "migrate failed"
 podman exec "$PG" psql -U seedpress -d seedpress -c "UPDATE seedpress_settings SET value = 'http://127.0.0.1:$PORT' WHERE key = 'site_url'" >/dev/null || fail "site_url update failed"
-podman exec "$PG" psql -U seedpress -d seedpress -c "UPDATE seedpress_settings SET value = '1' WHERE key = 'comments_enabled'; UPDATE seedpress_settings SET value = 'admin@example.test' WHERE key = 'comment_notify_email';" >/dev/null || fail "comment settings update failed"
+podman exec "$PG" psql -U seedpress -d seedpress -c "UPDATE seedpress_settings SET value = '1' WHERE key = 'comments_enabled'; UPDATE seedpress_settings SET value = 'admin@example.test' WHERE key = 'comment_notify_email'; UPDATE seedpress_settings SET value = 'admin@example.test' WHERE key = 'contact_notify_email';" >/dev/null || fail "comment settings update failed"
 printf 'seedpress-smtp-oldpass\n' | ./build/auth-bootstrap "$CONN" admin@example.test Admin admin >/dev/null || fail "bootstrap failed"
 
 SEEDPRESS_SMTP_HOST=localhost SEEDPRESS_SMTP_PORT="$SMTP_PORT" \
@@ -126,7 +126,42 @@ for m in re.finditer(r"Content-Transfer-Encoding: base64\r?\n\r?\n((?:[A-Za-z0-9
         pass
 assert "Visitante SMTP" in text and "Comentário SMTP teste" in text and "/admin/comments" in text
 PY
+# Contact form notification through the same SMTP config.
+curl -s -c "$WORK/contact.jar" -b "$WORK/contact.jar" "http://127.0.0.1:$PORT/contact" -o "$WORK/contact.html"
+K_CSRF=$(sed -n -e 's/.*name="csrf" value="\([^"]*\)".*/\1/p' "$WORK/contact.html" | head -1)
+K_STARTED=$(sed -n -e 's/.*name="started" value="\([^"]*\)".*/\1/p' "$WORK/contact.html" | head -1)
+K_PROOF=$(sed -n -e 's/.*name="proof" value="\([^"]*\)".*/\1/p' "$WORK/contact.html" | head -1)
+sleep 1.2
+[ "$(curl -s -b "$WORK/contact.jar" -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:$PORT/contact" \
+  --data-urlencode "csrf=$K_CSRF" --data-urlencode 'name=Visitante Contato' --data-urlencode 'email=contato@example.test' \
+  --data-urlencode 'subject=Assunto SMTP' --data-urlencode 'body=Mensagem de contato SMTP' \
+  --data-urlencode 'website=' --data-urlencode "started=$K_STARTED" --data-urlencode "proof=$K_PROOF")" = 303 ] || fail "contact submit failed"
+for i in $(seq 1 80); do
+  python3 - "$WORK/mail.txt" << 'PY' && break || true
+import base64, re, sys
+raw = open(sys.argv[1], encoding="utf-8").read()
+text = raw
+for m in re.finditer(r"Content-Transfer-Encoding: base64\r?\n\r?\n((?:[A-Za-z0-9+/=]+\r?\n)+)", raw):
+    try:
+        text += base64.b64decode(re.sub(r"\s", "", m.group(1))).decode("utf-8", "replace")
+    except Exception:
+        pass
+assert "Visitante Contato" in text and "Mensagem de contato SMTP" in text and "/admin/messages" in text
+PY
+  sleep 0.1
+done
+python3 - "$WORK/mail.txt" << 'PY' || fail "contact notification email missing"
+import base64, re, sys
+raw = open(sys.argv[1], encoding="utf-8").read()
+text = raw
+for m in re.finditer(r"Content-Transfer-Encoding: base64\r?\n\r?\n((?:[A-Za-z0-9+/=]+\r?\n)+)", raw):
+    try:
+        text += base64.b64decode(re.sub(r"\s", "", m.group(1))).decode("utf-8", "replace")
+    except Exception:
+        pass
+assert "Visitante Contato" in text and "Mensagem de contato SMTP" in text and "/admin/messages" in text
+PY
 {
   echo "seedpress-smtp-test $(date -Is) ok"
-  echo "forgot-password + comment notification -> implicit TLS SMTP (self-signed CA) -> reset link -> reset -> login"
+  echo "forgot-password + comment/contact notifications -> implicit TLS SMTP (self-signed CA) -> reset link -> reset -> login"
 } | tee "$ROOT/build/smtp-latest.txt"

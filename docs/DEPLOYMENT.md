@@ -61,6 +61,97 @@ are forward-only and checksum-fingerprinted, so never edit applied SQL — add a
 new version. Production process supervision and target-host validation remain
 operator tasks.
 
+
+## Production supervision (systemd example)
+
+```ini
+[Unit]
+Description=SeedPress CMS
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=seedpress
+Group=seedpress
+WorkingDirectory=/opt/seedpress/current
+EnvironmentFile=/etc/seedpress/seedpress.env
+ExecStart=/opt/seedpress/current/build/seedpress 8081 "$PG_CONNINFO" true "" "" 65536 1048576 10000 30000 false
+Restart=on-failure
+RestartSec=2
+LimitNOFILE=4096
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/seedpress /opt/seedpress/current/data
+# Keep SMTP/DB secrets in the root-owned 0600 env file, not in unit/argv.
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Run migrations explicitly before switching binaries (`tools/migrate.sh`), then
+`systemctl restart seedpress` and check `curl -fsS http://127.0.0.1:8081/health/ready`.
+Use a single instance per data directory (public cache and analytics are local
+files); stop the service cleanly so active requests finish.
+
+## Reverse proxy TLS (example)
+
+Caddy:
+
+```caddy
+example.com {
+  encode zstd gzip
+  reverse_proxy 127.0.0.1:8081 {
+    header_up X-Forwarded-Proto https
+  }
+}
+```
+
+nginx:
+
+```nginx
+server {
+  listen 443 ssl http2;
+  server_name example.com;
+  ssl_certificate /etc/letsencrypt/live/example.com/fullchain.pem;
+  ssl_certificate_key /etc/letsencrypt/live/example.com/privkey.pem;
+  client_max_body_size 2m;
+  location / {
+    proxy_pass http://127.0.0.1:8081;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_http_version 1.1;
+  }
+}
+```
+
+Keep SeedPress on loopback (`HTTP_LISTEN_IPV6=false`), set `COOKIE_SECURE=true`
+and `TRUSTED_PROXIES` to the proxy's canonical IP(s), and set `site_url` in
+`/admin/settings` to the public HTTPS origin. Do not expose the app port
+directly; overwrite forwarding headers at the edge.
+
+## Metrics, logs and health checks
+
+- `GET /health/live` (process alive) and `GET /health/ready` (runs `SELECT 1`
+  against PostgreSQL; 503 when unavailable) for load balancers/supervision.
+- Request logs are JSON lines on stdout (`{"event":"http_request",...}` with
+  route/status/latency request id); ship stdout via journald/Docker logs.
+  Access logs contain no session/password values.
+- Admin audit log: `/admin/audit` (DB rows, configurable retention/prune).
+- Analytics raw/summary files: `SEEDPRESS_ANALYTICS_LOG` (default
+  `data/analytics.log`, plus `.days`, `.paths`, `.refs`); compact with
+  `tools/analytics-compact.sh 30` from cron/systemd timer.
+- Public cache: `SEEDPRESS_CACHE_DIR` (default `data/cache`); `.html` entries
+  pruned on admin mutations; keep the directory writable by the service user.
+- Backups: run `tools/backup.sh /secure/backups/seedpress-$(date +%Y%m%d-%H%M%S)`
+  daily, keep 7 daily/4 weekly/3 monthly copies encrypted off-host, verify
+  checksums with `sha256sum -c checksums.sha256`, and run
+  `tools/backup-drill.sh` on a schedule (disposable PostgreSQL restore drill).
+  Backups include DB dumps + media + TOTP/recovery metadata; treat as sensitive.
+
 ## Backup
 
 ```sh

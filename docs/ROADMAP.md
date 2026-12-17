@@ -198,9 +198,11 @@ tooling/documentation validated; external audit complete before stable tag.
   limit/validation, pending storage in `seedpress_comments` (migration
   `cms-comments-v11`), admin moderation inbox `/admin/comments`
   (`cms.write`: approve/pending/delete, audited), approved comments escaped
-  publicly; smoke covers the flow. External comment integrations and comment
-  e-mail notifications not implemented; contact form still has no e-mail
-  notification.
+  publicly; smoke covers the flow. Optional comment notification e-mail uses
+  the configured SMTP (`comment_notify_email`, `tools/smtp-test.sh`); optional
+  contact notification uses `contact_notify_email` (migration
+  `cms-contact-notify-v14`, `tools/smtp-test.sh`). External comment
+  integrations (Akismet/Disqus/etc.) not implemented.
 - [x] Content i18n: pt-BR/en public UI catalogs, locale-prefixed routes
   (`/en`, `/pt-br`), page/post translation tables + admin locale editing,
   localized lists/search/sitemap and language switcher.
@@ -238,8 +240,11 @@ tooling/documentation validated; external audit complete before stable tag.
   events and signature. External integrations can subscribe via HTTP(S).
 - [ ] In-process PHP-style plugin API (add_action/filter equivalent), theme
   upload/validation UI and public theme distribution registry/marketplace.
-- [ ] Operational docs: systemd/supervision, TLS proxy, backup retention,
-  restore drill, upgrade procedure, metrics/logs; production-scale validation.
+- [x] Operational docs: systemd unit example, Caddy/nginx TLS proxy examples,
+  health/metrics/logs guidance, backup retention policy and restore drill
+  procedures in `docs/DEPLOYMENT.md` (`tools/backup-drill.sh` verified).
+- [ ] Production-scale validation on target hardware/proxy/TLS/backup/upgrade
+  (remains an approval gate).
 
 ### Performance targets (reference host, documented in `docs/LOAD_TEST.md`)
 - [x] Achieve ≥2× baseline (≥1.6k req/s DB-backed home) with public HTML

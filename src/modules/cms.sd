@@ -420,9 +420,17 @@ pub fn cms_migrations_register(ref module_names: List[string],
   let v13 = List[string]();
   push(ref v13,
       "INSERT INTO seedpress_settings (key, value) VALUES ('hook_url', ''), ('hook_secret', ''), ('hook_events', 'contact.received,comment.pending,comment.approved') ON CONFLICT (key) DO NOTHING");
+  if !web_modules_postgres_libpq_migration_register(ref module_names,
+      ref versions, ref migration_keys, ref statement_starts,
+      ref statement_counts, ref statements, "cms", 13, "cms-hooks-v13", v13) {
+    return false;
+  }
+  let v14 = List[string]();
+  push(ref v14,
+      "INSERT INTO seedpress_settings (key, value) VALUES ('contact_notify_email', '') ON CONFLICT (key) DO NOTHING");
   return web_modules_postgres_libpq_migration_register(ref module_names,
       ref versions, ref migration_keys, ref statement_starts,
-      ref statement_counts, ref statements, "cms", 13, "cms-hooks-v13", v13);
+      ref statement_counts, ref statements, "cms", 14, "cms-contact-notify-v14", v14);
 }
 
 // ---- validation and persistence -------------------------------------------
@@ -2902,6 +2910,8 @@ fn cms_admin_settings(conn: int, csrf: string, error_text: string) -> CmsReply {
     push(ref keys, "comment_notify_email");
     push(ref values, cms_setting_get(conn, "comment_notify_email", ""));
   }
+  cms_set_ctx(ref keys, ref values, "contact_notify_email",
+      cms_setting_get(conn, "contact_notify_email", ""));
   cms_set_ctx(ref keys, ref values, "hook_url",
       cms_setting_get(conn, "hook_url", ""));
   cms_set_ctx(ref keys, ref values, "hook_secret",
@@ -3319,6 +3329,7 @@ fn cms_admin_settings_save(context: WebRequestContext, conn: int,
   let provider_raw = ""; let provider_id_raw = ""; let admin_locale_raw = "";
   let comments_enabled_raw = ""; let notify_email_raw = "";
   let hook_url_raw = ""; let hook_secret_raw = ""; let hook_events_raw = "";
+  let contact_notify_raw = "";
   if !cms_required_field(form, "csrf", ref submitted) ||
      !cms_required_field(form, "site_name", ref site_name) ||
      !cms_required_field(form, "tagline", ref tagline) ||
@@ -3341,7 +3352,8 @@ fn cms_admin_settings_save(context: WebRequestContext, conn: int,
      !cms_optional_field(form, "comment_notify_email", ref notify_email_raw) ||
      !cms_optional_field(form, "hook_url", ref hook_url_raw) ||
      !cms_optional_field(form, "hook_secret", ref hook_secret_raw) ||
-     !cms_optional_field(form, "hook_events", ref hook_events_raw) {
+     !cms_optional_field(form, "hook_events", ref hook_events_raw) ||
+     !cms_optional_field(form, "contact_notify_email", ref contact_notify_raw) {
     return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_007"));
   }
   if !cms_csrf_ok(context, have_csrf, csrf, csrf_hash, submitted) {
@@ -3417,6 +3429,15 @@ fn cms_admin_settings_save(context: WebRequestContext, conn: int,
       !web_auth_postgres_libpq_email_valid(comment_notify_email)) {
     return cms_admin_settings(conn, csrf, cms_admin_t(conn, "admin_err_notify"));
   }
+  let contact_notify_email = cms_setting_get(conn, "contact_notify_email", "");
+  if cms_find_sub(form, "contact_notify_email=", 0) >= 0 {
+    contact_notify_email = cms_trim_ws(contact_notify_raw);
+  }
+  if len(contact_notify_email) > 0 &&
+     (len(contact_notify_email) > 320 ||
+      !web_auth_postgres_libpq_email_valid(contact_notify_email)) {
+    return cms_admin_settings(conn, csrf, cms_admin_t(conn, "admin_err_notify"));
+  }
   let hook_url = cms_setting_get(conn, "hook_url", "");
   let hook_secret = cms_setting_get(conn, "hook_secret", "");
   let hook_events = cms_setting_get(conn, "hook_events",
@@ -3461,7 +3482,8 @@ fn cms_admin_settings_save(context: WebRequestContext, conn: int,
      !cms_setting_set(conn, "comment_notify_email", comment_notify_email) ||
      !cms_setting_set(conn, "hook_url", hook_url) ||
      !cms_setting_set(conn, "hook_secret", hook_secret) ||
-     !cms_setting_set(conn, "hook_events", hook_events) {
+     !cms_setting_set(conn, "hook_events", hook_events) ||
+     !cms_setting_set(conn, "contact_notify_email", contact_notify_email) {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
         cms_admin_t(conn, "admin_err_038"));
   }
@@ -7076,6 +7098,26 @@ pub fn cms_contact_store(conn: int, name_raw: string, email_raw: string,
       "INSERT INTO seedpress_contact_messages (name, email, subject, body, ip_hash, created_at) VALUES ($1, $2, $3, $4, $5, $6)",
       ins);
   if !db_result_ok(ref r) { return 3; }
+  let notify_to = cms_setting_get(conn, "contact_notify_email", "");
+  if len(notify_to) > 0 {
+    let nk = List[string](); let nv = List[string]();
+    let _ns = cms_settings_load(conn, ref nk, ref nv);
+    let base = cms_base_url(nk, nv);
+    let link = base + "/admin/messages";
+    let subj = subject;
+    if len(subj) == 0 { subj = name; }
+    let text = "New contact message (" + subj + "):\n\nFrom: " + name +
+        " <" + email + ">\n\n" + body + "\n\nOpen inbox: " + link + "\n";
+    let html = "<p>New contact message (<strong>" + cms_html_escape(subj) +
+        "</strong>):</p><p>From: " + cms_html_escape(name) + " &lt;" +
+        cms_html_escape(email) + "&gt;</p><p>" + cms_html_escape(body) +
+        "</p><p><a href=\"" + cms_html_escape(link) +
+        "\">Open inbox</a></p>";
+    let err = cms_send_mail(notify_to, "New contact message: " + subj, text, html);
+    if len(err) > 0 && err != "smtp disabled" {
+      print("contact notification failed: " + err);
+    }
+  }
   let hook_data = "{\"name\":" + cms_json_str(name) + ",\"email\":" +
       cms_json_str(email) + ",\"subject\":" + cms_json_str(subject) +
       ",\"body\":" + cms_json_str(body) + "}";

@@ -289,3 +289,15 @@ it); in-process PHP-style plugins and theme upload/marketplace remain pending.
 Smoke runs a local webhook receiver and verifies contact/comment events,
 payload contents and HMAC signature. Public cached/dynamic load paths are
 unchanged.
+
+## Note — contact SMTP notification + operational docs (2026-12-17)
+
+Migration `cms-contact-notify-v14` adds `contact_notify_email` (empty default).
+When configured in `/admin/settings`, contact submissions send a plain/HTML
+notification via the same implicit-TLS SMTP config (`cms_send_mail`) with
+name/email/subject/body and `/admin/messages` link; failures are logged and
+never block storage. `tools/smtp-test.sh` verifies reset + comment + contact
+notification emails end-to-end. Operational documentation (`docs/DEPLOYMENT.md`)
+now includes systemd supervision, Caddy/nginx TLS proxy examples, health/log/
+metrics guidance, backup retention and restore drill procedures. Admin/ops
+only; public cached/dynamic load numbers unchanged.
