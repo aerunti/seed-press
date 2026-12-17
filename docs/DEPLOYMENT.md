@@ -26,7 +26,10 @@ and outside version control. Wrappers read:
   /opt/seedpress/tools/analytics-compact.sh 30` (or
   `build/seedpress analytics-compact 30`); daily summaries stay in
   `analytics.log.days` and are never dropped by compaction.
-- External analytics (optional): configure Plausible/Umami Cloud in
+- Outbound webhooks (optional): set `hook_url`, `hook_secret`, `hook_events`
+  in `/admin/settings`; verify receiver signature header
+  (`X-SeedPress-Signature`); no retry queue, keep receiver idempotent.
+- External analytics (optional): configure Plausible/Umami Cloud/GA4 in
   `/admin/settings` only after adding consent/LGPD disclosure to the public
   site; keep it `off` otherwise. CSP automatically allows only the chosen
   provider origin.

@@ -407,3 +407,4 @@ admin_err_061	id inválido
 admin_err_062	Nenhum 2FA pendente
 admin_err_notify	E-mail de notificação de comentários inválido
 admin_ui_ga4	GA4 (Google Analytics 4)
+admin_err_hook	Configuração de webhook inválida

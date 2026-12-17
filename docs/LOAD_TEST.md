@@ -275,3 +275,17 @@ author/body and `/admin/comments` link; failures are logged and never block
 comment storage. `tools/smtp-test.sh` verifies both reset and comment
 notification emails end-to-end. Admin/external paths only; public cached/
 dynamic load numbers unchanged.
+
+## Note — runtime event webhooks (2026-12-17)
+
+Migration `cms-hooks-v13` adds settings `hook_url` (empty), `hook_secret`
+(empty), `hook_events` (`contact.received,comment.pending,comment.approved`).
+When `hook_url` is set, contact submissions and pending/approved comments POST
+a JSON event (`{"event","time","data"}`) with `X-SeedPress-Event` and optional
+`X-SeedPress-Signature: sha256=<HMAC-SHA256(secret,body)>` headers (HTTP/HTTPS,
+IPv4, 3 s timeout); failures are logged and never block the user operation.
+This is the outbound hook/extension surface (external integrations can consume
+it); in-process PHP-style plugins and theme upload/marketplace remain pending.
+Smoke runs a local webhook receiver and verifies contact/comment events,
+payload contents and HMAC signature. Public cached/dynamic load paths are
+unchanged.

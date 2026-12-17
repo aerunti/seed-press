@@ -12,9 +12,9 @@ analytics/audit are implemented and verified by
 `tools/smoke-test.sh`, `tools/smtp-test.sh`, `tools/backup-drill.sh` and
 `tools/load-test.sh`; analytics filters/export/retention/compaction/UTM+
 referrer, external snippet, moderated comments, 2FA TOTP/recovery/admin reset,
-audit retention, local theme package activation and admin UI pt-BR/en catalog
-verified. Items below left unchecked remain future work (notably additional
-locales and handler-side error translation, runtime plugin/hook API,
+audit retention, local theme package activation, admin UI pt-BR/en catalog
+and outbound event webhooks verified. Items below left unchecked remain future
+work (notably additional locales, in-process plugin API/theme upload,
 documentation/audit/production validation).
 
 Product requirements: `docs/PRD.md`. Technical
@@ -231,7 +231,12 @@ tooling/documentation validated; external audit complete before stable tag.
   (`cms.settings` + CSRF, audited, cache bump), `SEEDPRESS_THEMES_DIR` override,
   template/assets override in `cms_read_template`; smoke verifies activation/
   override/rollback. Default manifest in `themes/default/theme.toml`.
-- [ ] Runtime plugin/hook API (PHP-style add_action/filter equivalent), theme
+- [x] Outbound runtime event hook API: settings `hook_url`/`hook_secret`/
+  `hook_events` (`contact.received`, `comment.pending`, `comment.approved`),
+  JSON POST with HMAC-SHA256 signature header, 3 s timeout, failures logged
+  without blocking; smoke verifies local webhook receiver contact/comment
+  events and signature. External integrations can subscribe via HTTP(S).
+- [ ] In-process PHP-style plugin API (add_action/filter equivalent), theme
   upload/validation UI and public theme distribution registry/marketplace.
 - [ ] Operational docs: systemd/supervision, TLS proxy, backup retention,
   restore drill, upgrade procedure, metrics/logs; production-scale validation.

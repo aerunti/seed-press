@@ -13,10 +13,12 @@ PG="seedpress-smoke-pg-$$"
 PG_PORT=$((40000 + ($$ % 15000)))
 PORT=$((20000 + ($$ % 15000)))
 WORK="$(mktemp -d /tmp/opencode/seedpress-smoke.XXXXXX)"
-SERVER_PID=""
+SERVER_PID=""; HOOK_PID=""
+HOOK_PORT=$((27000 + ($$ % 5000)))
 CONN="host=127.0.0.1 port=$PG_PORT dbname=seedpress user=seedpress password=seed sslmode=disable connect_timeout=3"
 cleanup() {
   [ -n "$SERVER_PID" ] && kill -9 "$SERVER_PID" 2>/dev/null || true
+  [ -n "$HOOK_PID" ] && kill -9 "$HOOK_PID" 2>/dev/null || true
   podman rm -f "$PG" >/dev/null 2>&1 || true
   rm -rf "$WORK"
   rm -f "$ROOT/data/media/smoke-*.txt" 2>/dev/null || true
@@ -64,6 +66,8 @@ podman run -d --name "$PG" -e POSTGRES_USER=seedpress -e POSTGRES_PASSWORD=seed 
 for i in $(seq 1 90); do podman exec "$PG" pg_isready -U seedpress -d seedpress >/dev/null 2>&1 && break; sleep 0.5; done
 podman exec "$PG" pg_isready -U seedpress -d seedpress >/dev/null 2>&1 || fail "pg not ready"
 
+python3 tools/hook_test_server.py "$HOOK_PORT" "$WORK/hook.log" >/dev/null 2>&1 &
+HOOK_PID=$!
 mkdir -p "$WORK/templates" "$WORK/i18n" "$WORK/themes/dark/templates"
 cp -a templates/. "$WORK/templates/"
 cp -a i18n/. "$WORK/i18n/"
@@ -157,7 +161,9 @@ expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/setti
   --data-urlencode 'hero_title=Hero' --data-urlencode 'hero_text=Texto' \
   --data-urlencode 'footer_text=Rodape' --data-urlencode 'blog_title=Noticias' \
   --data-urlencode 'analytics_provider=plausible' --data-urlencode 'analytics_provider_id=smoke.example' \
-  --data-urlencode 'comments_enabled=1'
+  --data-urlencode 'comments_enabled=1' \
+  --data-urlencode "hook_url=http://127.0.0.1:$HOOK_PORT/hook" --data-urlencode 'hook_secret=smoke-secret' \
+  --data-urlencode 'hook_events=contact.received,comment.pending'
 expect_code 200 "http://127.0.0.1:$PORT/"
 grep -q 'SeedPress Teste' "$WORK/body" && grep -q -- '--brand: #0f766e' "$WORK/body" && grep -q 'class="font-serif"' "$WORK/body" || fail "settings not applied"
 grep -q 'data-domain="smoke.example"' "$WORK/body" && grep -q 'https://plausible.io/js/script.js' "$WORK/body" || fail "external analytics snippet missing"
@@ -601,6 +607,16 @@ expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/comme
   --data-urlencode "csrf=$csrf" --data-urlencode 'action=delete' --data-urlencode "id=$cid"
 [ "$(sql "select count(*) from seedpress_comments")" = 0 ] || fail "comment delete failed"
 
+# ---- runtime event webhooks (contact + comment) -------------------------
+for i in $(seq 1 30); do
+  grep -q '"event": "contact.received"' "$WORK/hook.log" 2>/dev/null && grep -q '"event": "comment.pending"' "$WORK/hook.log" 2>/dev/null && break
+  sleep 0.1
+done
+grep -q '"event": "contact.received"' "$WORK/hook.log" && grep -q 'Visitante Teste' "$WORK/hook.log" || fail "contact webhook missing"
+grep -q '"event": "comment.pending"' "$WORK/hook.log" && grep -q 'Leitor Teste' "$WORK/hook.log" || fail "comment webhook missing"
+grep -q 'X-SeedPress-Signature\|"signature": "sha256=' "$WORK/hook.log" || fail "webhook signature missing"
+grep -q 'sha256=' "$WORK/hook.log" || fail "webhook HMAC signature missing"
+
 # ---- template/i18n shared cache + public cache store/bump/prune -----------
 expect_code 200 "http://127.0.0.1:$PORT/en/search?q=SeedPress"
 grep -q 'Sitemap' "$WORK/body" || fail "english template/i18n not rendered"
@@ -676,5 +692,5 @@ stored_body=$(sql "select body from seedpress_pages where slug='equipe-renomeada
 printf '%s' "$stored_body" | grep -q '\*\*dedicada\*\*' || fail "markdown not stored in database"
 {
   echo "seedpress-smoke-test $(date -Is) ok"
-  echo "public + i18n(content/UI/routing/pt-BR/en) + SEO/sitemap/robots + settings/theme + lifecycle(markdown/preview/revisions/trash/schedule/301) + taxonomies/search/menu + media + RBAC(users/reset) + XSS/CSRF + analytics(filters/export/retention/utm)/audit(retention)/2fa(recovery/reset) + import(json/wxr/markdown) + contact(csrf/antispam/moderation) + comments(moderated/antispam) + themes(activate/override) + admin_i18n(en/errors) + ga4(snippet/csp) + cache(html/template/i18n)/prune + export + DB persistence"
+  echo "public + i18n(content/UI/routing/pt-BR/en) + SEO/sitemap/robots + settings/theme + lifecycle(markdown/preview/revisions/trash/schedule/301) + taxonomies/search/menu + media + RBAC(users/reset) + XSS/CSRF + analytics(filters/export/retention/utm)/audit(retention)/2fa(recovery/reset) + import(json/wxr/markdown) + contact(csrf/antispam/moderation) + comments(moderated/antispam) + themes(activate/override) + hooks(webhook) + admin_i18n(en/errors) + ga4(snippet/csp) + cache(html/template/i18n)/prune + export + DB persistence"
 } | tee "$ROOT/build/smoke-latest.txt"

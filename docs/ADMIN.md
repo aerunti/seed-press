@@ -148,7 +148,10 @@ rejected after use, expiry or account deactivation.
   `7 dias` / `30 dias` / `Tudo` filters, top UTM sources/referrers/campaigns
   per range, and JSON/CSV export links
   (`/admin/analytics/export?format=json|csv&range=...`). `/admin/settings`
-  offers optional Plausible/Umami Cloud/GA4 snippet (off by default; GA4 uses
+  also edits optional outbound webhook hooks: `hook_url`, `hook_secret` and
+  comma-separated `hook_events` (`contact.received`, `comment.pending`,
+  `comment.approved`); events POST JSON with HMAC-SHA256 signature.
+  `/admin/settings` offers optional Plausible/Umami Cloud/GA4 snippet (off by default; GA4 uses
   a validated `G-...` ID and a local `/ga4-init.js`; enabling any loads a
   third-party script and requires consent/LGPD documentation). Administrators
   (`cms.settings`) can set `analytics_retention_days` (1..365) and click

@@ -76,6 +76,11 @@ x86-64, PostgreSQL, loopback HTTP behind a TLS reverse proxy.
   sitemap entries, and a language switcher in the public layout.
 - **Audit log**: admin actions in `seedpress_audit_log` with `/admin/audit`
   (`cms.users`), configurable retention days and manual prune.
+- **Outbound event hooks**: optional `hook_url`/`hook_secret`/`hook_events` in
+  `/admin/settings` POST JSON events (`contact.received`, `comment.pending`,
+  `comment.approved`) with `X-SeedPress-Event` and optional HMAC-SHA256
+  signature (HTTP/HTTPS, 3 s timeout, failures logged only). In-process plugin
+  API and theme upload/marketplace are not implemented.
 - **Local themes**: `/admin/themes` (`cms.settings`) lists local packages under
   `themes/<slug>/` (`theme.toml` + optional `templates/` overrides) and lets
   administrators activate one; activation is audited and invalidates caches.
@@ -236,7 +241,8 @@ while running need an admin action or restart).
   `excerpt`, `meta_title`, `meta_description`, `date`, `categories`, `tags`);
   no external media download, 500 KB per import, dry-run + explicit
   confirmation. Full database restore is via `tools/restore.sh`/`pg_dump`.
-- No external comment integration or contact-form e-mail notification, RSS,
+- No external comment integration (webhooks can be used) or contact-form
+  e-mail notification, RSS,
   runtime plugin/hook/extension API yet (local theme packages with template
   overrides exist); only pt-BR/en UI catalogs exist (admin templates and common
   validation errors are translated); contact form messages are stored in PostgreSQL and must be checked in

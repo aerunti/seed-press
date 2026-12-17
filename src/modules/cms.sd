@@ -412,9 +412,17 @@ pub fn cms_migrations_register(ref module_names: List[string],
   let v12 = List[string]();
   push(ref v12,
       "INSERT INTO seedpress_settings (key, value) VALUES ('comment_notify_email', '') ON CONFLICT (key) DO NOTHING");
+  if !web_modules_postgres_libpq_migration_register(ref module_names,
+      ref versions, ref migration_keys, ref statement_starts,
+      ref statement_counts, ref statements, "cms", 12, "cms-ga4-notify-v12", v12) {
+    return false;
+  }
+  let v13 = List[string]();
+  push(ref v13,
+      "INSERT INTO seedpress_settings (key, value) VALUES ('hook_url', ''), ('hook_secret', ''), ('hook_events', 'contact.received,comment.pending,comment.approved') ON CONFLICT (key) DO NOTHING");
   return web_modules_postgres_libpq_migration_register(ref module_names,
       ref versions, ref migration_keys, ref statement_starts,
-      ref statement_counts, ref statements, "cms", 12, "cms-ga4-notify-v12", v12);
+      ref statement_counts, ref statements, "cms", 13, "cms-hooks-v13", v13);
 }
 
 // ---- validation and persistence -------------------------------------------
@@ -1498,6 +1506,74 @@ fn cms_public_page(conn: int, context: WebRequestContext, slug: string) -> CmsRe
   return cms_reply(200, "OK", "text/html; charset=utf-8", html);
 }
 
+fn cms_hook_event_allowed(events: string, event: string) -> bool {
+  let items = List[string]();
+  let start = 0; let i = 0;
+  while i <= len(events) {
+    if i == len(events) || byte_at(events, i) == 44 {
+      let item = cms_trim_ws(events[start..i]);
+      if len(item) > 0 { push(ref items, item); }
+      start = i + 1;
+    }
+    i = i + 1;
+  }
+  return cms_list_has(items, event);
+}
+
+fn cms_hook_emit(conn: int, event: string, data_json: string) {
+  let url = cms_setting_get(conn, "hook_url", "");
+  if len(url) == 0 { return; }
+  let events = cms_setting_get(conn, "hook_events",
+      "contact.received,comment.pending,comment.approved");
+  if !cms_hook_event_allowed(events, event) { return; }
+  let parsed = http_parse_url(url);
+  if !parsed.valid { return; }
+  let payload = "{\"event\":" + cms_json_str(event) + ",\"time\":" +
+      str(time_now_seconds()) + ",\"data\":" + data_json + "}";
+  let host = parsed.host;
+  let ip = 0;
+  match net_ipv4_parse(host) {
+    Result.Ok(value) => { ip = value; }
+    Result.Err(perr) => {
+      match net_dns_ipv4_system(host) {
+        Result.Ok(value) => { ip = value; }
+        Result.Err(error) => { print("hook " + event + " DNS failed: " + error); return; }
+      }
+    }
+  }
+  let addr = buffer(4);
+  addr[0] = net_ipv4_octet(ip, 0); addr[1] = net_ipv4_octet(ip, 1);
+  addr[2] = net_ipv4_octet(ip, 2); addr[3] = net_ipv4_octet(ip, 3);
+  let headers = List[string]();
+  http_header_add(ref headers, "Content-Type", "application/json");
+  http_header_add(ref headers, "User-Agent", "SeedPress-Hook/1");
+  http_header_add(ref headers, "X-SeedPress-Event", event);
+  let secret = cms_setting_get(conn, "hook_secret", "");
+  if len(secret) > 0 {
+    let sig = text_hex_encode_string(hmac_sha256(bytes(secret), bytes(payload)));
+    http_header_add(ref headers, "X-SeedPress-Signature", "sha256=" + sig);
+  }
+  let path = parsed.path;
+  if len(path) == 0 { path = "/"; }
+  let host_header = host;
+  if parsed.port != 80 && parsed.port != 443 { host_header = host_header + ":" + str(parsed.port); }
+  let resp = http_response_error("unsupported hook scheme");
+  if parsed.secure {
+    resp = http_tls_request_ipv4_with_ca(addr, parsed.port, host_header,
+        "POST", path, headers, payload, "");
+  } else {
+    resp = http_request_ipv4(addr, parsed.port, host_header, "POST", path,
+        headers, payload, 3000);
+  }
+  if resp.status < 200 || resp.status >= 300 {
+    if len(resp.error) > 0 {
+      print("hook " + event + " failed: " + resp.error);
+    } else {
+      print("hook " + event + " failed: status " + str(resp.status));
+    }
+  }
+}
+
 fn cms_comments_enabled(conn: int) -> bool {
   return cms_setting_get(conn, "comments_enabled", "0") == "1";
 }
@@ -1563,6 +1639,11 @@ pub fn cms_comment_store(conn: int, post_id: int, name_raw: string,
       print("comment notification failed: " + err);
     }
   }
+  let hook_data = "{\"post_slug\":" + cms_json_str(post_slug) +
+      ",\"post_title\":" + cms_json_str(post_title) + ",\"author\":" +
+      cms_json_str(name) + ",\"email\":" + cms_json_str(email) +
+      ",\"body\":" + cms_json_str(body) + "}";
+  cms_hook_emit(conn, "comment.pending", hook_data);
   return 0;
 }
 
@@ -2821,6 +2902,12 @@ fn cms_admin_settings(conn: int, csrf: string, error_text: string) -> CmsReply {
     push(ref keys, "comment_notify_email");
     push(ref values, cms_setting_get(conn, "comment_notify_email", ""));
   }
+  cms_set_ctx(ref keys, ref values, "hook_url",
+      cms_setting_get(conn, "hook_url", ""));
+  cms_set_ctx(ref keys, ref values, "hook_secret",
+      cms_setting_get(conn, "hook_secret", ""));
+  cms_set_ctx(ref keys, ref values, "hook_events",
+      cms_setting_get(conn, "hook_events", "contact.received,comment.pending,comment.approved"));
   let ext_provider = cms_get_value(keys, values, "analytics_provider");
   cms_set_ctx(ref keys, ref values, "provider_off_selected", "0");
   cms_set_ctx(ref keys, ref values, "provider_plausible_selected", "0");
@@ -3231,6 +3318,7 @@ fn cms_admin_settings_save(context: WebRequestContext, conn: int,
   let default_locale = ""; let supported_locales = "";
   let provider_raw = ""; let provider_id_raw = ""; let admin_locale_raw = "";
   let comments_enabled_raw = ""; let notify_email_raw = "";
+  let hook_url_raw = ""; let hook_secret_raw = ""; let hook_events_raw = "";
   if !cms_required_field(form, "csrf", ref submitted) ||
      !cms_required_field(form, "site_name", ref site_name) ||
      !cms_required_field(form, "tagline", ref tagline) ||
@@ -3250,7 +3338,10 @@ fn cms_admin_settings_save(context: WebRequestContext, conn: int,
      !cms_optional_field(form, "analytics_provider_id", ref provider_id_raw) ||
      !cms_optional_field(form, "admin_locale", ref admin_locale_raw) ||
      !cms_optional_field(form, "comments_enabled", ref comments_enabled_raw) ||
-     !cms_optional_field(form, "comment_notify_email", ref notify_email_raw) {
+     !cms_optional_field(form, "comment_notify_email", ref notify_email_raw) ||
+     !cms_optional_field(form, "hook_url", ref hook_url_raw) ||
+     !cms_optional_field(form, "hook_secret", ref hook_secret_raw) ||
+     !cms_optional_field(form, "hook_events", ref hook_events_raw) {
     return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_007"));
   }
   if !cms_csrf_ok(context, have_csrf, csrf, csrf_hash, submitted) {
@@ -3326,6 +3417,22 @@ fn cms_admin_settings_save(context: WebRequestContext, conn: int,
       !web_auth_postgres_libpq_email_valid(comment_notify_email)) {
     return cms_admin_settings(conn, csrf, cms_admin_t(conn, "admin_err_notify"));
   }
+  let hook_url = cms_setting_get(conn, "hook_url", "");
+  let hook_secret = cms_setting_get(conn, "hook_secret", "");
+  let hook_events = cms_setting_get(conn, "hook_events",
+      "contact.received,comment.pending,comment.approved");
+  if cms_find_sub(form, "hook_url=", 0) >= 0 { hook_url = cms_trim_ws(hook_url_raw); }
+  if cms_find_sub(form, "hook_secret=", 0) >= 0 { hook_secret = cms_trim_ws(hook_secret_raw); }
+  if cms_find_sub(form, "hook_events=", 0) >= 0 { hook_events = cms_trim_ws(hook_events_raw); }
+  if len(hook_url) > 0 {
+    let parsed_hook = http_parse_url(hook_url);
+    if !parsed_hook.valid || len(hook_url) > 500 {
+      return cms_admin_settings(conn, csrf, cms_admin_t(conn, "admin_err_hook"));
+    }
+  }
+  if len(hook_secret) > 200 || len(hook_events) > 300 {
+    return cms_admin_settings(conn, csrf, cms_admin_t(conn, "admin_err_hook"));
+  }
   let admin_locale = cms_admin_locale(conn);
   if len(admin_locale_raw) > 0 {
     if !cms_locale_valid(admin_locale_raw) {
@@ -3351,7 +3458,10 @@ fn cms_admin_settings_save(context: WebRequestContext, conn: int,
      !cms_setting_set(conn, "analytics_provider_id", analytics_provider_id) ||
      !cms_setting_set(conn, "admin_locale", admin_locale) ||
      !cms_setting_set(conn, "comments_enabled", comments_enabled) ||
-     !cms_setting_set(conn, "comment_notify_email", comment_notify_email) {
+     !cms_setting_set(conn, "comment_notify_email", comment_notify_email) ||
+     !cms_setting_set(conn, "hook_url", hook_url) ||
+     !cms_setting_set(conn, "hook_secret", hook_secret) ||
+     !cms_setting_set(conn, "hook_events", hook_events) {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
         cms_admin_t(conn, "admin_err_038"));
   }
@@ -6310,6 +6420,7 @@ fn cms_admin_comments_save(context: WebRequestContext, conn: int,
     r = pgf_run(conn,
         "UPDATE seedpress_comments SET status = 'approved', approved_at = $2 WHERE id = $1 RETURNING id", p);
     let _a = cms_audit(conn, context.user_id, "comment.approve", "comment", id, "");
+    cms_hook_emit(conn, "comment.approved", "{\"id\":" + str(id) + "}");
   } else if action == "pending" {
     r = pgf_run(conn,
         "UPDATE seedpress_comments SET status = 'pending', approved_at = NULL WHERE id = $1 RETURNING id", p);
@@ -6965,6 +7076,10 @@ pub fn cms_contact_store(conn: int, name_raw: string, email_raw: string,
       "INSERT INTO seedpress_contact_messages (name, email, subject, body, ip_hash, created_at) VALUES ($1, $2, $3, $4, $5, $6)",
       ins);
   if !db_result_ok(ref r) { return 3; }
+  let hook_data = "{\"name\":" + cms_json_str(name) + ",\"email\":" +
+      cms_json_str(email) + ",\"subject\":" + cms_json_str(subject) +
+      ",\"body\":" + cms_json_str(body) + "}";
+  cms_hook_emit(conn, "contact.received", hook_data);
   return 0;
 }
 

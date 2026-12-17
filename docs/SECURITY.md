@@ -195,6 +195,19 @@ details through the configured SMTP/CA to `comment_notify_email` (validated
 e-mail); HTML is escaped and subject is base64-encoded; failures are logged
 without exposing secrets or blocking storage. No external comment integration.
 
+## Webhook hook security note (2026-12-17)
+
+Outbound webhooks are configured only by `cms.settings` + CSRF. Operators must
+treat `hook_url` as trusted configuration: the server performs an outbound
+HTTP(S) POST (IPv4 resolution, 3 s timeout) which can reach internal hosts
+(SSRF surface) — prefer HTTPS URLs and restrict admin access; HTTPS uses the
+default TLS verification path (`http_tls_request_ipv4_with_ca` with empty CA
+file), while plain HTTP is unencrypted. Set a `hook_secret` so receivers can
+verify `X-SeedPress-Signature: sha256=<HMAC-SHA256(secret, body)>`. Payloads
+include contact/comment PII (name/email/body) because that is the integration
+purpose; failures/status are logged without secrets and never block the user
+operation. No retry queue or inbound plugin execution.
+
 ## Admin UI i18n note (2026-12-17)
 
 Admin catalog keys are trusted app files loaded like public catalogs; dynamic

@@ -147,15 +147,18 @@ tokens secret/short-lived. Login has persistent per-IP throttling.
    `SEEDPRESS_I18N_DIR` override sources). `/admin/import` also accepts
    Markdown with optional front matter; `tools/smtp-test.sh` verifies SMTP reset
    over implicit TLS end-to-end.
-8. Comments (v11): optional moderated comments (`comments_enabled=0` default);
+8. Event webhooks (v13): `hook_url`/`hook_secret`/`hook_events`; JSON POST
+   events (`contact.received`, `comment.pending`, `comment.approved`) with
+   optional HMAC-SHA256 signature, 3 s timeout, failures logged only.
+9. Comments (v11): optional moderated comments (`comments_enabled=0` default);
    post form CSRF cookie/proof/honeypot/rate limit; pending rows approved/
    deleted at `/admin/comments` (`cms.write`, audited).
-9. Admin UI i18n (v10): `admin_locale` setting (pt-BR/en); all `admin_*.html`
+10. Admin UI i18n (v10): `admin_locale` setting (pt-BR/en); all `admin_*.html`
    templates use `t_admin_ui_*` keys from `i18n/*.tsv`, statuses/ranges keys
    and editor alerts via `data-msg-*`; `cms_base_admin_context` overlays the
    admin catalog on site context. Admin validation/error messages use
    `admin_err_*` keys via `cms_admin_t`.
-10. Local themes (v7): `themes/<slug>/theme.toml` + `templates/` overrides;
+11. Local themes (v7): `themes/<slug>/theme.toml` + `templates/` overrides;
    active `theme_slug` loaded at startup into env; `/admin/themes`
    (`cms.settings`) activates local themes (audited, cache bump); assets use
    `cms_read_template`; `SEEDPRESS_THEMES_DIR` override.
@@ -166,7 +169,7 @@ tokens secret/short-lived. Login has persistent per-IP throttling.
    `/admin/audit` saves `audit_retention_days` and prunes older rows
    (`cms.users` + CSRF). Recovery codes (8 hashed single-use, shown once) and
    admin reset of another user's 2FA in `/admin/users` (`cms-recovery-v8`).
-12. Internal analytics: `cms_analytics_record` records public GET content views
+13. Internal analytics: `cms_analytics_record` records public GET content views
    by appending one line via `analytics_append_event` to
    `SEEDPRESS_ANALYTICS_LOG` (default `data/analytics.log`); excludes
    admin/login/health/assets and common bot UAs; visitor key is a truncated
@@ -259,9 +262,9 @@ delta/earlier runs documented in `docs/LOAD_TEST.md`).
 ## Known limitations / pending roadmap
 
 External comment integrations, contact-form e-mail notifications, additional
-locales beyond pt-BR/en, RSS/privacy helpers, runtime plugin/hook API and
-theme marketplace, media post-processing/malware scan, external security audit
-and production validation. Markdown subset has no raw HTML, tables, footnotes or image
+locales beyond pt-BR/en, RSS/privacy helpers, in-process plugin API and theme
+upload/marketplace, media post-processing/malware scan, external security
+audit and production validation. Markdown subset has no raw HTML, tables, footnotes or image
 resizing. SMTP reset delivery is wired via env (`SEEDPRESS_SMTP_*`, implicit
 TLS only, CA file) and verified end-to-end by `tools/smtp-test.sh`;
 `/admin/import` supports JSON/WXR/Markdown front matter; reset links remain

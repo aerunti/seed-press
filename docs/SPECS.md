@@ -338,6 +338,23 @@ Implemented deviations/details from the target above:
   Public templates use `{{t_*}}` keys from the TSV catalogs; admin UI remains
   pt-BR for now.
 
+### Outbound runtime event webhooks (v13, implemented 2026-12-17)
+
+- Migration `cms-hooks-v13` inserts settings `hook_url=''`, `hook_secret=''`,
+  `hook_events='contact.received,comment.pending,comment.approved'`.
+- `cms_hook_emit(conn,event,data_json)` posts JSON
+  `{"event","time","data"}` to `hook_url` (http/https, IPv4 resolution,
+  `http_request_ipv4` / `http_tls_request_ipv4_with_ca`, 3 s timeout) with
+  `Content-Type: application/json`, `User-Agent`, `X-SeedPress-Event` and
+  optional `X-SeedPress-Signature: sha256=<HMAC-SHA256(secret,body)>`.
+  Events emitted: `contact.received` (contact store), `comment.pending`
+  (comment store), `comment.approved` (admin approve). Event allowlist is
+  matched; failures are logged only and never block the originating request.
+- `/admin/settings` edits URL/secret/events with URL validation (`http(s)`
+  parse, ≤500), secret/events bounds; smoke runs `tools/hook_test_server.py`
+  and verifies contact/comment delivery and signature. No in-process plugin
+  API/theme upload or marketplace.
+
 ### GA4 snippet + comment notification (v12, implemented 2026-12-17)
 
 - Migration `cms-ga4-notify-v12` inserts setting `comment_notify_email=''`.

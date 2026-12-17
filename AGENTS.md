@@ -60,6 +60,9 @@ Read this file before working on SeedPress.
   `admin_err_*` keys via `cms_admin_t`. `admin_locale` is restricted to
   pt-BR/en and loaded only through `cms_base_admin_context`. Keep error text
   escaped.
+- Outbound webhooks are admin-configured (`cms.settings`): keep URL/secret/
+  event validation, HMAC-SHA256 signature header, short timeout, failures
+  logged without blocking; treat URL as SSRF surface and document HTTPS.
 - External analytics: stays off by default; only allowlisted provider IDs and
   fixed origins in CSP; keep consent/LGPD docs current; never inject arbitrary
   script URLs. GA4 init must stay a local JS route with validated ID (no inline
