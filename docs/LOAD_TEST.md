@@ -97,6 +97,31 @@ Command: `bash tools/load-test.sh 32 250 /` (same host).
 - peak RSS **18 MiB**
 - vs pre-P0 baseline 801.7 req/s / p95 50 ms: **5.2× throughput**, p95 11 ms.
   Target ≥2× baseline (≥1.6k req/s) is exceeded on the lab host.
-- Note: this caches the public anonymous HTML path; DB connection pooling for
-  authenticated/admin/dynamic traffic is still pending, and cache files under
-  `data/cache/` accumulate stale generations until manual cleanup.
+- Note (superseded by the next update): this initial version cached the public
+  anonymous HTML path only; DB pooling and generation pruning were added next.
+
+## Update — DB connection pool + cache pruning (2026-12-17)
+
+Implementation: the main accept loop now owns a pool of PostgreSQL
+connections (`auth_server_serve` idle list). Each accepted request runs in a
+request task (`auth_server_request_child`, max 32 concurrent) that borrows one
+pooled connection, probes it (`SELECT 1`) and reconnects once on failure, and
+returns the handle to the pool. Cache hits return the handle untouched (no DB
+query). Public HTML cache directory is `SEEDPRESS_CACHE_DIR` (default
+`data/cache`); `cms_cache_bump()` prunes old `.html` generation files.
+
+Dynamic path (bypasses HTML cache; DB-backed search):
+
+- before pool (`a1410b0`): 16 clients x 50, **497.2 req/s**, p50/p95/p99
+  **31/37/39 ms**, peak RSS 19 MiB, `wrk -c20` 548.39 req/s.
+- after pool: 16 clients x 50, **1337.8 req/s** (2.69x), p50/p95/p99
+  **10/13/35 ms**, peak RSS 21 MiB, `wrk -c20` 1481.12 req/s. `SELECT 1`
+  liveness probe is included per dynamic request.
+
+Public cached path (32 workers x 250 requests to `/`):
+
+- 8000/8000 ok, 0 bad/err; p50/p95/p99 **7/11/14 ms**; **3825.9 req/s**;
+  `wrk -t2 -c20 -d5s` **3921.33 req/s**; peak RSS 18 MiB. This is 4.8x the
+  pre-P0 baseline (801.7 req/s) and within run-to-run noise of the earlier
+  4147 req/s cache baseline. Template/UI-catalog in-memory caching for dynamic
+  requests is still pending (templates and i18n TSV are read per request).

@@ -4,7 +4,7 @@
     <div>
       <p class="eyebrow">Conteúdo</p>
       <h1>Importar conteúdo</h1>
-      <p class="muted">Importe o JSON exportado pelo SeedPress ou um arquivo WordPress WXR (posts, páginas, categorias e tags). O conteúdo passa por validação, é convertido para Markdown seguro e não baixa mídia externa.</p>
+      <p class="muted">Importe o JSON exportado pelo SeedPress, um arquivo WordPress WXR (posts, páginas, categorias e tags) ou Markdown com front matter opcional (`title`, `slug`, `type`, `status`, `excerpt`, `meta_title`, `meta_description`, `date`, `categories`, `tags`). O conteúdo passa por validação, é convertido para Markdown seguro e não baixa mídia externa.</p>
     </div>
   </div>
   {{#if error}}<p class="alert error">{{error}}</p>{{/if}}
@@ -18,6 +18,8 @@
           <option value="auto" {{#if format_auto_selected}}selected{{/if}}>Detectar automaticamente</option>
           <option value="json" {{#if format_json_selected}}selected{{/if}}>JSON (exportação SeedPress)</option>
           <option value="wxr" {{#if format_wxr_selected}}selected{{/if}}>WordPress WXR (.xml)</option>
+          <option value="markdown-post" {{#if format_md_post_selected}}selected{{/if}}>Markdown (artigo)</option>
+          <option value="markdown-page" {{#if format_md_page_selected}}selected{{/if}}>Markdown (página)</option>
         </select>
       </label>
       <label>Conteúdo <small>máximo 500 KB</small>

@@ -54,7 +54,7 @@ podman exec "$PG" pg_isready -U seedpress -d seedpress >/dev/null 2>&1 || fail "
 ./build/seedpress migrate "$CONN" >/dev/null || fail "migrate failed"
 printf 'seedpress-smoke-pass\n' | ./build/auth-bootstrap "$CONN" admin@example.test Admin admin >/dev/null || fail "bootstrap admin failed"
 printf 'seedpress-smoke-pass\n' | ./build/auth-bootstrap "$CONN" editor@example.test Editor editor >/dev/null || fail "bootstrap editor failed"
-SEEDPRESS_ANALYTICS_LOG="$WORK/analytics.log" ./build/seedpress "$PORT" "$CONN" false "" "" 16384 1048576 5000 30000 false >"$WORK/server.log" 2>&1 &
+SEEDPRESS_CACHE_DIR="$WORK/cache" SEEDPRESS_ANALYTICS_LOG="$WORK/analytics.log" ./build/seedpress "$PORT" "$CONN" false "" "" 16384 1048576 5000 30000 false >"$WORK/server.log" 2>&1 &
 SERVER_PID=$!
 for i in $(seq 1 40); do
   [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/health/live" || true)" = 200 ] && break
@@ -300,8 +300,32 @@ grep -q '<h2>WXR</h2>' "$WORK/body" && grep -q '<strong>strong</strong>' "$WORK/
 expect_code 200 "http://127.0.0.1:$PORT/blog/wxr-post"
 grep -q 'WXR summary' "$WORK/body" && grep -q 'href="https://example.test/x"' "$WORK/body" || fail "WXR post metadata/link missing"
 [ "$(sql "select count(*) from seedpress_post_tags pt join seedpress_tags t on t.id=pt.tag_id join seedpress_posts p on p.id=pt.post_id where p.slug='wxr-post' and t.name='WXR Tag'")" = 1 ] || fail "WXR tag not linked"
+MD_NOTE=$'---\ntitle: Markdown Imported\nslug: md-imported\ntype: post\nstatus: publish\nexcerpt: MD excerpt\ncategories: MD Cat\ntags: md-tag\nmeta_title: MD SEO\n---\n## MD Heading\n\nBody with **bold**.'
+expect_code 200 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/import" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'format=markdown-post' --data-urlencode 'confirm=1' --data-urlencode "content=$MD_NOTE"
+grep -q 'Importação aplicada (markdown)' "$WORK/body" || fail "Markdown import report missing"
+expect_code 200 "http://127.0.0.1:$PORT/blog/md-imported"
+grep -q '<h2>MD Heading</h2>' "$WORK/body" && grep -q '<strong>bold</strong>' "$WORK/body" && grep -q 'MD excerpt' "$WORK/body" || fail "Markdown front-matter post missing"
+grep -q 'MD SEO' "$WORK/body" || fail "Markdown front matter meta_title missing"
+[ "$(sql "select count(*) from seedpress_post_tags pt join seedpress_tags t on t.id=pt.tag_id join seedpress_posts p on p.id=pt.post_id where p.slug='md-imported' and t.name='md-tag'")" = 1 ] || fail "Markdown import tag not linked"
+MD_PLAIN=$'# Plain Markdown Page\n\nSimple body.'
+expect_code 200 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/import" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'format=markdown-page' --data-urlencode 'confirm=1' --data-urlencode "content=$MD_PLAIN"
+expect_code 200 "http://127.0.0.1:$PORT/pages/plain-markdown-page"
+grep -q '<h1>Plain Markdown Page</h1>' "$WORK/body" || fail "plain Markdown page import title missing"
 expect_code 403 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/import" \
   --data-urlencode 'csrf=bad' --data-urlencode 'content=x' 
+
+# ---- public cache: store, generation bump and pruning ---------------------
+expect_code 200 "http://127.0.0.1:$PORT/"
+[ -n "$(find "$WORK/cache" -name '*.html' -print -quit)" ] || fail "public cache did not store HTML"
+expect_code 303 -b "$WORK/admin.jar" -X POST "http://127.0.0.1:$PORT/admin/menus" \
+  --data-urlencode "csrf=$csrf" --data-urlencode 'action=save' --data-urlencode 'id=0' \
+  --data-urlencode 'label=Cache Prune' --data-urlencode 'path=/cache-prune' --data-urlencode 'position=99'
+[ -z "$(find "$WORK/cache" -name '*.html' -print -quit)" ] || fail "cache prune left old HTML files"
+[ -f "$WORK/cache/version" ] || fail "cache version missing after bump"
+expect_code 200 "http://127.0.0.1:$PORT/"
+[ -n "$(find "$WORK/cache" -name '*.html' -print -quit)" ] || fail "public cache did not refill after bump"
 
 rows=$(sql "select count(*) from seedpress_pages where slug='equipe-renomeada'")
 [ "$rows" = 1 ] || fail "page not persisted in database"
@@ -309,5 +333,5 @@ stored_body=$(sql "select body from seedpress_pages where slug='equipe-renomeada
 printf '%s' "$stored_body" | grep -q '\*\*dedicada\*\*' || fail "markdown not stored in database"
 {
   echo "seedpress-smoke-test $(date -Is) ok"
-  echo "public + i18n(content/UI/routing/pt-BR/en) + SEO/sitemap/robots + settings/theme + lifecycle(markdown/preview/revisions/trash/schedule/301) + taxonomies/search/menu + media + RBAC(users/reset) + XSS/CSRF + analytics/audit + import(json/wxr) + export + DB persistence"
+  echo "public + i18n(content/UI/routing/pt-BR/en) + SEO/sitemap/robots + settings/theme + lifecycle(markdown/preview/revisions/trash/schedule/301) + taxonomies/search/menu + media + RBAC(users/reset) + XSS/CSRF + analytics/audit + import(json/wxr/markdown) + cache/prune + export + DB persistence"
 } | tee "$ROOT/build/smoke-latest.txt"

@@ -736,12 +736,33 @@ fn cms_cache_eligible(path: string) -> bool {
       cms_starts_with(path, "/category/") || cms_starts_with(path, "/tag/");
 }
 
-fn cms_cache_dir() -> string { return "data/cache"; }
+fn cms_cache_dir() -> string {
+  let dir = env("SEEDPRESS_CACHE_DIR");
+  if len(dir) == 0 { dir = "data/cache"; }
+  return dir;
+}
 
 fn cms_cache_version() -> string {
   match try_read_file("data/cache/version") {
     Result.Ok(value) => { return cms_trim_ws(value); }
     Result.Err(error) => { return "0"; }
+  }
+}
+
+fn cms_cache_prune() {
+  let dir = cms_cache_dir();
+  match fs_list(dir) {
+    Result.Ok(names) => {
+      let i = 0;
+      while i < len(names) {
+        let name = get(ref names, i);
+        if len(name) > 5 && name[len(name) - 5..len(name)] == ".html" {
+          let _rm = fs_remove(dir + "/" + name);
+        }
+        i = i + 1;
+      }
+    }
+    Result.Err(error) => { }
   }
 }
 
@@ -753,6 +774,7 @@ fn cms_cache_bump() {
   }
   let _mk = fs_mkdir(cms_cache_dir());
   let _w = fs_write_text(cms_cache_dir() + "/version", token);
+  cms_cache_prune();
 }
 
 fn cms_cache_hit(request: HttpRequest, ref body: string) -> bool {
@@ -4121,6 +4143,131 @@ fn cms_import_json(conn: int, apply: bool, user_id: int, text: string,
   return true;
 }
 
+fn cms_import_front_matter(text: string, ref meta: string, ref body: string) -> bool {
+  meta = ""; body = text;
+  if !cms_starts_with(text, "---") { return true; }
+  // Accept "---\n" or "---\r\n" at the beginning.
+  let start = 3;
+  if start < len(text) && byte_at(text, start) == 13 { start = start + 1; }
+  if start >= len(text) || byte_at(text, start) != 10 { return true; }
+  start = start + 1;
+  let end = cms_find_sub(text, "\n---", start);
+  if end < 0 { return true; }
+  let after = end + 4;
+  if after < len(text) && byte_at(text, after) == 13 { after = after + 1; }
+  if after < len(text) && byte_at(text, after) == 10 { after = after + 1; }
+  meta = text[start..end];
+  body = text[after..len(text)];
+  return true;
+}
+
+fn cms_import_markdown_meta(meta: string, key: string, ref value: string) -> bool {
+  value = "";
+  let lines = text_lines(meta);
+  let i = 0;
+  while i < len(lines) {
+    let line = get(ref lines, i);
+    let trimmed = cms_trim_ws(line);
+    if len(trimmed) > 0 && byte_at(trimmed, 0) != 35 {
+      let colon = cms_find_sub(trimmed, ":", 0);
+      if colon > 0 {
+        let name = cms_trim_ws(trimmed[0..colon]);
+        // ASCII lowercase for comparison.
+        let lower = "";
+        let j = 0;
+        while j < len(name) {
+          let ch = byte_at(name, j);
+          if ch >= 65 && ch <= 90 { ch = ch + 32; }
+          if ch >= 97 && ch <= 122 {
+            lower = lower + "abcdefghijklmnopqrstuvwxyz"[ch - 97..ch - 96];
+          } else if ch >= 48 && ch <= 57 {
+            lower = lower + name[j..j + 1];
+          } else if ch == 95 {
+            lower = lower + "_";
+          } else if ch == 45 {
+            lower = lower + "-";
+          }
+          j = j + 1;
+        }
+        if lower == key {
+          let raw = cms_trim_ws(trimmed[colon + 1..len(trimmed)]);
+          if len(raw) >= 2 && byte_at(raw, 0) == 34 && byte_at(raw, len(raw) - 1) == 34 {
+            raw = raw[1..len(raw) - 1];
+          } else if len(raw) >= 2 && byte_at(raw, 0) == 39 && byte_at(raw, len(raw) - 1) == 39 {
+            raw = raw[1..len(raw) - 1];
+          }
+          value = raw;
+          return true;
+        }
+      }
+    }
+    i = i + 1;
+  }
+  return true;
+}
+
+fn cms_import_markdown_extract_title(body: string, ref title: string, ref rest: string) -> bool {
+  title = ""; rest = body;
+  let lines = text_lines(body);
+  let i = 0;
+  while i < len(lines) {
+    let line = cms_trim_ws(get(ref lines, i));
+    if len(line) > 2 && byte_at(line, 0) == 35 && byte_at(line, 1) == 32 {
+      title = cms_trim_ws(line[2..len(line)]);
+      break;
+    }
+    if len(line) > 0 && byte_at(line, 0) != 35 { break; }
+    i = i + 1;
+  }
+  return len(title) > 0;
+}
+
+fn cms_import_markdown(conn: int, apply: bool, user_id: int, text: string,
+    format_kind: string, ref report: string, ref ok_count: int, ref err_count: int) -> bool {
+  let meta = ""; let body = "";
+  let _fm = cms_import_front_matter(text, ref meta, ref body);
+  let slug = ""; let title = ""; let kind = "post"; let status = "publish";
+  let excerpt = ""; let meta_title = ""; let meta_description = "";
+  let date_raw = ""; let categories = ""; let tags = "";
+  let _a = cms_import_markdown_meta(meta, "slug", ref slug);
+  let _b = cms_import_markdown_meta(meta, "title", ref title);
+  let _c = cms_import_markdown_meta(meta, "type", ref kind);
+  let _d = cms_import_markdown_meta(meta, "status", ref status);
+  let _e = cms_import_markdown_meta(meta, "excerpt", ref excerpt);
+  let _f = cms_import_markdown_meta(meta, "meta_title", ref meta_title);
+  let _g = cms_import_markdown_meta(meta, "meta_description", ref meta_description);
+  let _h = cms_import_markdown_meta(meta, "date", ref date_raw);
+  let _i = cms_import_markdown_meta(meta, "categories", ref categories);
+  let _j = cms_import_markdown_meta(meta, "tags", ref tags);
+  if format_kind == "page" { kind = "page"; }
+  else if format_kind == "post" { kind = "post"; }
+  if len(title) == 0 {
+    let rest = "";
+    let _t = cms_import_markdown_extract_title(body, ref title, ref rest);
+  }
+  if kind != "post" && kind != "page" {
+    report = "Markdown inválido: type deve ser post ou page";
+    return false;
+  }
+  let published = 1;
+  if status == "draft" || status == "private" || status == "pending" || status == "false" || status == "0" {
+    published = 0;
+  }
+  let created = 0;
+  let _dt = cms_import_wxr_date(date_raw, ref created);
+  body = cms_trim_ws(body);
+  if kind == "page" {
+    cms_import_page_record(conn, apply, user_id, slug, title, body,
+        published, meta_title, meta_description, "", created,
+        ref report, ref ok_count, ref err_count);
+  } else {
+    cms_import_post_record(conn, apply, user_id, slug, title, excerpt, body,
+        published, meta_title, meta_description, "", categories, tags, created,
+        ref report, ref ok_count, ref err_count);
+  }
+  return true;
+}
+
 fn cms_import_wxr(conn: int, apply: bool, user_id: int, text: string,
     ref report: string, ref ok_count: int, ref err_count: int) -> bool {
   let at = 0;
@@ -4198,8 +4345,12 @@ fn cms_admin_import_page(conn: int, csrf: string, error_text: string,
   cms_set_ctx(ref keys, ref values, "format_auto_selected", "0");
   cms_set_ctx(ref keys, ref values, "format_json_selected", "0");
   cms_set_ctx(ref keys, ref values, "format_wxr_selected", "0");
+  cms_set_ctx(ref keys, ref values, "format_md_post_selected", "0");
+  cms_set_ctx(ref keys, ref values, "format_md_page_selected", "0");
   if format == "json" { cms_set_ctx(ref keys, ref values, "format_json_selected", "1"); }
   else if format == "wxr" { cms_set_ctx(ref keys, ref values, "format_wxr_selected", "1"); }
+  else if format == "markdown-post" { cms_set_ctx(ref keys, ref values, "format_md_post_selected", "1"); }
+  else if format == "markdown-page" { cms_set_ctx(ref keys, ref values, "format_md_page_selected", "1"); }
   else { cms_set_ctx(ref keys, ref values, "format_auto_selected", "1"); }
   let body = "";
   if !cms_render_template("admin_import.html", keys, values, ref body) {
@@ -4236,13 +4387,20 @@ fn cms_admin_import_submit(context: WebRequestContext, conn: int,
   }
   let trimmed = cms_trim_ws(content);
   let kind = format;
+  let markdown_kind = "";
+  if cms_starts_with(kind, "markdown") {
+    if kind == "markdown-page" { markdown_kind = "page"; }
+    else if kind == "markdown-post" { markdown_kind = "post"; }
+    else { markdown_kind = "auto"; }
+    kind = "markdown";
+  }
   if kind == "" || kind == "auto" {
     kind = "wxr";
     if len(trimmed) > 0 && (byte_at(trimmed, 0) == 123 || byte_at(trimmed, 0) == 91) { kind = "json"; }
-    else if cms_find_sub(trimmed, "<item>", 0) < 0 { kind = ""; }
+    else if cms_find_sub(trimmed, "<item>", 0) < 0 { kind = "markdown"; }
   }
-  if kind != "json" && kind != "wxr" {
-    return cms_admin_import_page(conn, csrf, "Formato não reconhecido (use JSON exportado ou WXR)", "", content, format, false);
+  if kind != "json" && kind != "wxr" && kind != "markdown" {
+    return cms_admin_import_page(conn, csrf, "Formato não reconhecido (use JSON, WXR ou Markdown)", "", content, format, false);
   }
   let apply = confirm == "1";
   let report = "";
@@ -4251,9 +4409,12 @@ fn cms_admin_import_submit(context: WebRequestContext, conn: int,
   if kind == "json" {
     fatal = !cms_import_json(conn, apply, context.user_id, trimmed,
         ref report, ref ok_count, ref err_count);
-  } else {
+  } else if kind == "wxr" {
     fatal = !cms_import_wxr(conn, apply, context.user_id, trimmed,
         ref report, ref ok_count, ref err_count);
+  } else {
+    fatal = !cms_import_markdown(conn, apply, context.user_id, trimmed,
+        markdown_kind, ref report, ref ok_count, ref err_count);
   }
   if fatal {
     return cms_admin_import_page(conn, csrf, report, "", content, kind, false);

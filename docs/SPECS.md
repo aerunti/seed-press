@@ -289,14 +289,24 @@ Implemented deviations/details from the target above:
   or WordPress WXR up to 500 KB/2000 items; validates slugs/lengths/URLs/JSON
   depth, converts WXR HTML to Markdown (strips script/style, no network media
   fetch), dry-run report first, explicit `confirm=1` to write, upsert by slug,
-  audit entry `content.import`; Markdown front-matter import pending.
+  audit entry `content.import`; Markdown front-matter import
+  (`markdown-post`/`markdown-page`) supported too.
 - Password reset email: `/forgot-password` creates a hashed single-use 30-min
   token and sends it via vendored `smtp`/`tls`/`x509` (implicit TLS, default
   port 465) when `SEEDPRESS_SMTP_HOST/PASSWORD/FROM` and a PEM CA are present;
   generic response always; admin-generated copyable link remains.
-- Performance: public HTML cache raises anonymous GET throughput to 4147 req/s
-  (p95 11 ms) on the lab host; connection pooling/template catalog caching for
-  authenticated/admin/dynamic traffic remains pending.
+- Performance: public HTML cache raises anonymous GET throughput to ~3.8k
+  req/s (p95 11 ms) on the lab host; the accept loop keeps a PostgreSQL
+  connection pool (up to 32 idle handles, liveness probe/reconnect) reused by
+  per-request tasks, improving dynamic DB-backed search 497→1338 req/s
+  (p95 37→13 ms); template/i18n catalog in-memory caching for dynamic requests
+  remains pending.
+- Cache pruning: `cms_cache_bump()` rewrites the generation token and removes
+  all `.html` files in `SEEDPRESS_CACHE_DIR` (default `data/cache`).
+- Markdown import: `/admin/import` format `markdown-post`/`markdown-page`
+  parses optional `---` front matter (`title`, `slug`, `type`, `status`,
+  `excerpt`, `meta_title`, `meta_description`, `date`, `categories`, `tags`) or
+  derives the title/slug from a leading `# Heading`.
 
 ### i18n addition (v3, implemented 2026-12-17)
 
@@ -318,15 +328,22 @@ Implemented deviations/details from the target above:
   Public templates use `{{t_*}}` keys from the TSV catalogs; admin UI remains
   pt-BR for now.
 
-### Public HTML cache addition (implemented 2026-12-17)
+### Public HTML cache + DB pool addition (implemented 2026-12-17)
 
 `auth_server_client_worker` calls `cms_public_cache_serve` before opening
 PostgreSQL for GET requests. Cache eligible = anonymous (no Cookie header),
 no query string, public content paths (home/blog/post/page/category/tag and
 locale-prefixed variants); admin/login/search/media/assets bypass. Cache key =
 SHA-256(`request.target | data/cache/version`); body stored at
-`data/cache/<key>.html`; generation token rewritten by `cms_cache_bump()` on
-every `cms_redirect` (admin mutations). Cache misses render normally and store
-on status 200 text/html. Cached hits still emit security headers, analytics
-record and request log; old cache files are not pruned automatically. DB
-connection pooling for authenticated/admin/dynamic paths remains pending.
+`data/cache/<key>.html` under `SEEDPRESS_CACHE_DIR` (default `data/cache`);
+generation token rewritten by `cms_cache_bump()` on every `cms_redirect`
+(admin mutations), which also removes old `.html` files. Cache misses render
+normally and store on status 200 text/html. Cached hits still emit security
+headers, analytics record and request log.
+
+DB pool: the main accept loop keeps an idle list of up to 32 PostgreSQL
+connections borrowed by per-request tasks (`auth_server_request_child`); each
+dynamic request probes the handle (`SELECT 1`) and reconnects once on failure,
+returning the handle to the pool; cache hits return the handle untouched.
+Connections close on shutdown. Template/i18n catalog in-memory caching for
+dynamic requests remains pending.

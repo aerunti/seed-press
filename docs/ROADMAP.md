@@ -1,15 +1,17 @@
 # SeedPress — Roadmap
 
-Status snapshot: 2026-12-17. Implementation progress: public HTML cache
-achieved 4147 req/s (≥2× baseline); the 0.2 P0 feature set
-(content lifecycle, media, taxonomies/search/menu, users/RBAC/reset-link +
-SMTP forgot-password, SEO, theme, backup/restore/export, JSON/WXR import,
-smoke tests), i18n (public UI/content, pt-BR/en, locale routing) and internal
-analytics/audit are implemented and verified by `tools/smoke-test.sh`,
-`tools/backup-drill.sh` and `tools/load-test.sh`; items below left unchecked
-remain future work (notably DB pooling/caching for dynamic traffic, comments/
-contact, admin UI catalog translation/additional locales, Markdown front-matter
-import, extension API and external audit/production validation).
+Status snapshot: 2026-12-17. Implementation progress: public HTML cache +
+pruning and PostgreSQL connection pooling (3826 req/s cached, 1338 req/s
+dynamic search p95 13 ms); the 0.2 P0 feature set (content lifecycle, media,
+taxonomies/search/menu, users/RBAC/reset-link + SMTP forgot-password tested
+end-to-end with local TLS SMTP, SEO, theme, backup/restore/export,
+JSON/WXR/Markdown import, smoke tests), i18n (public UI/content, pt-BR/en,
+locale routing) and internal analytics/audit are implemented and verified by
+`tools/smoke-test.sh`, `tools/smtp-test.sh`, `tools/backup-drill.sh` and
+`tools/load-test.sh`; items below left unchecked remain future work (notably
+in-memory template/i18n catalog caching for dynamic requests, comments/contact,
+admin UI catalog translation/additional locales, extension API and external
+audit/production validation).
 
 Product requirements: `docs/PRD.md`. Technical
 contracts: `docs/SPECS.md`. Security state: `docs/SECURITY.md`.
@@ -91,6 +93,8 @@ security review updated; docs/PRD/SPECS in sync.
 - [x] SMTP configuration (env secrets, not committed; implicit TLS via vendored
   `smtp`/`tls`/`x509`) + password reset with one-time hashed token TTL ≤ 30 min,
   generic `/forgot-password` responses; admin copyable link remains as fallback.
+  End-to-end verified against a local implicit-TLS SMTP test server with
+  self-signed CA (`tools/smtp-test.sh`).
 - [x] Admin dashboard counts; friendlier validation/error states.
 - [ ] Recent activity feed and richer editor (tables/simple blocks).
 
@@ -103,17 +107,21 @@ security review updated; docs/PRD/SPECS in sync.
 ### Operations, theme and security
 - [x] Backup/restore script + drill (PostgreSQL dump + media archive,
   checksums), `/admin/export` JSON content export; docs updated.
-- [x] Content import (SeedPress JSON export + WordPress WXR) with validation,
-  HTML→Markdown conversion, dry-run report and explicit confirmation
-  (`/admin/import`).
+- [x] Content import (SeedPress JSON export + WordPress WXR + single Markdown
+  with optional front matter) with validation, HTML→Markdown conversion,
+  dry-run report and explicit confirmation (`/admin/import`).
 - [x] Theme/brand settings extended: logo, favicon, social image, typography
   (system/serif/mono) and template override guide in README/CODEMAP.
-- [x] Public anonymous HTML cache (file-backed, generation-invalidated on
-  admin mutations; bypassed for cookies/query/admin/search/media) and raised
-  HTTP body limit (1 MiB) documented.
-- [ ] Connection pooling/persistent worker DB connection and template/i18n
-  catalog caching for authenticated/admin/dynamic traffic (see performance
-  below).
+- [x] Public anonymous HTML cache (file-backed, generation-invalidated and
+  pruned on admin mutations; bypassed for cookies/query/admin/search/media) and
+  raised HTTP body limit (1 MiB) documented; `SEEDPRESS_CACHE_DIR` override.
+- [x] PostgreSQL connection pool in the accept loop: up to 32 idle connections
+  reused across request tasks with liveness probe/reconnect and clean shutdown;
+  dynamic DB-backed search 497→1338 req/s, p95 37→13 ms (see
+  `docs/LOAD_TEST.md`).
+- [ ] In-memory template/i18n catalog caching for authenticated/admin/dynamic
+  requests (files are still read per request; public HTML cache covers
+  anonymous content).
 - [ ] External security audit commission/fix high/critical findings; release
   policy approval; production-like validation (proxy/TLS/backup/restore).
 - [x] Extended `tools/smoke-test.sh` for every new P0 flow
@@ -154,7 +162,9 @@ tooling/documentation validated; external audit complete before stable tag.
 - [x] WordPress WXR importer (posts/pages/categories/tags/dates/slugs →
   Markdown, dry-run report, explicit confirmation; no network media fetch) +
   SeedPress JSON export import (`/admin/import`).
-- [ ] Markdown front-matter import.
+- [x] Markdown front-matter import (`/admin/import` format Markdown post/page;
+  `title`, `slug`, `type`, `status`, `excerpt`, `meta_*`, `date`,
+  `categories`, `tags`; heading title fallback when no front matter).
 - [ ] Contact form + antispam; optional comments (native moderated or external
   integration — decide from user feedback).
 - [x] Content i18n: pt-BR/en public UI catalogs, locale-prefixed routes

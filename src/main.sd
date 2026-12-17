@@ -745,76 +745,93 @@ fn auth_server_worker_config(value: string, ref secure: bool,
       trusted_proxies_valid(trusted_proxy);
 }
 
-fn auth_server_client_worker(socket: file, conninfo: string,
-    worker_config: string) -> int {
+fn auth_server_db_open(conninfo: string, ref error: string) -> int {
+  let db = pgf_open_with_error(conninfo, ref error);
+  if db != 0 {
+    let timeout_set = pgf_exec(db, "SET statement_timeout TO '10000ms'");
+    if !db_result_ok(ref timeout_set) {
+      pgf_close(db); db = 0; error = "statement_timeout";
+    }
+  }
+  return db;
+}
+
+fn auth_server_reply_unavailable(socket: file, request: HttpRequest,
+    write_timeout_ms: int) {
+  let request_id = "";
+  match web_auth_token_new() {
+    Result.Ok(value) => { request_id = value; }
+    Result.Err(error) => { request_id = str(time_now_ms()) + str(clock_monotonic_ms()); }
+  }
+  let headers = List[string]();
+  if request_id != "" { http_header_add(ref headers, "X-Request-ID", request_id); }
+  http_header_add(ref headers, "Cache-Control", "no-store");
+  http_header_add(ref headers, "X-Content-Type-Options", "nosniff");
+  http_header_add(ref headers, "X-Frame-Options", "DENY");
+  http_header_add(ref headers, "Referrer-Policy", "strict-origin-when-cross-origin");
+  let response = http_response_headers(503, "Service Unavailable",
+      "application/json; charset=utf-8", headers,
+      "{\"status\":\"unavailable\"}", false);
+  match http_write_all_with_timeout(ref socket, response, write_timeout_ms) {
+    Result.Ok(sent) => { }
+    Result.Err(error) => { }
+  }
+  print(web_framework_request_log_json(request_id, request.method,
+      "unmatched", 503));
+  close(socket);
+}
+
+fn auth_server_request_child(socket: file, db: int, worker_config: string,
+    conninfo: string) -> int {
   let secure = false; let trusted_proxy = ""; let oidc_wire = "";
   let max_header_bytes = 0; let max_body_bytes = 0;
   let request_timeout_ms = 0; let write_timeout_ms = 0;
   if !auth_server_worker_config(worker_config, ref secure,
       ref trusted_proxy, ref oidc_wire, ref max_header_bytes,
       ref max_body_bytes, ref request_timeout_ms, ref write_timeout_ms) {
-    close(socket); return 0 - 2;
+    close(socket); return db;
   }
-
   let oidc = web_auth_oidc_config_empty();
   if !auth_server_oidc_from_wire(oidc_wire, ref oidc) {
-    close(socket); return 0 - 2;
+    close(socket); return db;
   }
   let registry = web_framework_module_registry();
   let startup_order = List[string]();
   if !auth_server_routes_init(ref registry, oidc, ref startup_order) {
-    close(socket); return 0 - 2;
+    close(socket); return db;
   }
-  let request = http_read_request_with_limits(ref socket, max_header_bytes,
-      max_body_bytes, request_timeout_ms);
+  let request = http_read_request_with_limits(ref socket,
+      max_header_bytes, max_body_bytes, request_timeout_ms);
   let request_path = web_framework_request_path(request.target);
   if !http_request_ok(request) ||
      (request.method == "GET" && request_path == "/health/live") {
     handle(0, secure, trusted_proxy, socket, request, registry, oidc,
         write_timeout_ms);
-    return 0;
+    return db;
   }
-  if (request.method == "GET" && cms_public_cache_serve(ref socket, request,
-      write_timeout_ms)) {
+  if (request.method == "GET" &&
+      cms_public_cache_serve(ref socket, request, write_timeout_ms)) {
     close(socket);
-    return 0;
+    return db;
   }
-  let db_error = "";
-  let db = pgf_open_with_error(conninfo, ref db_error);
-  if db != 0 {
-    let timeout_set = pgf_exec(db, "SET statement_timeout TO '10000ms'");
-    if !db_result_ok(ref timeout_set) {
-      pgf_close(db); db = 0;
-    }
+  let active_db = db;
+  let alive = false;
+  if active_db != 0 {
+    let probe = pgf_exec(active_db, "SELECT 1");
+    alive = db_result_ok(ref probe);
+    if !alive { pgf_close(active_db); active_db = 0; }
   }
-  if db == 0 {
-    let request_id = "";
-    match web_auth_token_new() {
-      Result.Ok(value) => { request_id = value; }
-      Result.Err(error) => { close(socket); return 0 - 2; }
-    }
-    let headers = List[string]();
-    if request_id != "" { http_header_add(ref headers, "X-Request-ID", request_id); }
-    http_header_add(ref headers, "Cache-Control", "no-store");
-    http_header_add(ref headers, "X-Content-Type-Options", "nosniff");
-    http_header_add(ref headers, "X-Frame-Options", "DENY");
-    http_header_add(ref headers, "Referrer-Policy", "strict-origin-when-cross-origin");
-    let response = http_response_headers(503, "Service Unavailable",
-        "application/json; charset=utf-8", headers,
-        "{\"status\":\"unavailable\"}", false);
-    match http_write_all_with_timeout(ref socket, response, write_timeout_ms) {
-      Result.Ok(sent) => { }
-      Result.Err(error) => { }
-    }
-    print(web_framework_request_log_json(request_id, request.method,
-        "unmatched", 503));
-    close(socket);
-    return -1;
+  if active_db == 0 {
+    let db_error = "";
+    active_db = auth_server_db_open(conninfo, ref db_error);
   }
-  handle(db, secure, trusted_proxy, socket, request, registry, oidc,
-      write_timeout_ms);
-  pgf_close(db);
-  return 0;
+  if active_db == 0 {
+    auth_server_reply_unavailable(socket, request, write_timeout_ms);
+  } else {
+    handle(active_db, secure, trusted_proxy, socket, request, registry, oidc,
+        write_timeout_ms);
+  }
+  return active_db;
 }
 
 fn auth_server_apply_migrations(db: int) -> Result[bool, string] {
@@ -914,39 +931,50 @@ fn auth_server_serve(ref l4: file, ref l6: file, use_v4: bool,
           "; press Ctrl-C to stop after the active request");
       print("SeedPress on " + listen_label +
           " with " + str(AUTH_SERVER_MAX_WORKERS) + " request workers");
-      let oidc_wire = auth_server_oidc_wire(oidc);
+      let worker_config = auth_server_worker_wire(secure,
+          trusted_proxy, oidc, max_header_bytes, max_body_bytes,
+          request_timeout_ms, write_timeout_ms);
       let mark = task_mark();
+      let idle = List[int]();
       let serving = true;
       let serve_error = "";
       let worker_failed = false;
       while serving && serve_error == "" {
         while task_pending(mark) >= AUTH_SERVER_MAX_WORKERS {
-          let completed = task_join_any(mark);
-          if completed == 0 - 2 { worker_failed = true; }
+          let returned = task_join_any(mark);
+          if returned > 0 { push(ref idle, returned); }
+          else if returned < 0 { worker_failed = true; }
         }
         while task_any_ready(mark) {
-          let completed = task_join_any(mark);
-          if completed == 0 - 2 { worker_failed = true; }
+          let returned = task_join_any(mark);
+          if returned > 0 { push(ref idle, returned); }
+          else if returned < 0 { worker_failed = true; }
         }
         match auth_server_wait_socket(ref l4, ref l6, ref shutdown_listener,
             signal_fd, use_v4, use_v6) {
           Result.Err(code) => {
-            if code == 0 - 1 { serving = false; } // Err(-1): shutdown listener
+            if code == 0 - 1 { serving = false; }
             else { serve_error = "accept failed: " + str(code); }
           }
           Result.Ok(socket) => {
-            let worker_config = auth_server_worker_wire(secure,
-                trusted_proxy, oidc, max_header_bytes, max_body_bytes,
-                request_timeout_ms, write_timeout_ms);
-            spawn auth_server_client_worker(socket, conninfo,
-                worker_config);
+            let conn = 0;
+            if len(idle) > 0 { conn = pop(ref idle); }
+            spawn auth_server_request_child(socket, conn, worker_config,
+                conninfo);
           }
         }
       }
       close(shutdown_listener);
       while task_pending(mark) > 0 {
-        let completed = task_join_any(mark);
-        if completed == 0 - 2 { worker_failed = true; }
+        let returned = task_join_any(mark);
+        if returned > 0 { push(ref idle, returned); }
+        else if returned < 0 { worker_failed = true; }
+      }
+      let ci = 0;
+      while ci < len(idle) {
+        let conn = get(ref idle, ci);
+        if conn != 0 { pgf_close(conn); }
+        ci = ci + 1;
       }
       http_signal_control_close(signal_fd, ref previous_mask);
       if serve_error != "" { die(serve_error); }

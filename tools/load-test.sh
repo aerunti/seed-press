@@ -60,7 +60,7 @@ podman exec "$PG" pg_isready -U seedpress -d seedpress >/dev/null 2>&1 ||
   fail "PostgreSQL did not become ready"
 
 echo "load-test: starting SeedPress on 127.0.0.1:$PORT"
-SEEDPRESS_ANALYTICS_LOG="$WORK/analytics.log" ./build/seedpress "$PORT" "$CONNINFO" false "" "" 16384 1048576 5000 30000 false \
+SEEDPRESS_CACHE_DIR="$WORK/cache" SEEDPRESS_ANALYTICS_LOG="$WORK/analytics.log" ./build/seedpress "$PORT" "$CONNINFO" false "" "" 16384 1048576 5000 30000 false \
   >"$WORK/server.log" 2>&1 &
 SERVER_PID=$!
 wait_http "http://127.0.0.1:$PORT/health/live" 40 ||

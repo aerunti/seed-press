@@ -1,10 +1,12 @@
 # SeedPress code map
 
 - `src/main.sd` — server entry point: applies identity + CMS migrations,
-  serves anonymous public HTML cache hits before opening PostgreSQL,
-  validates the module registry (identity, operations, cms), loads sessions and
-  permissions per request, dispatches handler keys with a 32-worker pool,
-  writes security headers and records public pageviews for internal analytics.
+  validates the module registry (identity, operations, cms), accepts
+  connections in the main loop and spawns per-request tasks (max 32) that
+  borrow a PostgreSQL connection from the idle pool (`auth_server_request_child`,
+  liveness probe/reconnect, handles returned to pool; cache hits avoid DB),
+  loads sessions/permissions per request, writes security headers and records
+  public pageviews for internal analytics.
 - `src/modules/cms.sd` — CMS module (including file-backed public HTML cache
   helpers and generation bump on admin mutations):
   - `cms_module_register`: module `cms` (depends on `identity`); permissions
@@ -19,8 +21,11 @@
   - Password reset email transport: `cms_send_reset_email` via vendored
     `smtp`/`tls`/`x509` (env `SEEDPRESS_SMTP_*`, PEM CA file).
   - Safe Markdown subset renderer (`cms_markdown_html`), JSON-LD helpers,
-    analytics event append/dashboard, JSON export, JSON/WXR import
-    (`cms_import_json`, `cms_import_wxr`, `cms_admin_import*`).
+    analytics event append/dashboard, JSON export, JSON/WXR/Markdown import
+    (`cms_import_json`, `cms_import_wxr`, `cms_import_markdown`,
+    `cms_admin_import*`).
+  - Public HTML cache with `SEEDPRESS_CACHE_DIR` override and full `.html`
+    prune on `cms_cache_bump()`.
   - Admin handlers: content CRUD, preview, trash/restore, revisions/restore,
     media upload/alt/delete, taxonomies, menus, users/roles/sessions/reset
     links, settings/theme, analytics, export, import.
@@ -46,11 +51,12 @@
   bytes from stdin).
 - `examples/auth_server/link_identity.sd` — explicit OIDC identity linking.
 - `data/cache/` — generated public HTML cache (ignored/gitignored); version
-  token + hashed HTML entries.
+  token + hashed HTML entries (old `.html` entries pruned on bump).
 - `tools/` — `build.sh`, `migrate.sh`, `auth-bootstrap.sh`,
   `auth-server.sh`, `smoke-test.sh`, `load-test.sh`, `load_client.sd`,
-  `backup.sh`, `restore.sh`, `backup-drill.sh`, `identity-config.sh`,
-  `auth-link-identity.sh`, `load-test.sh`.
+  `smtp-test.sh`, `smtp_test_server.py`, `backup.sh`, `restore.sh`,
+  `backup-drill.sh`, `identity-config.sh`, `auth-link-identity.sh`,
+  `load-test.sh`.
 - `src/<package>/` — vendored SeedWeb/seed-libs snapshot (`seed.lock`,
   `VENDORED`); do not edit application logic there.
 

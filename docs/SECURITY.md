@@ -172,6 +172,16 @@ files contain public HTML only (no session/CSRF data) and are gitignored under
 `data/`; ensure filesystem permissions on `data/` are appropriate and prune
 old generation files operationally.
 
+## Connection pool and cache pruning security note (2026-12-17)
+
+The main loop lends at most one pooled PostgreSQL connection to a request task
+and only reuses it after the task returns it; each request still revalidates
+session cookies, CSRF and RBAC on its own. Pooled connections have
+`statement_timeout=10000ms` set and are closed at shutdown; startup/cache hits
+do not open a connection. Cache pruning removes only `.html` files in
+`SEEDPRESS_CACHE_DIR` on admin mutation redirects (`cms_cache_bump`); keep that
+directory writable only by the service account and gitignored.
+
 ## i18n security note (2026-12-17)
 
 Locale is chosen only from the allowlisted path prefixes (`/en`, `/pt-br`) or

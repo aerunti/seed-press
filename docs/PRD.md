@@ -86,12 +86,12 @@ categories/tags + archives, search, menu management, users/roles/sessions/reset
 links with `cms.users` guard rules, meta/OG/canonical/JSON-LD/sitemap/robots,
 extended theme settings (site URL/logo/favicon/social/font), backup/restore
 scripts + drill, JSON export, internal privacy-friendly analytics dashboard,
-and extended smoke/load evidence. SMTP reset delivery and content import (JSON/WXR) are now implemented too.
-Still pending from this PRD: comments/contact, admin-UI full catalog
-translation/2FA, additional locales beyond pt-BR/en and Markdown front-matter
-import,
-extension/theme API, analytics retention/UTM/export, connection
-pooling/caching targets, external security audit and production validation.
+and extended smoke/load evidence. SMTP reset delivery (verified end-to-end with local TLS SMTP), content import
+(JSON/WXR/Markdown front matter), cache pruning and PostgreSQL connection
+pooling are now implemented too. Still pending from this PRD: comments/contact,
+admin-UI full catalog translation/2FA, additional locales beyond pt-BR/en,
+template/i18n in-memory caching, extension/theme API, analytics
+retention/UTM/export, external security audit and production validation.
 
 ## 4. Competitive comparison (qualitative)
 

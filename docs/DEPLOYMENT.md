@@ -21,7 +21,9 @@ and outside version control. Wrappers read:
   `SEEDPRESS_SMTP_USER`, `SEEDPRESS_SMTP_PASSWORD`, `SEEDPRESS_SMTP_FROM`, and
   `SEEDPRESS_SMTP_CA_FILE` (PEM root CA, default `data/mail-ca.pem`). Keep
   credentials in a private env file; the server verifies the SMTP chain against
-  that CA and fails closed without sending if config/CA is invalid.
+  that CA and fails closed without sending if config/CA is invalid. Verify a
+  deployment's SMTP/CA/reset flow with `bash tools/smtp-test.sh` (local
+  self-signed implicit-TLS server) and a real test send before opening traffic.
 
 Terminate TLS at a maintained reverse proxy (usher/nginx/Apache/Caddy). Keep the
 application on loopback, overwrite forwarding headers at the edge, set

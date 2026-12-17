@@ -47,11 +47,12 @@ map.
   - admin: `admin_dashboard.html`, `admin_page_form.html`,
     `admin_post_form.html`, `admin_settings.html`, `admin_media.html`,
     `admin_taxonomies.html`, `admin_menus.html`, `admin_users.html`,
-    `admin_revisions.html`, `admin_analytics.html`, `admin_editor.js`,
-    `admin_media.js`.
+    `admin_revisions.html`, `admin_analytics.html`, `admin_audit.html`,
+    `admin_import.html`, `admin_editor.js`, `admin_media.js`.
 - `tools/` — `build.sh`, `migrate.sh`, `auth-bootstrap.sh`, `auth-server.sh`,
-  `smoke-test.sh`, `load-test.sh`, `load_client.sd`, `backup.sh`,
-  `restore.sh`, `backup-drill.sh`, config/identity helpers.
+  `smoke-test.sh`, `load-test.sh`, `load_client.sd`, `smtp-test.sh`,
+  `smtp_test_server.py`, `backup.sh`, `restore.sh`, `backup-drill.sh`,
+  config/identity helpers.
 - `examples/auth_server/bootstrap.sd` — creates users/roles (`admin`/`editor`),
   enforces password length 12..1024 bytes from stdin.
 - `src/<package>/` — vendored SeedWeb/seed-libs packages (`seed.lock`,
@@ -128,11 +129,15 @@ tokens secret/short-lived. Login has persistent per-IP throttling.
    `/forgot-password` creates a hashed 30-min token and sends via
    `cms_send_reset_email` (SMTP implicit TLS, env `SEEDPRESS_SMTP_*` + PEM CA,
    default `data/mail-ca.pem`); generic response always.
-6. Public HTML cache: `cms_public_cache_serve` runs before DB open in the
-   worker for anonymous public GETs (no cookie/query) and serves
-   `data/cache/<sha256(target|version)>.html`; `cms_redirect` calls
-   `cms_cache_bump()` on every admin mutation. Cookie/admin/search/media/query
-   requests use the full DB path.
+6. Public HTML cache + pool: `cms_public_cache_serve` runs before DB access in
+   the request task for anonymous public GETs (no cookie/query) and serves
+   `data/cache/<sha256(target|version)>.html` (`SEEDPRESS_CACHE_DIR` override);
+   `cms_redirect` calls `cms_cache_bump()` on every admin mutation and prunes
+   old `.html` files. Cookie/admin/search/media/query requests use the full DB
+   path. The accept loop pools up to 32 PostgreSQL connections across request
+   tasks (liveness probe/reconnect, closed on shutdown); dynamic search improved
+   497→1338 req/s. `/admin/import` also accepts Markdown with optional front
+   matter; `tools/smtp-test.sh` verifies SMTP reset over implicit TLS end-to-end.
 7. Internal analytics: `cms_analytics_record` records public GET content views
    by appending one line via `analytics_append_event` to
    `SEEDPRESS_ANALYTICS_LOG` (default `data/analytics.log`); excludes
@@ -159,9 +164,11 @@ bash tools/restore.sh BACKUP_DIR [CONNINFO]
 
 Password must be 12..1024 bytes from stdin. Set `site_url` in `/admin/settings`
 to the public origin so canonical/OG/sitemap/reset links are correct. Current
-verified baseline: smoke passes full P0/i18n/cache flow; backup drill ok; load
-with the public HTML cache is **4147.2 req/s p95 11 ms** (0 errors, 18 MiB peak
-RSS; delta/earlier runs documented in `docs/LOAD_TEST.md`).
+verified baseline: smoke passes full P0/i18n/import/cache flow; SMTP E2E
+(`tools/smtp-test.sh`) passes; backup drill ok; load with the public HTML cache
++ DB connection pool is **3825.9 req/s p95 11 ms** (0 errors, 18 MiB peak RSS)
+and dynamic search **1337.8 req/s p95 13 ms** (delta/earlier runs documented in
+`docs/LOAD_TEST.md`).
 
 ## i18n
 
@@ -210,10 +217,12 @@ RSS; delta/earlier runs documented in `docs/LOAD_TEST.md`).
 ## Known limitations / pending roadmap
 
 Comments/contact form, admin UI catalog translation, 2FA/audit retention,
-RSS/privacy helpers, extension/theme API, media post-processing/malware scan,
-analytics retention/7d-30d/UTM/export, DB connection pooling for
-authenticated/admin/dynamic traffic and cache pruning, Markdown front-matter
-import, external security audit and production validation. Markdown subset has
-no raw HTML, tables, footnotes or image resizing. SMTP reset delivery is wired
-via env (`SEEDPRESS_SMTP_*`, implicit TLS only, CA file) and `/admin/import`
-supports JSON/WXR; reset links remain copyable from `/admin/users` as fallback.
+RSS/privacy helpers, extension/theme API, in-memory template/i18n catalog
+caching for dynamic requests, media post-processing/malware scan, analytics
+retention/7d-30d/UTM/export, external security audit and production validation.
+Markdown subset has no raw HTML, tables, footnotes or image resizing. SMTP
+reset delivery is wired via env (`SEEDPRESS_SMTP_*`, implicit TLS only, CA
+file) and verified end-to-end by `tools/smtp-test.sh`; `/admin/import`
+supports JSON/WXR/Markdown front matter; reset links remain copyable from
+`/admin/users` as fallback. Cache pruning and PostgreSQL connection pooling
+are implemented (see the architecture notes above).

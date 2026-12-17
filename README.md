@@ -71,15 +71,23 @@ x86-64, PostgreSQL, loopback HTTP behind a TLS reverse proxy.
   known bots; visitor hash is derived from day + user-agent, never raw IP.
 - **Public HTML cache**: anonymous GET requests for public content routes are
   served from `data/cache/<hash>.html` without opening a PostgreSQL connection;
-  the cache key includes a generation token bumped on every admin mutation, and
-  requests with cookies/query/search/admin paths keep the full DB path.
+  the cache key includes a generation token bumped on every admin mutation
+  (which also prunes old generation `.html` files), and requests with
+  cookies/query/search/admin paths keep the DB path. `SEEDPRESS_CACHE_DIR`
+  overrides the cache directory.
+- **Connection pool**: the server main loop keeps up to 32 PostgreSQL
+  connections idle and lends one to each request task (liveness probe +
+  reconnect on failure; cache hits do not touch the DB). Dynamic DB-backed
+  requests improved 497 → 1338 req/s (2.7x) in the lab test.
 - **Backup/restore/export/import**: `tools/backup.sh` (pg_dump custom dump +
   media archive + checksums), `tools/restore.sh`, `tools/backup-drill.sh`,
-  `/admin/export` JSON content export, and `/admin/import` with JSON/WXR
-  validation, HTML→Markdown conversion, dry-run report and explicit
-  confirmation (upsert by slug, no network media fetch).
+  `/admin/export` JSON content export, and `/admin/import` with JSON, WXR and
+  Markdown front-matter validation, HTML→Markdown conversion, dry-run report
+  and explicit confirmation (upsert by slug, no network media fetch).
 - **Tests**: `tools/smoke-test.sh` (disposable PostgreSQL, full P0 flow +
-  RBAC/CSRF/XSS/media/reset/analytics) and `tools/load-test.sh`.
+  RBAC/CSRF/XSS/media/reset/analytics/import/cache), `tools/load-test.sh` and
+  `tools/smtp-test.sh` (self-signed implicit-TLS SMTP server → reset link →
+  reset → login).
 
 ## Quick start
 
@@ -170,13 +178,15 @@ media upload/serving/featured image, users/RBAC/reset/guards, XSS/CSRF,
 analytics dashboard, JSON/WXR import, JSON export and DB persistence.
 
 Latest load on this host (Void Linux, 24 vCPU, 31 GiB, local Podman
-PostgreSQL 16) with the public HTML cache: **8000/8000 ok**, 0 bad/err,
-p50/p95/p99 **7/11/13 ms**, **4147.2 req/s**, `wrk -t2 -c20 -d5s`
-**4260.45 req/s**, peak RSS 18 MiB (32 workers). Earlier baseline without
-cache was 801.7 req/s p95 50 ms (pre-P0) and 620.4 req/s p95 63 ms (with
-i18n/analytics); details and deltas in [`docs/LOAD_TEST.md`](docs/LOAD_TEST.md).
-Lab loopback measurements are not production capacity claims; DB connection
-pooling for authenticated/admin/dynamic traffic remains pending.
+PostgreSQL 16) with the public HTML cache and PostgreSQL connection pool:
+**8000/8000 ok**, 0 bad/err, p50/p95/p99 **7/11/14 ms**, **3825.9 req/s**,
+`wrk -t2 -c20 -d5s` **3921.33 req/s**, peak RSS 18 MiB (32 workers). Dynamic
+DB-backed search improved from **497.2** to **1337.8 req/s** (p95 37→13 ms)
+with pooled connections. Earlier baseline without cache was 801.7 req/s p95
+50 ms (pre-P0) and 620.4 req/s p95 63 ms (with i18n/analytics); details and
+deltas in [`docs/LOAD_TEST.md`](docs/LOAD_TEST.md). Lab loopback measurements
+are not production capacity claims; template/i18n catalog in-memory caching
+for dynamic requests remains pending.
 
 ## Limitations (current)
 
@@ -186,16 +196,17 @@ pooling for authenticated/admin/dynamic traffic remains pending.
 - Markdown subset has no raw HTML, tables, footnotes or server-side image
   resizing; media uploads are limited to 500 KB and use hex-encoded form data
   via `admin_media.js`.
-- Content import supports the SeedPress JSON export and WordPress WXR
-  (posts/pages/categories/tags/dates/slugs, HTML→Markdown, no external media
-  download, 500 KB per import, dry-run + explicit confirmation); Markdown
-  front-matter import is not implemented. Full database restore is via
-  `tools/restore.sh`/`pg_dump`.
+- Content import supports the SeedPress JSON export, WordPress WXR
+  (posts/pages/categories/tags/dates/slugs → Markdown) and single Markdown
+  documents with optional front matter (`title`, `slug`, `type`, `status`,
+  `excerpt`, `meta_title`, `meta_description`, `date`, `categories`, `tags`);
+  no external media download, 500 KB per import, dry-run + explicit
+  confirmation. Full database restore is via `tools/restore.sh`/`pg_dump`.
 - No comments, contact form, 2FA, RSS or extension/theme API yet.
-- Public HTML cache is file-backed (`data/cache/`); DB pooling for
-  authenticated/admin/dynamic paths, cache cleanup/pruning, production-scale
-  validation, external security audit and release policy gates remain roadmap
-  items.
+- Public HTML cache is file-backed (`data/cache/`); old `.html` files are
+  pruned on admin mutations. Template/UI-catalog in-memory caching for dynamic
+  requests, production-scale validation, external security audit and release
+  policy gates remain roadmap items.
 - Public UI/content is available in pt-BR and en; admin UI strings are still
   Brazilian Portuguese (not yet in the TSV catalog). Locale route prefixes are
   registered for `/pt-br` and `/en`; adding a new locale requires catalog +

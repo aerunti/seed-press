@@ -98,10 +98,10 @@ rejected after use, expiry or account deactivation.
 - The panel (`/admin`) lists pages/posts (with scheduled/draft/published
   status and trash restore), media library, categories/tags, menu, users,
   analytics, JSON export and `/admin/import`. Content import accepts the
-  SeedPress JSON export or WordPress WXR (500 KB max), shows a dry-run report
-  first, then requires checking "Confirmar importação" to write; existing
-  slugs are updated, HTML is converted to safe Markdown and external media is
-  not fetched. The WYSIWYG editor saves Markdown; pages/posts
+  SeedPress JSON export, WordPress WXR or Markdown with optional front matter
+  (500 KB max), shows a dry-run report first, then requires checking
+  "Confirmar importação" to write; existing slugs are updated, HTML is
+  converted to safe Markdown and external media is not fetched. The WYSIWYG editor saves Markdown; pages/posts
   support scheduled publishing, preview, revisions, soft delete/restore, slug
   change 301 redirects and SEO/OG metadata. Settings cover site name, tagline,
   site URL, `#RRGGBB` theme color, font family, logo/favicon/social image URLs,
