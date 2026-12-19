@@ -1,0 +1,483 @@
+#!/usr/bin/env seed
+// Platform foundations test: tenant isolation, membership permissions and
+// cross-tenant resource grants. Run after `build/seedpress migrate CONNINFO`.
+import "std.os";
+import "../src/seed_web.sd";
+import "../src/modules/platform.sd";
+import "../src/web_auth/src/web_auth_postgres_libpq.sd";
+
+fn check(ok: bool, message: string) {
+  if !ok {
+    print("platform-test: FAIL - " + message);
+    exit(1);
+  }
+}
+
+fn expect_ok(result: Result[bool, string], message: string) {
+  match result {
+    Result.Ok(ok) => { check(ok, message); }
+    Result.Err(error) => { check(false, message + ": " + error); }
+  }
+}
+
+fn role_setup(conn: int, role_key: string, display: string, admin: bool) {
+  expect_ok(web_auth_postgres_libpq_role_create(conn, role_key, display),
+      "create role " + role_key);
+  expect_ok(web_auth_postgres_libpq_role_grant(conn, role_key, "cms.read",
+      time_now_seconds()), "grant cms.read " + role_key);
+  expect_ok(web_auth_postgres_libpq_role_grant(conn, role_key, "cms.write",
+      time_now_seconds()), "grant cms.write " + role_key);
+  expect_ok(web_auth_postgres_libpq_role_grant(conn, role_key, "dns.zone.read",
+      time_now_seconds()), "grant dns.zone.read " + role_key);
+  if admin {
+    expect_ok(web_auth_postgres_libpq_role_grant(conn, role_key,
+        "dns.zone.write", time_now_seconds()), "grant dns.zone.write " + role_key);
+    expect_ok(web_auth_postgres_libpq_role_grant(conn, role_key,
+        "platform.tenants.manage", time_now_seconds()),
+        "grant platform.tenants.manage " + role_key);
+  }
+}
+
+fn create_user(conn: int, email: string, name: string,
+    role_key: string) -> int {
+  let user_id = 0;
+  match web_auth_postgres_libpq_user_create(conn, email, name,
+      "platform-test-pass", time_now_seconds()) {
+    Result.Ok(id) => { user_id = id; }
+    Result.Err(error) => { check(false, "create user " + email + ": " + error); }
+  }
+  if role_key != "" {
+    expect_ok(web_auth_postgres_libpq_user_assign_role(conn, user_id, role_key,
+        time_now_seconds()), "assign global role " + role_key);
+  }
+  return user_id;
+}
+
+fn main() -> int {
+  let a = args();
+  if len(a) != 1 {
+    print("usage: platform_test <pg_conninfo>");
+    return 2;
+  }
+  let conn = pgf_open(get(ref a, 0));
+  if conn == 0 { die("platform-test: cannot open postgres: " + pgf_open_error()); }
+  let now = time_now_seconds();
+  role_setup(conn, "admin", "SeedPress administrator", true);
+  role_setup(conn, "editor", "SeedPress editor", false);
+  role_setup(conn, "viewer", "External viewer", false);
+
+  let admin_id = create_user(conn, "platform-admin@example.test", "Platform Admin", "admin");
+  let other_id = create_user(conn, "platform-other@example.test", "Other", "editor");
+  let supplier_id = create_user(conn, "platform-supplier@example.test", "Supplier", "");
+  let invitee_id = create_user(conn, "platform-invitee@example.test", "Invitee", "");
+
+  // Default tenant is present and keeps CMS enabled.
+  check(platform_module_enabled(conn, 1, "identity"), "identity is core");
+  check(platform_module_enabled(conn, 1, "platform"), "platform is core");
+  check(platform_module_enabled(conn, 1, "cms"), "default tenant has cms enabled");
+  check(platform_module_enabled(conn, 1, "dns") == false, "unknown module disabled");
+
+  // Create two more tenants; new tenants start with optional modules disabled.
+  let alpha_id = 0;
+  expect_ok(platform_tenant_create(conn, "alpha", "Alpha Org",
+      "organization", admin_id, now, ref alpha_id), "create alpha");
+  check(alpha_id > 1, "alpha has generated id");
+  check(platform_module_enabled(conn, alpha_id, "cms") == false,
+      "new tenant cms starts disabled");
+  check(platform_module_enabled(conn, alpha_id, "dns") == false,
+      "new tenant dns starts disabled");
+  expect_ok(platform_module_set(conn, alpha_id, "cms", true, admin_id, now),
+      "enable cms for alpha");
+  check(platform_module_enabled(conn, alpha_id, "cms"), "alpha cms enabled");
+  expect_ok(platform_module_set(conn, alpha_id, "dns", true, admin_id, now),
+      "enable dns for alpha");
+  check(platform_module_enabled(conn, alpha_id, "dns"), "alpha dns enabled");
+  let bad = platform_module_set(conn, alpha_id, "identity", true, admin_id, now);
+  match bad {
+    Result.Ok(v) => { check(false, "core module activation should fail"); }
+    Result.Err(e) => { }
+  }
+  let beta_id = 0;
+  expect_ok(platform_tenant_create(conn, "beta", "Beta Supplier",
+      "supplier", other_id, now, ref beta_id), "create beta");
+  check(beta_id > alpha_id, "beta has generated id");
+
+  // Route gating hides routes whose optional module is disabled for the tenant.
+  let registry = web_framework_module_registry();
+  let no_deps = List[string]();
+  check(web_framework_registry_module_add(ref registry, "cms", no_deps),
+      "register test cms module");
+  check(web_framework_registry_route_add(ref registry, "cms", "GET", "/",
+      "cms.home", ""), "register test cms route");
+  let route_req = HttpRequest { method: "GET", target: "/", version: "HTTP/1.1",
+      headers: "", body: "" };
+  let alpha_ctx = web_framework_request_context(route_req, "route-alpha");
+  let no_grants = List[string]();
+  check(platform_registry_request_resolve(ref alpha_ctx, registry, no_grants,
+      conn, alpha_id) == 0 && alpha_ctx.handler == "cms.home",
+      "cms route resolves for alpha when enabled");
+  let beta_ctx = web_framework_request_context(route_req, "route-beta");
+  check(platform_registry_request_resolve(ref beta_ctx, registry, no_grants,
+      conn, beta_id) == 404 && beta_ctx.handler == "",
+      "cms route hidden for beta when disabled");
+  check(web_framework_registry_navigation_add(ref registry, "cms", "/",
+      "nav.home", "", 1), "register test cms navigation");
+  let nav_order = List[int]();
+  check(web_framework_registry_navigation_order(registry, ref nav_order) &&
+      len(nav_order) == 1, "test navigation order");
+  let nav_idx = get(ref nav_order, 0);
+  check(platform_navigation_authorized(registry, nav_idx, no_grants, conn,
+      alpha_id), "navigation visible for alpha when cms enabled");
+  check(!platform_navigation_authorized(registry, nav_idx, no_grants, conn,
+      beta_id), "navigation hidden for beta when cms disabled");
+
+  // Legacy default-tenant global role permissions still apply.
+  let admin_default = List[string]();
+  expect_ok(platform_user_permissions(conn, admin_id, 1, ref admin_default),
+      "load admin default permissions");
+  let has_write = false;
+  let i = 0;
+  while i < len(admin_default) {
+    if get(ref admin_default, i) == "dns.zone.write" { has_write = true; }
+    i = i + 1;
+  }
+  check(has_write, "default tenant keeps legacy admin permissions");
+  check(platform_authz_can(conn, admin_id, 1, "dns.zone.write", "", 0),
+      "legacy admin authorized in default tenant");
+
+  // Tenant memberships and role permissions are tenant-scoped.
+  expect_ok(platform_tenant_add_member(conn, alpha_id, admin_id, "admin",
+      "internal", "active", admin_id, now), "add admin to alpha");
+  expect_ok(platform_tenant_add_member(conn, beta_id, supplier_id, "viewer",
+      "external", "active", other_id, now), "add supplier to beta as external");
+  check(platform_authz_can(conn, admin_id, alpha_id, "dns.zone.write",
+      "", 0), "admin writes in alpha");
+  check(platform_authz_can(conn, supplier_id, beta_id, "dns.zone.read",
+      "", 0), "external viewer reads in beta");
+  check(!platform_authz_can(conn, supplier_id, beta_id, "dns.zone.write",
+      "", 0), "external viewer cannot write in beta");
+  check(!platform_authz_can(conn, supplier_id, 1, "dns.zone.read", "", 0),
+      "external supplier has no default-tenant permissions");
+  check(platform_tenant_accessible(conn, admin_id, 1), "admin accesses default tenant");
+  check(platform_tenant_accessible(conn, supplier_id, beta_id),
+      "supplier accesses own tenant beta");
+  check(!platform_tenant_accessible(conn, supplier_id, alpha_id),
+      "supplier does not access alpha without grant");
+
+  // Cross-tenant grants: owner tenant alpha shares one DNS zone with supplier.
+  let grant_id = 0;
+  expect_ok(platform_resource_grant_add(conn, alpha_id, "dns.zone", 42,
+      0, supplier_id, "viewer", 0, admin_id, now, ref grant_id),
+      "grant alpha zone 42 read to supplier");
+  check(grant_id > 0, "grant id returned");
+  check(platform_tenant_accessible(conn, supplier_id, alpha_id),
+      "grant makes alpha visible to supplier");
+  check(platform_authz_can(conn, supplier_id, alpha_id, "dns.zone.read",
+      "dns.zone", 42), "supplier reads granted alpha zone 42");
+  check(!platform_authz_can(conn, supplier_id, alpha_id, "dns.zone.read",
+      "dns.zone", 43), "supplier denied sibling alpha zone 43");
+  check(!platform_authz_can(conn, supplier_id, alpha_id, "dns.zone.write",
+      "dns.zone", 42), "supplier cannot write granted zone 42");
+
+  // Tenant-to-tenant grants apply to active members of the grantee tenant.
+  let tenant_grant = 0;
+  expect_ok(platform_resource_grant_add(conn, alpha_id, "dns.zone", 43,
+      beta_id, 0, "viewer", 0, admin_id, now, ref tenant_grant),
+      "grant alpha zone 43 read to beta tenant");
+  check(platform_authz_can(conn, supplier_id, alpha_id, "dns.zone.read",
+      "dns.zone", 43), "supplier reads alpha zone granted to beta tenant");
+
+  // Expired grants and inactive/invited memberships deny access.
+  let expired_grant = 0;
+  expect_ok(platform_resource_grant_add(conn, alpha_id, "dns.zone", 44,
+      0, supplier_id, "viewer", now - 10, admin_id, now, ref expired_grant),
+      "insert expired grant");
+  check(!platform_authz_can(conn, supplier_id, alpha_id, "dns.zone.read",
+      "dns.zone", 44), "expired grant denied");
+  expect_ok(platform_tenant_add_member(conn, alpha_id, invitee_id, "viewer",
+      "guest", "invited", admin_id, now), "invite invitee to alpha");
+  check(!platform_tenant_accessible(conn, invitee_id, alpha_id),
+      "invited non-active member not admitted");
+  check(!platform_authz_can(conn, invitee_id, alpha_id, "dns.zone.read", "", 0),
+      "invited non-active member has no permissions");
+  expect_ok(platform_tenant_add_member(conn, alpha_id, invitee_id, "viewer",
+      "internal", "active", admin_id, now), "activate invitee in alpha");
+  check(platform_authz_can(conn, invitee_id, alpha_id, "dns.zone.read", "", 0),
+      "active viewer member reads in alpha");
+
+  // Revocation removes only the targeted grant.
+  expect_ok(platform_resource_grant_revoke(conn, alpha_id, grant_id),
+      "revoke user grant");
+  check(!platform_authz_can(conn, supplier_id, alpha_id, "dns.zone.read",
+      "dns.zone", 42), "revoked user grant denied");
+  check(platform_authz_can(conn, supplier_id, alpha_id, "dns.zone.read",
+      "dns.zone", 43), "tenant grant still active");
+
+  // Accessible tenant listing and request tenant resolution.
+  let ids = List[int](); let slugs = List[string](); let names = List[string]();
+  expect_ok(platform_tenant_list_accessible(conn, supplier_id, ref ids,
+      ref slugs, ref names), "list supplier accessible tenants");
+  let seen_beta = false;
+  let seen_alpha = false;
+  i = 0;
+  while i < len(ids) {
+    if get(ref ids, i) == beta_id { seen_beta = true; }
+    if get(ref ids, i) == alpha_id { seen_alpha = true; }
+    i = i + 1;
+  }
+  check(seen_beta && seen_alpha, "supplier list contains own and granted tenants");
+  let resolved = 0;
+  check(platform_resolve_request_tenant(conn, true, supplier_id, "", ref resolved) &&
+      resolved == beta_id, "supplier default tenant resolves to beta");
+  let cookie = "seedpress_tenant=" + str(alpha_id);
+  check(platform_resolve_request_tenant(conn, true, supplier_id, cookie, ref resolved) &&
+      resolved == alpha_id, "cookie selects granted alpha tenant");
+  let forbidden_cookie = "seedpress_tenant=1";
+  check(!platform_resolve_request_tenant(conn, true, supplier_id, forbidden_cookie,
+      ref resolved), "inaccessible tenant cookie fails closed");
+
+  // CMS tenant isolation uses the session tenant GUC + FORCE RLS; unique
+  // slugs/settings are independent per tenant.
+  let no_params = List[DbValue]();
+  check(platform_set_session_tenant(conn, alpha_id), "set alpha session tenant");
+  let alpha_page = pgf_run(conn,
+      "INSERT INTO seedpress_pages (slug, title, body, published, created_at, updated_at) VALUES ('tenant-rls-page', 'Alpha page', '', 1, 1, 1)",
+      no_params);
+  check(db_result_ok(ref alpha_page), "insert alpha page");
+  let alpha_setting = pgf_run(conn,
+      "INSERT INTO seedpress_settings (key, value) VALUES ('site_name', 'Alpha') ON CONFLICT (tenant_id, key) DO UPDATE SET value = EXCLUDED.value",
+      no_params);
+  check(db_result_ok(ref alpha_setting), "insert alpha setting");
+  check(platform_set_session_tenant(conn, beta_id), "set beta session tenant");
+  let beta_see = pgf_exec(conn,
+      "SELECT count(*) FROM seedpress_pages WHERE slug = 'tenant-rls-page'");
+  check(db_result_ok(ref beta_see) &&
+      db_as_int(db_result_value(ref beta_see, 0, 0)) == 0,
+      "beta cannot see alpha CMS page");
+  let beta_page = pgf_exec(conn,
+      "INSERT INTO seedpress_pages (slug, title, body, published, created_at, updated_at) VALUES ('tenant-rls-page', 'Beta page', '', 1, 1, 1)");
+  check(db_result_ok(ref beta_page), "beta can reuse slug in own tenant");
+  let beta_setting = pgf_exec(conn,
+      "INSERT INTO seedpress_settings (key, value) VALUES ('site_name', 'Beta') ON CONFLICT (tenant_id, key) DO UPDATE SET value = EXCLUDED.value");
+  check(db_result_ok(ref beta_setting), "beta can reuse setting key");
+  let beta_check = pgf_exec(conn,
+      "SELECT value FROM seedpress_settings WHERE key = 'site_name'");
+  check(db_result_ok(ref beta_check) && db_as_text(db_result_value(ref beta_check, 0, 0)) == "Beta",
+      "beta reads own setting");
+  check(platform_set_session_tenant(conn, alpha_id), "restore alpha session tenant");
+  let alpha_check = pgf_exec(conn,
+      "SELECT title FROM seedpress_pages WHERE slug = 'tenant-rls-page'");
+  check(db_result_ok(ref alpha_check) && db_as_text(db_result_value(ref alpha_check, 0, 0)) == "Alpha page",
+      "alpha still reads own page");
+  let alpha_setting_check = pgf_exec(conn,
+      "SELECT value FROM seedpress_settings WHERE key = 'site_name'");
+  check(db_result_ok(ref alpha_setting_check) &&
+      db_as_text(db_result_value(ref alpha_setting_check, 0, 0)) == "Alpha",
+      "alpha still reads own setting");
+
+  // Tenant-aware audit rows: affected tenant owns the row so cross-tenant
+  // activity appears in the resource owner's audit view.
+  check(platform_audit(conn, admin_id, alpha_id, alpha_id, "grant.shared",
+      "dns.zone", 42, "platform-test"), "write tenant audit");
+  let audit = pgf_exec(conn,
+      "SELECT count(*) FROM seedpress_audit_log WHERE action = 'grant.shared' AND tenant_id = " +
+      str(alpha_id) + " AND actor_tenant_id = " + str(alpha_id) +
+      " AND resource_tenant_id = " + str(alpha_id));
+  check(db_result_ok(ref audit) && db_result_row_count(ref audit) == 1 &&
+      db_as_int(db_result_value(ref audit, 0, 0)) == 1, "audit tenant columns stored");
+  check(platform_audit(conn, admin_id, beta_id, alpha_id, "cross.read",
+      "dns.zone", 42, ""), "write cross-tenant audit with empty detail");
+  let cross = pgf_exec(conn,
+      "SELECT count(*) FROM seedpress_audit_log WHERE action = 'cross.read' AND tenant_id = " +
+      str(alpha_id) + " AND actor_tenant_id = " + str(beta_id) +
+      " AND resource_tenant_id = " + str(alpha_id) + " AND detail = ''");
+  check(db_result_ok(ref cross) && db_result_row_count(ref cross) == 1 &&
+      db_as_int(db_result_value(ref cross, 0, 0)) == 1,
+      "cross-tenant audit stored under resource tenant");
+
+  // Malformed/duplicate tenant cookies fail closed instead of falling back.
+  check(!platform_resolve_request_tenant(conn, true, supplier_id,
+      "seedpress_tenant=" + str(alpha_id) + "; seedpress_tenant=" + str(beta_id),
+      ref resolved), "duplicate tenant cookie fails closed");
+  check(!platform_resolve_request_tenant(conn, true, supplier_id,
+      "seedpress_tenant=bad", ref resolved), "malformed tenant cookie fails closed");
+  check(!platform_resolve_request_tenant(conn, true, supplier_id,
+      "seedpress_tenant=999999", ref resolved), "unknown tenant cookie fails closed");
+
+  // Unknown optional modules cannot be activated; inactive users have no
+  // effective permissions.
+  let unknown_module = platform_module_set(conn, alpha_id, "bogus", true,
+      admin_id, now);
+  match unknown_module {
+    Result.Ok(v) => { check(false, "unknown module activation should fail"); }
+    Result.Err(e) => { }
+  }
+  let inactive_id = create_user(conn, "platform-inactive@example.test",
+      "Inactive", "admin");
+  let disable_params = List[DbValue]();
+  push(ref disable_params, db_int(inactive_id));
+  let disabled = pgf_run(conn,
+      "UPDATE seedweb_users SET is_active = 0 WHERE id = $1 RETURNING id",
+      disable_params);
+  check(db_result_ok(ref disabled) && db_result_row_count(ref disabled) == 1,
+      "deactivate user");
+  let inactive_perms = List[string]();
+  match platform_user_permissions(conn, inactive_id, 1, ref inactive_perms) {
+    Result.Ok(ok) => { check(false, "inactive user permissions should fail"); }
+    Result.Err(error) => { }
+  }
+  check(!platform_authz_can(conn, inactive_id, 1, "cms.read", "", 0),
+      "inactive user denied by authz");
+
+  // Quotas and global tenant limit.
+  let qm = 0; let qz = 0; let qr = 0; let qrate = 0;
+  check(platform_quota_get(conn, alpha_id, ref qm, ref qz, ref qr, ref qrate) &&
+      qm == 100 && qz == 20 && qr == 500 && qrate == 0,
+      "default tenant quotas");
+  check(platform_quota_set(conn, alpha_id, 2, 3, 4, 2, now),
+      "set alpha quotas");
+  check(platform_quota_get(conn, alpha_id, ref qm, ref qz, ref qr, ref qrate) &&
+      qm == 2 && qz == 3 && qr == 4 && qrate == 2,
+      "stored alpha quotas");
+  // Alpha already has admin + invitee active members (quota 2).
+  match platform_tenant_add_member(conn, alpha_id, supplier_id, "viewer",
+      "external", "active", admin_id, now) {
+    Result.Ok(v) => { check(false, "member quota should reject add"); }
+    Result.Err(e) => { }
+  }
+  let inv_tok0 = ""; let inv_id0 = 0;
+  match platform_invite_create(conn, alpha_id, "platform-invited@example.test",
+      "viewer", "external", admin_id, now, ref inv_tok0, ref inv_id0) {
+    Result.Ok(v) => { check(false, "member quota should reject invite"); }
+    Result.Err(e) => { }
+  }
+  let gamma_id = 0;
+  check(platform_global_limit_set(conn, "max_tenants", 3),
+      "set global max tenants");
+  match platform_tenant_create(conn, "gamma", "Gamma", "organization",
+      admin_id, now, ref gamma_id) {
+    Result.Ok(v) => { check(false, "global tenant quota should reject create"); }
+    Result.Err(e) => { }
+  }
+  check(platform_global_limit_set(conn, "max_tenants", 100),
+      "restore global max tenants");
+  check(platform_quota_set(conn, alpha_id, 3, 3, 4, 2, now),
+      "raise alpha member quota");
+  // Invitations: create, wrong-email rejection, accept, replay/revoke/expiry.
+  let invited_id = create_user(conn, "platform-invited@example.test",
+      "Invited", "");
+  let invited2_id = create_user(conn, "platform-invited2@example.test",
+      "Invited Two", "");
+  let inv_tok = ""; let inv_id = 0;
+  expect_ok(platform_invite_create(conn, beta_id,
+      "platform-invited@example.test", "viewer", "external", admin_id, now,
+      ref inv_tok, ref inv_id), "create beta invitation");
+  check(len(inv_tok) > 0 && inv_id > 0, "invite token and id returned");
+  let itid = 0; let iid = 0;
+  match platform_invite_accept(conn, inv_tok, other_id, now, ref itid, ref iid) {
+    Result.Ok(v) => { check(false, "wrong-email invitation accept should fail"); }
+    Result.Err(e) => { }
+  }
+  expect_ok(platform_invite_accept(conn, inv_tok, invited_id, now, ref itid,
+      ref iid), "accept beta invitation");
+  check(itid == beta_id && iid == inv_id, "accepted invitation ids");
+  check(platform_tenant_accessible(conn, invited_id, beta_id),
+      "invited user is active member after accept");
+  check(platform_authz_can(conn, invited_id, beta_id, "dns.zone.read", "", 0),
+      "accepted invitation grants tenant permissions");
+  match platform_invite_accept(conn, inv_tok, invited_id, now, ref itid, ref iid) {
+    Result.Ok(v) => { check(false, "accepted invitation replay should fail"); }
+    Result.Err(e) => { }
+  }
+  let inv_tok_rev = ""; let inv_id_rev = 0;
+  expect_ok(platform_invite_create(conn, alpha_id,
+      "platform-invited2@example.test", "viewer", "guest", admin_id, now,
+      ref inv_tok_rev, ref inv_id_rev), "create alpha invitation to revoke");
+  let rev_ok = false;
+  match platform_invite_revoke(conn, alpha_id, inv_id_rev, now) {
+    Result.Ok(ok) => { rev_ok = ok; }
+    Result.Err(e) => { }
+  }
+  check(rev_ok, "revoke invitation");
+  let inv_revoke_row = pgf_exec(conn,
+      "SELECT count(*) FROM seedpress_tenant_invitations WHERE id = " +
+      str(inv_id_rev) + " AND revoked_at IS NOT NULL");
+  check(db_result_ok(ref inv_revoke_row) &&
+      db_as_int(db_result_value(ref inv_revoke_row, 0, 0)) == 1,
+      "revoked invitation timestamp stored");
+  match platform_invite_accept(conn, inv_tok_rev, invited2_id, now, ref itid,
+      ref iid) {
+    Result.Ok(v) => { check(false, "revoked invitation accept should fail"); }
+    Result.Err(e) => { }
+  }
+  let inv_tok_exp = ""; let inv_id_exp = 0;
+  expect_ok(platform_invite_create(conn, alpha_id,
+      "platform-invited2@example.test", "viewer", "external", admin_id, now,
+      ref inv_tok_exp, ref inv_id_exp), "create alpha invitation to expire");
+  let exp_upd = List[DbValue]();
+  push(ref exp_upd, db_int(now - 10));
+  push(ref exp_upd, db_int(inv_id_exp));
+  let exp_res = pgf_run(conn,
+      "UPDATE seedpress_tenant_invitations SET expires_at = $1 WHERE id = $2 RETURNING id",
+      exp_upd);
+  check(db_result_ok(ref exp_res) && db_result_row_count(ref exp_res) == 1,
+      "expire invitation");
+  match platform_invite_accept(conn, inv_tok_exp, invited2_id, now, ref itid,
+      ref iid) {
+    Result.Ok(v) => { check(false, "expired invitation accept should fail"); }
+    Result.Err(e) => { }
+  }
+  let rev_exp = false;
+  match platform_invite_revoke(conn, alpha_id, inv_id_exp, now) {
+    Result.Ok(ok) => { rev_exp = ok; }
+    Result.Err(e) => { }
+  }
+  check(rev_exp, "revoke expired invitation");
+  // Rate limit fixed window: alpha quota 2/min, beta default unchanged.
+  let rate_now = now;
+  check(platform_rate_limit_allow(conn, alpha_id, rate_now),
+      "rate limit first request allowed");
+  check(platform_rate_limit_allow(conn, alpha_id, rate_now),
+      "rate limit second request allowed");
+  check(!platform_rate_limit_allow(conn, alpha_id, rate_now),
+      "rate limit third request denied");
+  check(platform_rate_limit_allow(conn, beta_id, rate_now),
+      "other tenant rate limit independent");
+  check(platform_quota_set(conn, alpha_id, 3, 3, 4, 0, now),
+      "disable alpha rate limit");
+  check(platform_rate_limit_allow(conn, alpha_id, rate_now),
+      "disabled rate limit allows again");
+  // Audit retention deletes only the requested tenant and older rows.
+  let ins_old = pgf_exec(conn,
+      "INSERT INTO seedpress_audit_log (user_id, action, target_type, target_id, detail, created_at, tenant_id, actor_tenant_id, resource_tenant_id) VALUES (" +
+      str(admin_id) + ", 'old.alpha', '', 0, '', 1, " + str(alpha_id) + ", " +
+      str(alpha_id) + ", " + str(alpha_id) + "), (" + str(admin_id) +
+      ", 'old.beta', '', 0, '', 1, " + str(beta_id) + ", " + str(beta_id) +
+      ", " + str(beta_id) + "), (" + str(admin_id) +
+      ", 'recent.alpha', '', 0, '', " + str(now) + ", " + str(alpha_id) +
+      ", " + str(alpha_id) + ", " + str(alpha_id) + ")");
+  check(db_result_ok(ref ins_old), "insert multi-tenant audit rows");
+  let removed_audit = 0;
+  expect_ok(platform_audit_prune(conn, alpha_id, now, ref removed_audit),
+      "prune alpha audit rows");
+  check(removed_audit >= 1, "alpha audit prune removed old row");
+  let old_alpha_left = pgf_exec(conn,
+      "SELECT count(*) FROM seedpress_audit_log WHERE action = 'old.alpha'");
+  let old_beta_left = pgf_exec(conn,
+      "SELECT count(*) FROM seedpress_audit_log WHERE action = 'old.beta'");
+  let recent_alpha_left = pgf_exec(conn,
+      "SELECT count(*) FROM seedpress_audit_log WHERE action = 'recent.alpha'");
+  check(db_result_ok(ref old_alpha_left) &&
+      db_as_int(db_result_value(ref old_alpha_left, 0, 0)) == 0,
+      "alpha old audit pruned");
+  check(db_result_ok(ref old_beta_left) &&
+      db_as_int(db_result_value(ref old_beta_left, 0, 0)) == 1,
+      "beta audit untouched by alpha prune");
+  check(db_result_ok(ref recent_alpha_left) &&
+      db_as_int(db_result_value(ref recent_alpha_left, 0, 0)) == 1,
+      "recent alpha audit kept");
+
+  pgf_close(conn);
+  print("platform-test ok");
+  return 0;
+}

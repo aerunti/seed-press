@@ -11,17 +11,24 @@ fn grant(conn: int, role_key: string, permission_key: string) -> bool {
 }
 
 fn setup_role(conn: int, role_key: string, display_name: string,
-    admin: bool) -> bool {
+    admin: bool, writer: bool) -> bool {
   match web_auth_postgres_libpq_role_create(conn, role_key, display_name) {
     Result.Ok(created) => { }
     Result.Err(error) => { return false; }
   }
-  if !grant(conn, role_key, "cms.read") ||
-     !grant(conn, role_key, "cms.write") {
-    return false;
-  }
+  if !grant(conn, role_key, "cms.read") { return false; }
+  if writer && !grant(conn, role_key, "cms.write") { return false; }
   if admin && !grant(conn, role_key, "cms.settings") { return false; }
   if admin && !grant(conn, role_key, "cms.users") { return false; }
+  if admin && !grant(conn, role_key, "platform.tenants.read") { return false; }
+  if admin && !grant(conn, role_key, "platform.tenants.manage") { return false; }
+  if admin && !grant(conn, role_key, "platform.grants.manage") { return false; }
+  if !grant(conn, role_key, "dns.zone.read") ||
+     !grant(conn, role_key, "dns.record.read") { return false; }
+  if writer && !grant(conn, role_key, "dns.record.write") { return false; }
+  if admin && !grant(conn, role_key, "dns.zone.write") { return false; }
+  if admin && !grant(conn, role_key, "dns.dnssec.manage") { return false; }
+  if admin && !grant(conn, role_key, "dns.keys.manage") { return false; }
   return true;
 }
 
@@ -32,8 +39,8 @@ fn main() {
   }
   let role_key = "admin";
   if len(a) == 4 { role_key = get(ref a, 3); }
-  if role_key != "admin" && role_key != "editor" {
-    die("role must be admin or editor");
+  if role_key != "admin" && role_key != "editor" && role_key != "viewer" {
+    die("role must be admin, editor or viewer");
   }
   let input = buffer(4096);
   let count = 0;
@@ -51,8 +58,9 @@ fn main() {
     Result.Err(error) => { pgf_close(db); die(error); }
     Result.Ok(done) => { }
   }
-  if !setup_role(db, "admin", "SeedPress administrator", true) ||
-     !setup_role(db, "editor", "SeedPress editor", false) {
+  if !setup_role(db, "admin", "SeedPress administrator", true, true) ||
+     !setup_role(db, "editor", "SeedPress editor", false, true) ||
+     !setup_role(db, "viewer", "SeedPress viewer", false, false) {
     pgf_close(db); die("role setup failed");
   }
   let user_id = 0;

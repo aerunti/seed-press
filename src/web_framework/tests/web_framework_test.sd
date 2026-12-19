@@ -436,7 +436,9 @@ fn main() {
     Result.Ok(head) => { die("stream head accepted bodyless status"); }
     Result.Err(error) => { }
   }
-  let sink = open("/dev/null", "w");
+  let sink_path = "/dev/null";
+  if env("OS") == "Windows_NT" { sink_path = "NUL"; }
+  let sink = open(sink_path, "w");
   match web_framework_stream_write(ref sink, "abcdef", 1000, 3, 0) {
     Result.Ok(sent) => { die("stream write exceeded total limit"); }
     Result.Err(error) => { }

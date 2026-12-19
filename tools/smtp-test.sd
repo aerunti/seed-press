@@ -259,9 +259,9 @@ fn main() {
   G_SEEDC = env("SEEDC");
   if len(G_SEEDC) == 0 { G_SEEDC = G_SEED_LANG + "/.build/seedc"; }
   let my_pid = pid();
-  let pg_port = 42000 + (my_pid % 9000);
-  let port = 19000 + (my_pid % 9000);
-  let smtp_port = 28000 + (my_pid % 9000);
+  let pg_port = 17000 + (my_pid % 500);
+  let port = 17500 + (my_pid % 500);
+  let smtp_port = 18000 + (my_pid % 500);
   let pg_env = env("SEEDPRESS_SMTP_PG_PORT");
   if len(pg_env) > 0 { pg_port = smt_parse_int(pg_env); }
   let http_env = env("SEEDPRESS_SMTP_HTTP_PORT");
@@ -358,6 +358,7 @@ fn main() {
     else { sleep_ms(500); tries = tries + 1; }
   }
   if !ready { smt_fail("pg not ready"); }
+  sleep_ms(700);
 
   let mig = List[string]();
   push(ref mig, G_ROOT + "/build/seedpress");

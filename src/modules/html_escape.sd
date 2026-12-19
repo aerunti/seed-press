@@ -1,0 +1,16 @@
+// Single HTML text escaper shared by the CMS, platform and DNS UI modules.
+pub fn html_escape(s: string) -> string {
+  let out = Buf();
+  let i = 0;
+  while i < len(s) {
+    let c = byte_at(s, i);
+    if c == 38 { append_bytes(ref out, "&amp;"); }
+    else if c == 60 { append_bytes(ref out, "&lt;"); }
+    else if c == 62 { append_bytes(ref out, "&gt;"); }
+    else if c == 34 { append_bytes(ref out, "&quot;"); }
+    else if c == 39 { append_bytes(ref out, "&#39;"); }
+    else { append_u8(ref out, c); }
+    i = i + 1;
+  }
+  return str(bytes(out));
+}

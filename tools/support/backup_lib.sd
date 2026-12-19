@@ -2,6 +2,7 @@ import "std.os";
 import "../../src/fs/src/fs.sd";
 import "../../src/process/src/process.sd";
 import "../../src/text/src/text.sd";
+import "../../src/modules/media_storage.sd";
 
 pub fn bk_trim(s: string) -> string {
   return text_trim(s);
@@ -13,6 +14,26 @@ pub fn bk_mkdir_p(path: string) {
   let parent = fs_parent(path);
   if len(parent) > 0 && parent != path { bk_mkdir_p(parent); }
   let _mk = fs_mkdir(path);
+}
+
+fn bk_rm_rf(path: string) {
+  if len(path) == 0 || !fs_exists(path) { return; }
+  if fs_is_dir(path) {
+    match fs_list(path) {
+      Result.Ok(names) => {
+        let i = 0;
+        while i < len(names) {
+          let name = get(ref names, i);
+          if len(name) > 0 && name != "." && name != ".." {
+            bk_rm_rf(fs_join(path, name));
+          }
+          i = i + 1;
+        }
+      }
+      Result.Err(e) => { }
+    }
+  }
+  let _rm = fs_remove(path);
 }
 
 pub fn bk_capture(args: List[string], cwd: string, ref out: string,
@@ -34,25 +55,47 @@ pub fn backup_run(root: string, out: string, conn: string,
   push(ref a, conn);
   let rc = proc_run(a);
   if rc != 0 { err = "pg_dump failed (status " + str(rc) + ")"; return false; }
-  if fs_is_dir(media_dir) {
-    let has_file = false;
+  let mode = media_storage_mode();
+  if mode != "local" && mode != "s3" {
+    err = "unknown media storage mode: " + mode;
+    return false;
+  }
+  let archive_dir = media_dir;
+  let has_files = false;
+  let temp_stage = "";
+  if mode == "s3" {
+    match fs_temp_dir("seedpress-s3-backup-") {
+      Result.Ok(dir) => { temp_stage = dir; archive_dir = dir; }
+      Result.Err(e) => { err = "S3 backup temp dir failed"; return false; }
+    }
+    let copied = 0;
+    if !media_storage_s3_backup(archive_dir, ref copied, ref err) {
+      bk_rm_rf(temp_stage);
+      return false;
+    }
+    if copied > 0 { has_files = true; }
+  } else if fs_is_dir(media_dir) {
     match fs_list(media_dir) {
       Result.Ok(names) => {
         let i = 0;
         while i < len(names) {
-          if fs_is_file(fs_join(media_dir, names[i])) { has_file = true; }
+          if fs_is_file(fs_join(media_dir, names[i])) { has_files = true; }
           i = i + 1;
         }
       }
       Result.Err(e) => { }
     }
-    if has_file {
-      let t = List[string]();
-      push(ref t, "tar"); push(ref t, "-czf"); push(ref t, out + "/media.tar.gz");
-      push(ref t, "-C"); push(ref t, media_dir); push(ref t, ".");
-      if proc_run(t) != 0 { err = "tar media failed"; return false; }
+  }
+  if has_files {
+    let t = List[string]();
+    push(ref t, "tar"); push(ref t, "-czf"); push(ref t, out + "/media.tar.gz");
+    push(ref t, "-C"); push(ref t, archive_dir); push(ref t, ".");
+    if proc_run(t) != 0 {
+      if len(temp_stage) > 0 { bk_rm_rf(temp_stage); }
+      err = "tar media failed"; return false;
     }
   }
+  if len(temp_stage) > 0 { bk_rm_rf(temp_stage); }
   let checksums = "";
   let o = ""; let e = ""; let st = 0;
   let sha1 = List[string]();
@@ -110,11 +153,32 @@ pub fn restore_run(root: string, backup: string, conn: string,
     return false;
   }
   if fs_is_file(backup + "/media.tar.gz") {
-    bk_mkdir_p(media_dir);
-    let t = List[string]();
-    push(ref t, "tar"); push(ref t, "-xzf"); push(ref t, backup + "/media.tar.gz");
-    push(ref t, "-C"); push(ref t, media_dir);
-    if proc_run(t) != 0 { err = "media restore failed"; return false; }
+    if media_storage_is_s3() {
+      let stage = "";
+      match fs_temp_dir("seedpress-s3-restore-") {
+        Result.Ok(dir) => { stage = dir; }
+        Result.Err(e) => { err = "S3 restore temp dir failed"; return false; }
+      }
+      let t = List[string]();
+      push(ref t, "tar"); push(ref t, "-xzf"); push(ref t, backup + "/media.tar.gz");
+      push(ref t, "-C"); push(ref t, stage);
+      if proc_run(t) != 0 {
+        bk_rm_rf(stage);
+        err = "media restore failed"; return false;
+      }
+      let uploaded = 0;
+      if !media_storage_s3_restore(stage, ref uploaded, ref err) {
+        bk_rm_rf(stage);
+        return false;
+      }
+      bk_rm_rf(stage);
+    } else {
+      bk_mkdir_p(media_dir);
+      let t = List[string]();
+      push(ref t, "tar"); push(ref t, "-xzf"); push(ref t, backup + "/media.tar.gz");
+      push(ref t, "-C"); push(ref t, media_dir);
+      if proc_run(t) != 0 { err = "media restore failed"; return false; }
+    }
   }
   return true;
 }

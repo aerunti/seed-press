@@ -1,25 +1,46 @@
 # SeedPress code map
 
 - `src/main.sd` — server entry point: `analytics-compact [days]` CLI mode,
-  applies identity + CMS migrations,
-  validates the module registry (identity, operations, cms), accepts
-  connections in the main loop and spawns per-request tasks (max 32) that
-  borrow a PostgreSQL connection from the idle pool (`auth_server_request_child`,
-  liveness probe/reconnect, handles returned to pool; cache hits avoid DB),
-  loads sessions/permissions per request, writes security headers and records
-  public pageviews for internal analytics.
-- `src/modules/cms.sd` — CMS module (including local theme package activation
-  and template override reader, file-backed public HTML cache helpers and
-  generation bump on admin mutations):
+  applies identity + CMS + platform migrations, validates the module registry
+  (identity, operations, cms, platform), accepts connections in the main loop
+  and spawns per-request tasks (max 32) that borrow a PostgreSQL connection
+  from the idle pool (`auth_server_request_child`, liveness probe/reconnect,
+  handles returned to pool; cache hits avoid DB), resolves the active tenant
+  (session membership/legacy/grant, `seedpress_tenant` cookie fail-closed),
+  sets the PostgreSQL tenant GUC, loads tenant-scoped permissions, gates
+  routes/navigation by tenant module activation and writes security headers
+  (including tenant analytics CSP) and request analytics.
+- `src/modules/html_escape.sd` — single HTML text escaper shared by CMS,
+  platform and DNS modules.
+- `src/modules/media_storage.sd` — media storage abstraction: local
+  `MEDIA_DIR` default, S3-compatible SigV4 backend via vendored `src/s3`
+  (`SEEDPRESS_MEDIA_STORAGE=s3`, `SEEDPRESS_S3_*` env), object get/put/delete
+  and backup/restore helpers. CMS upload/serve/delete use this instead of
+  direct filesystem paths.
+- `src/modules/dns.sd` — optional DNS module: dns-auth control API client
+  (`SEEDPRESS_DNS_CONTROL_*` env), `dns` migrations (`dns-zones-metadata` v1:
+  `seedpress_dns_zones` metadata + role permission grants), `/app/dns` UI and
+  `/shared/dns*` grant handlers; no record shadow table.
+- `src/modules/platform.sd` — mandatory kernel platform module (tenancy,
+  memberships, per-tenant module activation, resource grants, `platform_authz_can`,
+  tenant audit, request tenant resolution, route/navigation module gating,
+  `/admin/platform` UI and `/shared/cms/page/:id` route declaration; migrations
+  `platform-tenancy-membership` v1 and `platform-audit-tenant-defaults` v2).
+- `src/modules/cms.sd` — optional CMS module (including tenant-scoped data,
+  local theme package activation and template override reader, file-backed
+  public HTML cache helpers with CSP sidecar and generation bump on admin
+  mutations):
   - `cms_module_register`: module `cms` (depends on `identity`); permissions
     `cms.read`, `cms.write`, `cms.settings`, `cms.users`; public/admin routes.
-  - `cms_migrations_register`: `cms-initial` (v1: pages/posts/settings/seeds)
-    and `cms-content-v2` (v2: lifecycle columns, revisions, redirects,
-    categories/tags/mappings, media, menu items, audit log, password resets,
-    extra settings, admin `cms.users` grant).
+  - `cms_migrations_register`: v1..v19 (initial content through theme
+    marketplace) plus `cms-tenant-rls-v20` (tenant_id columns, tenant
+    composite unique indexes/settings PK, `seedpress_tenant_id()` helper and
+    FORCE RLS policies); explicit tenant predicates on CMS queries and
+    tenant-aware theme/plugin/analytics CSP/template behavior.
   - Public renderers: home/blog/page/post, taxonomy archives
     (`/category/:slug`, `/tag/:slug`), search, media, sitemap, robots, favicon,
-    login, forgot-password, password reset.
+    login, forgot-password, password reset; shared granted page
+    (`cms_shared_page` for `/shared/cms/page/:id`).
   - Password reset email transport: `cms_send_reset_email` via vendored
     `smtp`/`tls`/`x509` (env `SEEDPRESS_SMTP_*`, PEM CA file).
   - Safe Markdown subset renderer (`cms_markdown_html`), JSON-LD helpers,
@@ -28,6 +49,8 @@
     `cms_admin_import*`).
   - Public HTML cache with `SEEDPRESS_CACHE_DIR` override and full `.html`
     prune on `cms_cache_bump()`.
+  - Analytics files are per tenant (tenant 1 base path, others
+    `<base>.t<id>`) and CLI compaction takes an optional tenant id.
   - Shared-memory template/i18n cache (`cms_shared_cache_init/read/bump`,
     fixed 32 × 24 KiB slots, generation invalidation) with
     `SEEDPRESS_TEMPLATE_DIR`/`SEEDPRESS_I18N_DIR` overrides.
@@ -61,8 +84,8 @@
 - `src/sync/` — vendored `seed-libs/sync` shared memory/atomics used by the
   template/i18n shared cache and connection pool primitives.
 - `examples/auth_server/bootstrap.sd` — account bootstrap and role setup
-  (`admin`: read/write/settings/users; `editor`: read/write; password 12..1024
-  bytes from stdin).
+  (`admin`: CMS read/write/settings/users + platform permissions; `editor`:
+  read/write; `viewer`: CMS read; password 12..1024 bytes from stdin).
 - `examples/auth_server/link_identity.sd` — explicit OIDC identity linking.
 - `themes/` — local theme packages (`themes/default/theme.toml` bundled;
   active theme selected by `theme_slug`).
@@ -72,27 +95,37 @@
 - `data/cache/` — generated public HTML cache (ignored/gitignored); version
   token + hashed HTML entries (old `.html` entries pruned on bump).
 - `tools/` — Seed tool scripts (`build.sd`, `serve.sd`, `migrate.sd`,
-  `auth-bootstrap.sd`, `auth-link-identity.sd`, `smoke-test.sd`, `smtp-test.sd`,
-  `load-test.sd`, `load_client.sd`, `hook_test_server.sd`,
-  `smtp_test_server.sd`, `static_test_server.sd`, `backup.sd`, `restore.sd`,
-  `backup-drill.sd`, `support/identity_config.sd`, `support/backup_lib.sd`);
-  `analytics-compact` is a `build/seedpress` subcommand.
+  `auth-bootstrap.sd`, `auth-link-identity.sd`, `smoke-test.sd`,
+  `platform-test.sd`, `dns-test.sd`, `s3-media-test.sd`, `smtp-test.sd`, `load-test.sd`, `load_client.sd`,
+  `hook_test_server.sd`, `smtp_test_server.sd`, `static_test_server.sd`,
+  `backup.sd`, `restore.sd`, `backup-drill.sd`, `support/identity_config.sd`,
+  `support/backup_lib.sd`); `analytics-compact` is a `build/seedpress`
+  subcommand. `tests/platform_test.sd` covers the tenant/authz matrix.
 - `src/<package>/` — vendored SeedWeb/seed-libs snapshot (`seed.lock`,
-  `VENDORED`); do not edit application logic there.
+  `VENDORED`; includes `s3` SigV4 client); do not edit application logic there.
 
 ## Data
 
 | Table | Purpose |
 |---|---|
-| `seedpress_pages` | page content/Markdown + slug, published, `published_at`, `deleted_at`, meta title/description/OG image, author/timestamps |
+| `seedpress_tenants` | tenants (default id `1`/`default`): slug, name, kind, status |
+| `seedpress_tenant_members` | tenant-scoped user roles/kind/status (invited/active/disabled) |
+| `seedpress_tenant_modules` | per-tenant optional module activation (`cms`), config/enabled_by |
+| `seedpress_resource_grants` | explicit cross-tenant resource grants (owner tenant, resource type/id, grantee user/tenant, role, expiry) |
+| `seedpress_tenant_quotas` | per-tenant `max_members`, `max_zones`, `max_records_per_zone`, `requests_per_minute`, updated_at |
+| `seedpress_tenant_rate_limits` | atomic fixed-minute request counter per tenant |
+| `seedpress_tenant_invitations` | hashed single-use invite tokens, e-mail/role/kind, expiry, accepted/revoked timestamps |
+| `seedpress_platform_limits` | global limits such as `max_tenants` (default 100) |
+| `seedpress_dns_zones` | per-tenant DNS zone metadata (origin unique, backend kind/ref, serial, DNSSEC/NSEC3 flags, status, timestamps); records live only in dns-auth |
+| `seedpress_pages` | tenant_id + page content/Markdown + slug unique per tenant, published, `published_at`, `deleted_at`, meta title/description/OG image, author/timestamps |
 | `seedpress_posts` | post content/excerpt/Markdown + same fields + `featured_media_id` |
-| `seedpress_settings` | key/value site settings (brand, SEO defaults, font, site URL) |
+| `seedpress_settings` | tenant_id + key/value site settings (brand, SEO defaults, font, site URL) |
 | `seedpress_revisions` | snapshots created before content updates/restores |
 | `seedpress_redirects` | old path → new path 301 redirects after slug changes |
 | `seedpress_categories`, `seedpress_tags`, `seedpress_post_categories`, `seedpress_post_tags` | post taxonomies |
 | `seedpress_media` | uploaded file metadata (`stored_name` unique, MIME, bytes, alt) |
 | `seedpress_menu_items` | main navigation items (label, path, position) |
-| `seedpress_audit_log` | admin action audit rows (user, action, target, time) |
+| `seedpress_audit_log` | admin/control audit rows (user, tenant_id, actor_tenant_id, resource_tenant_id, action, target, detail, time) |
 | `seedpress_password_resets` | one-time hashed password reset tokens (30 min) |
 | `seedpress_contact_messages` | public contact form messages (name/email/subject/body, status new/read, hashed client key, timestamps; migration `cms-contact-v4`) |
 | settings | `contact_notify_email` (optional SMTP contact notification), `hook_*` runtime webhook settings, `comment_moderation_url/secret` (v13/v14/v15) |

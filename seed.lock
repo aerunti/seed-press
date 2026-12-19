@@ -34,7 +34,7 @@
         "tests/ghash_clmul.sd": "1c1c4d57a1d9ae4a9e48ec9b519747f637973a60772d491e20b2415b9db9024d",
         "tests/ghash_clmul_model.sd": "bde40df88d8475c915ec50493a72c8c23d63014bf98c81ce0e6ef334adb6f327",
         "tests/run_differential.sd": "e7522c648c9f8e1e5eaae09e832d1b4f7b996041a2c3e756a94fb7c2f8192f7f",
-        "tests/run_gcm_bench.sd": "88c3b5ae33a62d83d64d33291bb6579e327a96fc96e4035797ab09fa9a4b01d8"
+        "tests/run_gcm_bench.sd": "3b53510128557607942dc35cdbbb2012ed4557caab229dc73ebfe9a1892f3323"
       },
       "path": "src/crypto",
       "version": "0.1.0"
@@ -243,6 +243,15 @@
       "path": "src/rsa",
       "version": "0.1.0"
     },
+    "s3": {
+      "files": {
+        "src/s3.sd": "cbb6e2f60a632a7035b1aeac806518ba4fdca4c1cdb6a8b9aeb926e3ed51751c",
+        "tests/minio_interop.sd": "146d965ca3eeb4f3491d5c0324d84260ef910c80073e87d4ea47e8f061e80f6b",
+        "tests/s3_test.sd": "95d7e99be7ccd193b51549606c13ae22d7efbc7e16989d0f327f3068785afd47"
+      },
+      "path": "src/s3",
+      "version": "0.1.0"
+    },
     "smtp": {
       "files": {
         "src/smtp.sd": "b4e7e536f231f5fefa11e66066fce6bd0522cbd439a56142dce7a9621cc8eaec",
@@ -303,7 +312,7 @@
         "src/web_auth_postgres_libpq.sd": "61488077b43776fcdd97293d7507d35555a2bdb0445ea34cf537e487b1c79d9a",
         "tests/pg_integration.sd": "fe7f6ec001ff5356527d15a238bcc9ba9eb1ad13bcdb5a64f535941fee481178",
         "tests/pg_jwks_native_test.sd": "7a806781a730915dd92c2ec2f700a95f70abfa3be694c036a3ffc90360ef6317",
-        "tests/run-postgres-integration.sd": "bda8b5c180c0782259ef52d8a23a8e3c3ca90b1ea8d0b88212aec2c004560957",
+        "tests/run-postgres-integration.sd": "faed2eb4f6ebf8a2a09c12d179a42eee1ed96aeed260e893d935b7303858baae",
         "tests/web_auth_persist_concurrency_test.sd": "f77b1c576b26d5328927583ce52e3919bc302398ccbd77861903ffab2a5ff07e",
         "tests/web_auth_persist_test.sd": "54654b8fe3c81a5908683e2a3eda5f55ddb94d0837059ee99b150002877c7820",
         "tests/web_auth_postgres_libpq_test.sd": "60a85057c9229f93c299c2c572b4c0aaca0129da332608a585a893e34fc8b1de",
@@ -344,7 +353,7 @@
         "src/web_modules_persist.sd": "2228e956b1a8c0790f5fcb30b8886054f670a7d2809ea1bf4a97676eafe44358",
         "src/web_modules_postgres.sd": "baac37963f6ac9daa7dfc2720ab5474a2d2216098d875e23460559e702414717",
         "src/web_modules_postgres_libpq.sd": "51283a3386b09cd35f531cf78f3a48497d58b02b314918ce276d341ec7f98bf4",
-        "tests/web_framework_test.sd": "a0ec1e98f978ede141e96ab7ca69211270a036c7ddaeb6e47a8e79a5abd0c733",
+        "tests/web_framework_test.sd": "05eed2fc462c22028c6e4c4e18c7716fedb2dd93d11c226cc5e05b98be2aad20",
         "tests/web_modules_persist_test.sd": "c53bd8526d18c1f4a6613f6b1bab359eddf186852633f67b580d9239b82e404a"
       },
       "path": "src/web_framework",

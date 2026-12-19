@@ -33,14 +33,55 @@ x86-64, PostgreSQL, loopback HTTP behind a TLS reverse proxy.
   bold/italic, inline code, links, images, lists, quotes, fenced code,
   paragraphs); raw HTML is never passed through and URLs use an allowlist.
 - **Media library**: PNG/JPEG/GIF/WebP/PDF up to 500 KB, magic-byte validation,
-  random stored names, local `data/media` (override `MEDIA_DIR`), `/media/:name`
-  serving, alt text and post featured image.
+  random stored names, `/media/:name` serving, alt text and post featured image.
+  Storage is local `data/media` by default (`MEDIA_DIR` override) or
+  S3-compatible object storage with `SEEDPRESS_MEDIA_STORAGE=s3` and the
+  `SEEDPRESS_S3_*` environment variables (AWS S3/MinIO; vendored pure-Seed
+  SigV4 client; HTTPS with CA file from `SEEDPRESS_S3_CA_FILE`, plain HTTP
+  only for loopback tests; access/secret keys can be env values or `_FILE`
+  paths). The admin UI/validation is unchanged; objects are written/read/
+  deleted under `SEEDPRESS_S3_PREFIX` (default `media/`).
 - **Auth + RBAC** from SeedWeb: local password login (Argon2id), revocable
   sessions, CSRF protection, optional OIDC, login rate limit, optional TOTP 2FA
   (`/admin/security`, RFC 6238 with short-lived login challenge), security
   headers (CSP, frame deny, referrer policy). Routes/permissions:
-  - `admin` role: `cms.read`, `cms.write`, `cms.settings`, `cms.users`.
+  - `admin` role: `cms.read`, `cms.write`, `cms.settings`, `cms.users`,
+    `platform.tenants.read`, `platform.tenants.manage`, `platform.grants.manage`.
+    Global `/admin/users` (all `seedweb_users`, roles, 2FA resets, reset
+    links) additionally requires platform authority over tenant `1`, so a
+    tenant admin cannot manage accounts of another tenant.
   - `editor` role: `cms.read`, `cms.write` (settings/users return 403).
+  - `viewer` role: `cms.read` (external/shared read-only account).
+- **DNS module** (`src/modules/dns.sd`, optional per tenant): talks only to
+  the loopback bearer-authenticated JSON control API of `dns-auth`
+  (`SEEDPRESS_DNS_CONTROL_HOST` loopback, `SEEDPRESS_DNS_CONTROL_PORT`,
+  `SEEDPRESS_DNS_CONTROL_TOKEN`); no shadow record table. `seedpress_dns_zones`
+  stores tenant/origin/backend/serial/DNSSEC/status metadata; `/app/dns` lists
+  zones, registers existing writable `dns-auth` zones and adds/replaces/deletes
+  RRsets with SOA persistence, cache clear and DNSSEC metadata; `/shared/dns`
+  and `/shared/dns/:origin` expose explicit read/write grants only for the
+  granted zone. Permissions: `dns.zone.read`, `dns.zone.write`,
+  `dns.record.read`, `dns.record.write`, `dns.dnssec.manage`,
+  `dns.keys.manage`. Gated by per-tenant `dns` activation and audited.
+- **Platform modules, tenancy and scoped RBAC**: the mandatory kernel module
+  `platform` (`src/modules/platform.sd`) provides tenants (default tenant `1`
+  keeps single-site behavior), tenant memberships with roles, per-tenant
+  optional module activation (`cms` is the first optional module; core modules
+  `identity`, `operations`, `platform` are always active), explicit resource
+  grants with optional expiry and tenant-aware audit. Effective authorization
+  combines active user, accessible tenant (`/admin/platform` tenant switch
+  cookie), enabled tenant module, tenant role permissions and `platform_authz_can`
+  resource grants. `/admin/platform` lets tenant admins create organizations,
+  switch tenant, add/remove members (internal/external/guest), enable/disable
+  `cms` and grant/revoke `cms.page`/`dns.zone` access; `/shared/cms/page/:id`
+  serves a granted page to an external user without tenant membership and
+  audits cross-tenant reads under the owner tenant. CMS data is tenant-scoped
+  in PostgreSQL (`tenant_id`, composite tenant indexes, explicit predicates and
+  FORCE RLS defense-in-depth); settings, themes, plugins, public cache CSP and
+  template selection are tenant-aware. Disabling `cms` hides its routes/nav
+  with 404 while preserving data. The platform test covers the isolation/RBAC
+  matrix; DNS module/control-plane integration remains the next phase in
+  `docs/PLATFORM-MODULES-MULTITENANT-PLAN.md`.
 - **Comments (optional, moderated)**: disabled by default; enable in
   `/admin/settings`. Post pages show approved comments and a CSRF/antispam-
   protected form; submissions stay pending until approved/removed at
@@ -141,9 +182,17 @@ x86-64, PostgreSQL, loopback HTTP behind a TLS reverse proxy.
   Markdown front-matter validation, HTML→Markdown conversion, dry-run report
   and explicit confirmation (upsert by slug, no network media fetch).
 - **Tests**: `tools/smoke-test.sd` (disposable PostgreSQL, full P0 flow +
-  RBAC/CSRF/XSS/media/reset/analytics/import/cache), `tools/load-test.sd` and
-  `tools/smtp-test.sd` (self-signed implicit-TLS SMTP server → reset link →
-  reset → login).
+  RBAC/CSRF/XSS/media/reset/analytics/import/cache + platform tenant/module/
+  grant isolation), `tools/platform-test.sd` (disposable PostgreSQL with a
+  non-superuser runtime role for tenancy/authz/grant matrix), `tools/load-test.sd`
+  and `tools/smtp-test.sd` (self-signed implicit-TLS SMTP server → reset link →
+  reset → login), `tools/dns-test.sd` (disposable PostgreSQL + real
+  `dns-auth` with 2 workers, DNS control API, tenant module, record CRUD
+  persistence, zone/record/rate quotas, scoped grants/shared views and module
+  disable). `tools/backup-drill.sd` verifies backup/restore with a multi-tenant
+  volume (54 pages across tenants, per-tenant settings, audit rows and DNS
+  metadata); `seed-dns/tests/integration.sd` also exercises SQLite and LMDB
+  control-API persistence.
 
 ## Quick start
 
@@ -165,7 +214,7 @@ seed tools/build.sd
 seed tools/migrate.sd
 
 read -rs -p "Senha do admin: " SEEDPRESS_ADMIN_PASSWORD; echo
-# a senha deve ter 12..1024 bytes; o papel pode ser admin ou editor
+# a senha deve ter 12..1024 bytes; o papel pode ser admin, editor ou viewer
 printf '%s\n' "$SEEDPRESS_ADMIN_PASSWORD" | \
   seed tools/auth-bootstrap.sd admin@example.test Admin admin
 unset SEEDPRESS_ADMIN_PASSWORD
@@ -203,8 +252,14 @@ trusted proxy, body/header limits and OIDC. The default body limit is 1 MiB.
 
 ## Project map
 
-- `src/modules/cms.sd` — CMS schema migrations, public rendering, Markdown,
-  admin CRUD/media/taxonomies/menus/users/analytics/export, validation, audit.
+- `src/modules/cms.sd` — optional CMS module: tenant-scoped schema migrations,
+  public rendering, Markdown, admin CRUD/media/taxonomies/menus/users/analytics/
+  export, validation, audit and shared-page handler.
+- `src/modules/dns.sd` — optional DNS module: dns-auth control API client,
+  tenant zone metadata/migrations, `/app/dns` UI and `/shared/dns` grant views.
+- `src/modules/platform.sd` — kernel platform module: tenants/memberships,
+  module activation, scoped resource grants, `platform_authz_can`, tenant
+  resolution/audit and `/admin/platform` control UI.
 - `src/analytics/` — vendored `seed-libs/analytics` package (raw log append +
   aggregation used by the analytics dashboard).
 - `src/modules/identity.sd` — local login/logout routes (optional OIDC routes).
@@ -213,8 +268,8 @@ trusted proxy, body/header limits and OIDC. The default body limit is 1 MiB.
   migrations, worker pool (32 workers), security headers, analytics hook.
 - `templates/` — customizable HTML/CSS/JS templates.
 - `examples/auth_server/bootstrap.sd` — account bootstrap helper (`admin`/
-  `editor`, password 12..1024 bytes); `tools/` — build, migrate, bootstrap,
-  server, smoke/load, backup/restore scripts.
+  `editor`/`viewer`, password 12..1024 bytes); `tools/` — build, migrate,
+  bootstrap, server, smoke/platform/load/smtp tests and backup/restore scripts.
 - `src/<package>/` — vendored SeedWeb/seed-libs packages recorded in `VENDORED`
   and `seed.lock` (including `analytics`).
 
@@ -222,6 +277,10 @@ trusted proxy, body/header limits and OIDC. The default body limit is 1 MiB.
 
 ```sh
 seed tools/smoke-test.sd             # full functional/security flow
+seed tools/platform-test.sd          # tenancy/modules/grants isolation matrix
+seed tools/dns-test.sd               # real dns-auth + DNS module + quotas
+# analytics-compact accepts an optional tenant: build/seedpress analytics-compact 30 2
+seed tools/s3-media-test.sd          # real MinIO + S3 media/backup integration
 seed tools/load-test.sd 32 250 /     # 32 clients x 250 requests against /
 seed tools/backup-drill.sd           # disposable PostgreSQL backup/restore
 seed tools/backup.sd [OUT_DIR]       # database dump + media archive + checksums

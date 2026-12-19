@@ -8,6 +8,14 @@ import "../src/text/src/text.sd";
 import "../src/testkit/src/testkit.sd";
 import "std.os";
 
+fn drill_int(raw: string) -> int {
+  match text_to_int(text_trim(raw)) {
+    Option.Some(n) => { return n; }
+    Option.None => { return 0; }
+  }
+  return 0;
+}
+
 fn capture_line(args: List[string]) {
   let o = ""; let e = ""; let st = 0;
   bk_capture(args, "", ref o, ref e, ref st);
@@ -33,7 +41,7 @@ fn main() {
     die("backup-drill: build/seedpress missing; run tools/build.sd");
   }
   let pg = "seedpress-backup-pg-" + str(pid());
-  let pg_port = 30000 + (pid() % 15000);
+  let pg_port = 18500 + (pid() % 500);
   let work = tk_temp_dir("seedpress-backup-");
   let conn = "host=127.0.0.1 port=" + str(pg_port) +
       " dbname=seedpress user=seedpress password=seed sslmode=disable connect_timeout=3";
@@ -62,6 +70,7 @@ fn main() {
     }
   }
   if !ready { cleanup(pg, work); die("backup-drill: pg not ready"); }
+  sleep_ms(700);
   let mig = List[string]();
   push(ref mig, root + "/build/seedpress"); push(ref mig, "migrate"); push(ref mig, conn);
   if proc_run(mig) != 0 { cleanup(pg, work); die("backup-drill: migrate failed"); }
@@ -72,7 +81,7 @@ fn main() {
   push(ref ins, "psql"); push(ref ins, "-U"); push(ref ins, "seedpress");
   push(ref ins, "-d"); push(ref ins, "seedpress"); push(ref ins, "-q");
   push(ref ins, "-c");
-  push(ref ins, "INSERT INTO seedpress_pages (slug,title,body,published,created_at,updated_at) VALUES ('drill-page','Drill Page','Backup drill body',1,1,1)");
+  push(ref ins, "INSERT INTO seedpress_tenants (id, slug, name, kind, status, created_at, updated_at) VALUES (2, 'drill-alpha', 'Drill Alpha', 'organization', 'active', 1, 1) ON CONFLICT (id) DO NOTHING; SELECT setval(pg_get_serial_sequence('seedpress_tenants', 'id'), GREATEST((SELECT max(id) FROM seedpress_tenants), 2)); INSERT INTO seedpress_pages (slug,title,body,published,created_at,updated_at) VALUES ('drill-page','Drill Page','Backup drill body',1,1,1); INSERT INTO seedpress_pages (tenant_id,slug,title,body,published,created_at,updated_at) SELECT 1, 'vol-'||n, 'Vol '||n, 'body',1,1,1 FROM generate_series(1,25) n; INSERT INTO seedpress_pages (tenant_id,slug,title,body,published,created_at,updated_at) SELECT 2, 'vol-'||n, 'Vol '||n, 'body',1,1,1 FROM generate_series(1,25) n; INSERT INTO seedpress_settings (tenant_id,key,value) VALUES (2,'site_name','Drill Alpha') ON CONFLICT (tenant_id,key) DO UPDATE SET value = EXCLUDED.value; INSERT INTO seedpress_audit_log (tenant_id,actor_tenant_id,resource_tenant_id,action,target_type,target_id,detail,created_at) VALUES (1,1,1,'drill.alpha','',0,'',1),(2,2,2,'drill.beta','',0,'',1); INSERT INTO seedpress_dns_zones (tenant_id,origin,backend_kind,backend_ref,serial,created_at,updated_at) VALUES (2,'drill.example','file','control:drill.example',7,1,1)");
   if proc_run(ins) != 0 { cleanup(pg, work); die("backup-drill: insert failed"); }
   let err = "";
   if !backup_run(root, work + "/backup", conn, root + "/data/media", ref err) {
@@ -82,10 +91,11 @@ fn main() {
   push(ref q1, "podman"); push(ref q1, "exec"); push(ref q1, pg);
   push(ref q1, "psql"); push(ref q1, "-U"); push(ref q1, "seedpress");
   push(ref q1, "-d"); push(ref q1, "seedpress"); push(ref q1, "-tAc");
-  push(ref q1, "select count(*) from seedpress_pages where slug='drill-page'");
-  let before_pages = ""; let st1 = 0;
-  capture_out(q1, ref before_pages, ref st1);
-  before_pages = bk_trim(before_pages);
+  push(ref q1, "select (select count(*) from seedpress_pages) || ',' || (select count(*) from seedpress_pages where tenant_id=2) || ',' || (select value from seedpress_settings where tenant_id=2 and key='site_name') || ',' || (select count(*) from seedpress_audit_log where action='drill.beta') || ',' || (select count(*) from seedpress_dns_zones where tenant_id=2)");
+  let before_state = ""; let st1 = 0;
+  capture_out(q1, ref before_state, ref st1);
+  before_state = bk_trim(before_state);
+
   let qm = List[string]();
   push(ref qm, "podman"); push(ref qm, "exec"); push(ref qm, pg);
   push(ref qm, "psql"); push(ref qm, "-U"); push(ref qm, "seedpress");
@@ -104,12 +114,20 @@ fn main() {
   if !restore_run(root, work + "/backup", conn, root + "/data/media", ref err) {
     cleanup(pg, work); die("backup-drill: restore failed: " + err);
   }
-  let after_pages = ""; let st2 = 0;
-  capture_out(q1, ref after_pages, ref st2);
-  after_pages = bk_trim(after_pages);
-  if before_pages != after_pages || after_pages != "1" {
+  let after_state = ""; let st2 = 0;
+  capture_out(q1, ref after_state, ref st2);
+  after_state = bk_trim(after_state);
+  let after_pages = after_state;
+  let parts = text_split_all(after_state, ",");
+  let state_ok = len(parts) == 5;
+  if state_ok {
+    state_ok = drill_int(get(ref parts, 0)) >= 51 &&
+        get(ref parts, 1) == "25" && get(ref parts, 2) == "Drill Alpha" &&
+        get(ref parts, 3) == "1" && get(ref parts, 4) == "1";
+  }
+  if before_state != after_state || !state_ok {
     cleanup(pg, work);
-    die("backup-drill: page count mismatch before=" + before_pages + " after=" + after_pages);
+    die("backup-drill: multi-tenant state mismatch before=" + before_state + " after=" + after_state);
   }
   if !fs_is_file(root + "/data/media/drill-test.txt") {
     cleanup(pg, work); die("backup-drill: media not restored");
@@ -121,7 +139,7 @@ fn main() {
   bk_capture(dc, "", ref _do, ref _de, ref dst);
   stamp = bk_trim(_do);
   let summary = "seedpress-backup-drill " + stamp + " ok\n" +
-      "pages_before=" + before_pages + " pages_after=" + after_pages +
+      "multi_tenant_state_before=" + before_state + " after=" + after_state +
       " media_before=" + before_media + "\n";
   write_file(root + "/build/backup-drill-latest.txt", summary);
   print(summary);

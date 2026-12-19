@@ -7,7 +7,7 @@ This tutorial starts from a generated SeedWeb project and adds a small `notes` m
 Create a project and build its starting point:
 
 ```sh
-tools/new-project.sh ../notes_app notes_app
+seed-web/tools/new-project.sd ../notes_app notes_app
 cd ../notes_app
 tools/build.sd
 ```

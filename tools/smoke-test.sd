@@ -361,6 +361,20 @@ fn field_in_file(path: string, name: string) -> string {
   return field_value(file_text(path), name);
 }
 
+fn header_file_value(path: string, name: string) -> string {
+  let lines = text_lines(file_text(path));
+  let lower_name = lower_ascii(name) + ":";
+  let i = 0;
+  while i < len(lines) {
+    let line = get(ref lines, i);
+    if text_starts_with(lower_ascii(line), lower_name) {
+      return text_trim(line[len(lower_name)..len(line)]);
+    }
+    i = i + 1;
+  }
+  return "";
+}
+
 fn smk_curl(args: List[string], ref err_out: string) -> string {
   let a = List[string]();
   push(ref a, "curl"); push(ref a, "-s");
@@ -677,10 +691,10 @@ fn main() {
   G_SEEDC = env("SEEDC");
   if len(G_SEEDC) == 0 { G_SEEDC = G_SEED_LANG + "/.build/seedc"; }
   let my_pid = pid();
-  let pg_port = 40000 + (my_pid % 15000);
-  G_PORT = 20000 + (my_pid % 15000);
-  G_HOOK_PORT = 27000 + (my_pid % 5000);
-  G_REG_PORT = 55000 + (my_pid % 5000);
+  let pg_port = 14000 + (my_pid % 1000);
+  G_PORT = 15000 + (my_pid % 1000);
+  G_HOOK_PORT = 16000 + (my_pid % 500);
+  G_REG_PORT = 16500 + (my_pid % 500);
   G_PG = "seedpress-smoke-pg-" + str(my_pid);
   G_WORK = tk_temp_dir("seedpress-smoke-");
   G_BASE = "http://127.0.0.1:" + str(G_PORT);
@@ -2297,12 +2311,307 @@ fn main() {
   expect_body("Remote theme active", "remote theme not rendered after activation");
   expect_post("303", G_BASE + "/admin/themes", f_act_default, admin_jar, "",
       "activate default at end");
+
+  // ---- platform module UI: tenant create, module gate, tenant cookie --------
+  let p_csrf = csrf_of(admin_jar);
+  expect_get("200", G_BASE + "/admin/platform", admin_jar, "GET /admin/platform");
+  expect_body("Organizações e módulos", "platform admin page missing");
+  let f_tenant = List[string]();
+  pf(ref f_tenant, "csrf", p_csrf);
+  pf(ref f_tenant, "slug", "smoke-alpha");
+  pf(ref f_tenant, "name", "Smoke Alpha");
+  pf(ref f_tenant, "kind", "organization");
+  expect_post("303", G_BASE + "/admin/platform/tenant/create", f_tenant,
+      admin_jar, "", "create tenant via platform UI");
+  let smoke_tid = sql("select id from seedpress_tenants where slug='smoke-alpha'");
+  if len(smoke_tid) == 0 || parse_int(smoke_tid) <= 1 {
+    fail("platform tenant create did not insert tenant");
+  }
+  let own = sql("select count(*) from seedpress_tenant_members where tenant_id=" +
+      smoke_tid + " and role_key='admin' and status='active'");
+  expect_eq(own, "1", "tenant owner membership missing");
+  let tenant_jar = G_WORK + "/tenant.jar";
+  write_text(tenant_jar, file_text(admin_jar) +
+      "127.0.0.1\tFALSE\t/\tFALSE\t0\tseedpress_tenant\t" +
+      smoke_tid + "\n");
+  expect_status(get_code(G_BASE + "/admin", tenant_jar), "404",
+      "cms route hidden for new tenant");
+  expect_get("200", G_BASE + "/admin/platform", tenant_jar,
+      "platform remains available without cms");
+  let f_mod = List[string]();
+  pf(ref f_mod, "csrf", p_csrf);
+  pf(ref f_mod, "module", "cms");
+  pf(ref f_mod, "enabled", "1");
+  expect_post("303", G_BASE + "/admin/platform/module", f_mod, tenant_jar, "",
+      "enable cms via platform UI");
+  expect_eq(sql("select enabled from seedpress_tenant_modules where tenant_id=" +
+      smoke_tid + " and module_key='cms'"), "1", "tenant cms module not enabled");
+  expect_status(get_code(G_BASE + "/admin", tenant_jar), "200",
+      "cms route available after enable");
+  let f_tmedia = List[string]();
+  pf(ref f_tmedia, "csrf", p_csrf);
+  pf(ref f_tmedia, "filename", "tenant-pixel.png");
+  pf(ref f_tmedia, "alt", "Tenant Pixel");
+  pf(ref f_tmedia, "filedata", pixel_hex);
+  expect_post("303", G_BASE + "/admin/media", f_tmedia, tenant_jar, "",
+      "upload tenant media");
+  let tenant_stored = sql("select stored_name from seedpress_media where tenant_id=" +
+      smoke_tid + " order by id desc limit 1");
+  if len(tenant_stored) == 0 { fail("tenant media not stored"); }
+  expect_get("200", G_BASE + "/media/" + tenant_stored, tenant_jar,
+      "tenant media served in tenant");
+  expect_status(get_code(G_BASE + "/media/" + tenant_stored, ""), "404",
+      "tenant media hidden from default tenant");
+  let f_tupload = List[string]();
+  pf(ref f_tupload, "csrf", p_csrf);
+  pf(ref f_tupload, "action", "upload");
+  pf(ref f_tupload, "slug", "tenant-theme");
+  pf(ref f_tupload, "filedata", upload_hex);
+  expect_post("303", G_BASE + "/admin/themes", f_tupload, tenant_jar, "",
+      "upload theme in tenant alpha");
+  if !fs_is_dir(G_WORK + "/themes/tenant-" + smoke_tid + "/tenant-theme") {
+    fail("tenant theme not stored under tenant directory");
+  }
+  expect_get("200", G_BASE + "/admin/themes", admin_jar,
+      "default tenant themes after tenant upload");
+  reject_body("tenant-theme", "tenant theme leaked into default tenant list");
+  let f_tact = List[string]();
+  pf(ref f_tact, "csrf", p_csrf);
+  pf(ref f_tact, "action", "activate");
+  pf(ref f_tact, "slug", "tenant-theme");
+  expect_post("303", G_BASE + "/admin/themes", f_tact, tenant_jar, "",
+      "activate tenant theme");
+  expect_get("200", G_BASE + "/", tenant_jar, "tenant home with tenant theme");
+  expect_body("uploaded-theme", "tenant theme not rendered for tenant");
+  expect_get("200", G_BASE + "/", admin_jar, "default home after tenant theme");
+  reject_body("uploaded-theme", "tenant theme rendered for default tenant");
+  let f_tpage = List[string]();
+  pf(ref f_tpage, "csrf", p_csrf);
+  pf(ref f_tpage, "id", "0");
+  pf(ref f_tpage, "slug", "tenant-page");
+  pf(ref f_tpage, "title", "Tenant Page");
+  pf(ref f_tpage, "published", "1");
+  pf(ref f_tpage, "publish_at", "");
+  pf(ref f_tpage, "meta_title", "");
+  pf(ref f_tpage, "meta_description", "");
+  pf(ref f_tpage, "og_image", "");
+  pf(ref f_tpage, "body", "Conteudo da organizacao alpha\n\n![Tenant Pixel](/media/" +
+      tenant_stored + ")");
+  expect_post("303", G_BASE + "/admin/pages", f_tpage, tenant_jar, "",
+      "create page in tenant alpha");
+  expect_get("200", G_BASE + "/pages/tenant-page", tenant_jar,
+      "tenant page visible in active tenant");
+  expect_status(get_code(G_BASE + "/pages/tenant-page", ""), "404",
+      "tenant page hidden from default tenant");
+  expect_status(get_code(G_BASE + "/pages/equipe-renomeada", tenant_jar), "404",
+      "default tenant page hidden from tenant alpha");
+  let tenant_log = G_WORK + "/analytics.log.t" + smoke_tid;
+  if !fs_is_file(tenant_log) {
+    fail("tenant analytics log missing");
+  }
+  if !text_contains(file_text(tenant_log), "tenant-page") {
+    fail("tenant analytics event missing");
+  }
+  let base_lines = text_lines(file_text(G_WORK + "/analytics.log"));
+  let bl = 0;
+  while bl < len(base_lines) {
+    let line = get(ref base_lines, bl);
+    if text_contains(line, "\t200\t") && text_ends_with(line, "tenant-page") {
+      fail("tenant pageview leaked into default analytics log");
+    }
+    bl = bl + 1;
+  }
+  let tpage_id = sql("select id from seedpress_pages where slug='tenant-page' and tenant_id=" +
+      smoke_tid);
+  let share_jar = G_WORK + "/share-editor.jar";
+  login(share_jar, "editor@example.test", "seedpress-smoke-pass");
+  expect_status(get_code(G_BASE + "/shared/cms/page/" + tpage_id, share_jar),
+      "404", "shared cms page denied before grant");
+  let f_grant = List[string]();
+  pf(ref f_grant, "csrf", p_csrf);
+  pf(ref f_grant, "resource_type", "cms.page");
+  pf(ref f_grant, "resource_id", tpage_id);
+  pf(ref f_grant, "grantee_email", "editor@example.test");
+  pf(ref f_grant, "role", "editor");
+  expect_post("303", G_BASE + "/admin/platform/grant", f_grant, tenant_jar, "",
+      "grant cms page via platform UI");
+  let grant_id = sql("select id from seedpress_resource_grants where owner_tenant_id=" +
+      smoke_tid + " and resource_type='cms.page' and resource_id=" + tpage_id +
+      " and grantee_user_id=(select id from seedweb_users where email='editor@example.test') and role_key='editor'");
+  if len(grant_id) == 0 { fail("platform grant UI did not insert grant"); }
+  expect_get("200", G_BASE + "/shared/cms/page/" + tpage_id, share_jar,
+      "shared cms page readable after grant");
+  expect_body("Tenant Page", "shared cms page content missing");
+  write_text("/tmp/opencode/shared-body.html", file_text(body_path()));
+  expect_body("src=\"data:image/png;base64,", "shared page media not inlined");
+  reject_body("src=\"/media/" + tenant_stored, "shared page kept tenant media URL");
+  let sibling_id = str(parse_int(tpage_id) + 1000);
+  expect_status(get_code(G_BASE + "/shared/cms/page/" + sibling_id, share_jar),
+      "404", "shared cms route denies sibling resource id");
+  if parse_int(sql("select count(*) from seedpress_audit_log where action='cms.page.shared_read' and tenant_id=" +
+      smoke_tid)) < 1 {
+    fail("shared cms page read not audited under owner tenant");
+  }
+  let f_revoke = List[string]();
+  pf(ref f_revoke, "csrf", p_csrf);
+  pf(ref f_revoke, "grant_id", grant_id);
+  expect_post("303", G_BASE + "/admin/platform/grant/revoke", f_revoke,
+      tenant_jar, "", "revoke grant via platform UI");
+  expect_eq(sql("select count(*) from seedpress_resource_grants where id=" + grant_id),
+      "0", "platform grant UI did not revoke grant");
+  expect_status(get_code(G_BASE + "/shared/cms/page/" + tpage_id, share_jar),
+      "404", "shared cms page denied after revoke");
+  let f_disable = List[string]();
+  pf(ref f_disable, "csrf", p_csrf);
+  pf(ref f_disable, "module", "cms");
+  pf(ref f_disable, "enabled", "0");
+  expect_post("303", G_BASE + "/admin/platform/module", f_disable, tenant_jar, "",
+      "disable cms via platform UI");
+  expect_status(get_code(G_BASE + "/admin", tenant_jar), "404",
+      "cms admin hidden after disable");
+  expect_status(get_code(G_BASE + "/pages/tenant-page", tenant_jar), "404",
+      "cms public route hidden after disable");
+  expect_eq(sql("select count(*) from seedpress_pages where slug='tenant-page' and tenant_id=" +
+      smoke_tid), "1", "cms disable must preserve tenant data");
+  let f_enable2 = List[string]();
+  pf(ref f_enable2, "csrf", p_csrf);
+  pf(ref f_enable2, "module", "cms");
+  pf(ref f_enable2, "enabled", "1");
+  expect_post("303", G_BASE + "/admin/platform/module", f_enable2, tenant_jar, "",
+      "re-enable cms via platform UI");
+  expect_get("200", G_BASE + "/pages/tenant-page", tenant_jar,
+      "tenant page restored after re-enable");
+  expect_eq(sql("select count(*) from seedpress_tenant_modules where tenant_id=1 and module_key='cms'"),
+      "1", "default tenant cms enablement changed");
+
+  // ---- platform quotas and invitations (Phase 6) ----------------------------
+  let fq1 = List[string]();
+  pf(ref fq1, "csrf", p_csrf);
+  pf(ref fq1, "max_members", "1");
+  pf(ref fq1, "max_zones", "5");
+  pf(ref fq1, "max_records_per_zone", "50");
+  pf(ref fq1, "requests_per_minute", "0");
+  expect_post("303", G_BASE + "/admin/platform/quota", fq1, tenant_jar, "",
+      "set alpha member quota to 1");
+  expect_eq(sql("select max_members from seedpress_tenant_quotas where tenant_id=" +
+      smoke_tid), "1", "tenant quota not stored");
+  let f_inv_block = List[string]();
+  pf(ref f_inv_block, "csrf", p_csrf);
+  pf(ref f_inv_block, "email", "editor@example.test");
+  pf(ref f_inv_block, "role", "viewer");
+  pf(ref f_inv_block, "kind", "external");
+  expect_post("422", G_BASE + "/admin/platform/invite", f_inv_block, tenant_jar,
+      "", "member quota rejects invitation");
+  expect_body("quota", "member quota invitation error missing");
+  let fq2 = List[string]();
+  pf(ref fq2, "csrf", p_csrf);
+  pf(ref fq2, "max_members", "3");
+  pf(ref fq2, "max_zones", "5");
+  pf(ref fq2, "max_records_per_zone", "50");
+  pf(ref fq2, "requests_per_minute", "0");
+  expect_post("303", G_BASE + "/admin/platform/quota", fq2, tenant_jar, "",
+      "raise alpha member quota");
+  let inv_headers = G_WORK + "/invite-headers.txt";
+  expect_status(post_to(G_BASE + "/admin/platform/invite", f_inv_block,
+      tenant_jar, "", body_path(), inv_headers), "303", "create invitation");
+  let inv_loc = header_file_value(inv_headers, "location");
+  let inv_marker = "?invite=";
+  let inv_at = find_sub(inv_loc, inv_marker);
+  if inv_at < 0 { fail("invitation redirect missing token: " + inv_loc); }
+  let inv_token = inv_loc[inv_at + len(inv_marker)..len(inv_loc)];
+  if len(inv_token) != 64 { fail("invitation token length: " + str(len(inv_token))); }
+  expect_eq(sql("select count(*) from seedpress_tenant_invitations where token_hash='" +
+      inv_token + "'"), "0", "raw invitation token must not be stored");
+  expect_eq(sql("select count(*) from seedpress_tenant_invitations where tenant_id=" +
+      smoke_tid), "1", "invitation row missing");
+  login(editor_jar, "editor@example.test", "seedpress-smoke-pass");
+  expect_get("200", G_BASE + "/invite/" + inv_token, editor_jar,
+      "GET invitation page");
+  expect_body("Aceitar convite", "invitation page missing");
+  let f_accept = List[string]();
+  pf(ref f_accept, "csrf", csrf_of(editor_jar));
+  expect_post("200", G_BASE + "/invite/" + inv_token, f_accept, editor_jar,
+      "", "accept invitation");
+  expect_body("Convite aceito", "invitation accept page missing");
+  expect_eq(sql("select count(*) from seedpress_tenant_members m join seedweb_users u on u.id=m.user_id where m.tenant_id=" +
+      smoke_tid + " and u.email='editor@example.test' and m.status='active'"),
+      "1", "accepted invitation membership missing");
+  expect_eq(sql("select count(*) from seedpress_tenant_invitations where tenant_id=" +
+      smoke_tid + " and accepted_at is not null and accepted_by=(select id from seedweb_users where email='editor@example.test')"),
+      "1", "invitation accepted timestamp/by missing");
+  if parse_int(sql("select count(*) from seedpress_audit_log where action='invite.accept' and tenant_id=" +
+      smoke_tid)) < 1 {
+    fail("invitation accept not audited");
+  }
+  // A tenant admin can hold cms.users through its tenant role, but global
+  // user/role/2FA administration still needs platform authority.
+  let f_editor_admin = List[string]();
+  pf(ref f_editor_admin, "csrf", p_csrf);
+  pf(ref f_editor_admin, "email", "editor@example.test");
+  pf(ref f_editor_admin, "role", "admin");
+  pf(ref f_editor_admin, "kind", "internal");
+  expect_post("303", G_BASE + "/admin/platform/member", f_editor_admin,
+      tenant_jar, "", "promote editor in tenant alpha");
+  let editor_alpha_jar = G_WORK + "/editor-alpha.jar";
+  write_text(editor_alpha_jar, file_text(editor_jar) +
+      "127.0.0.1\tFALSE\t/\tFALSE\t0\tseedpress_tenant\t" +
+      smoke_tid + "\n");
+  expect_status(get_code(G_BASE + "/admin/users", editor_alpha_jar), "403",
+      "tenant admin cannot manage global users");
+  expect_get("200", G_BASE + "/admin/users", admin_jar,
+      "default-tenant platform admin manages global users");
+  expect_get("410", G_BASE + "/invite/" + inv_token, editor_jar,
+      "accepted invitation cannot replay");
+  // Invitation for another e-mail: wrong user denied, admin revoke denies.
+  let f_inv2 = List[string]();
+  pf(ref f_inv2, "csrf", p_csrf);
+  pf(ref f_inv2, "email", "outsider@example.test");
+  pf(ref f_inv2, "role", "viewer");
+  pf(ref f_inv2, "kind", "guest");
+  let inv2_headers = G_WORK + "/invite2-headers.txt";
+  expect_status(post_to(G_BASE + "/admin/platform/invite", f_inv2,
+      tenant_jar, "", body_path(), inv2_headers), "303", "create second invitation");
+  let inv2_loc = header_file_value(inv2_headers, "location");
+  let inv2_at = find_sub(inv2_loc, inv_marker);
+  if inv2_at < 0 { fail("second invitation redirect missing token"); }
+  let inv2_token = inv2_loc[inv2_at + len(inv_marker)..len(inv2_loc)];
+  expect_get("403", G_BASE + "/invite/" + inv2_token, editor_jar,
+      "invitation email mismatch denied");
+  let inv2_id = sql("select id from seedpress_tenant_invitations where tenant_id=" +
+      smoke_tid + " and email='outsider@example.test'");
+  if len(inv2_id) == 0 { fail("second invitation id missing"); }
+  let f_inv_revoke = List[string]();
+  pf(ref f_inv_revoke, "csrf", p_csrf);
+  pf(ref f_inv_revoke, "invitation_id", inv2_id);
+  expect_post("303", G_BASE + "/admin/platform/invite/revoke", f_inv_revoke,
+      tenant_jar, "", "revoke invitation");
+  expect_get("410", G_BASE + "/invite/" + inv2_token, editor_jar,
+      "revoked invitation denied");
+
   expect_eq(sql("select count(*) from seedpress_pages where slug='equipe-renomeada'"),
       "1", "page not persisted in database");
   let stored_body = sql("select body from seedpress_pages where slug='equipe-renomeada'");
   if !text_contains(stored_body, "**dedicada**") {
     fail("markdown not stored in database");
   }
+
+  // Disabling cms for the default tenant must also retire cached public HTML.
+  expect_get("200", G_BASE + "/", "", "prime default public cache before disable");
+  let f_disable_default = List[string]();
+  pf(ref f_disable_default, "csrf", p_csrf);
+  pf(ref f_disable_default, "module", "cms");
+  pf(ref f_disable_default, "enabled", "0");
+  expect_post("303", G_BASE + "/admin/platform/module", f_disable_default,
+      admin_jar, "", "disable cms for default tenant");
+  expect_status(get_code(G_BASE + "/", ""), "404",
+      "disabled cms public route not served from cache");
+  let f_enable_default = List[string]();
+  pf(ref f_enable_default, "csrf", p_csrf);
+  pf(ref f_enable_default, "module", "cms");
+  pf(ref f_enable_default, "enabled", "1");
+  expect_post("303", G_BASE + "/admin/platform/module", f_enable_default,
+      admin_jar, "", "re-enable cms for default tenant");
+  expect_get("200", G_BASE + "/", "", "default public route restored");
 
   let dan = List[string]();
   push(ref dan, "date"); push(ref dan, "-Is");

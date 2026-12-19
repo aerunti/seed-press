@@ -14,18 +14,23 @@ and outside version control. Wrappers read:
   (default 1048576 for media/form uploads), `HTTP_REQUEST_TIMEOUT_MS`,
   `HTTP_WRITE_TIMEOUT_MS`.
 - Optional `OIDC_CONFIG_FILE` pointing to a private OIDC config file.
-- Media storage: `MEDIA_DIR` (default `data/media`).
+- Media storage: `MEDIA_DIR` (default `data/media`) for local mode, or
+  S3-compatible object storage (see next subsection).
 - Local themes: `SEEDPRESS_THEMES_DIR` (default `themes`); each theme package
-  `themes/<slug>/theme.toml` + optional `templates/` overrides; activate in
+  `themes/<slug>/theme.toml` + optional `templates/` overrides for tenant 1 and
+  `themes/tenant-<id>/<slug>/` for other tenants; activate in
   `/admin/themes`. Keep theme directories owned/readable by the service user
   and include them in deployment/backup checks.
 - Analytics log: `SEEDPRESS_ANALYTICS_LOG` (default `data/analytics.log`).
   Retention setting lives at `/admin/analytics` (`analytics_retention_days`,
-  default 30). Schedule raw-log compaction with cron/systemd, e.g.
+  default 30) and is per tenant. Analytics files are per tenant too: tenant 1
+  uses the base path, tenant N uses `<base>.tN` (with `.refs`/`.days`
+  summaries). Schedule raw-log compaction with cron/systemd per tenant, e.g.
   `SEEDPRESS_ANALYTICS_LOG=/var/lib/seedpress/analytics.log
-  /opt/seedpress/build/seedpress analytics-compact 30` (or
-  `build/seedpress analytics-compact 30`); daily summaries stay in
-  `analytics.log.days` and are never dropped by compaction.
+  /opt/seedpress/build/seedpress analytics-compact 30` for tenant 1 and
+  `... analytics-compact 30 2` for tenant 2; daily summaries stay in the
+  `.days` files and are never dropped by compaction. Back up the whole
+  `analytics.log*` set.
 - Outbound webhooks (optional): set `hook_url`, `hook_secret`, `hook_events`
   in `/admin/settings`; verify receiver signature header
   (`X-SeedPress-Signature`); no retry queue, keep receiver idempotent.
@@ -46,6 +51,80 @@ Terminate TLS at a maintained reverse proxy (usher/nginx/Apache/Caddy). Keep the
 application on loopback, overwrite forwarding headers at the edge, set
 `TRUSTED_PROXIES`/`COOKIE_SECURE=true`, and set `site_url` in
 `/admin/settings` to the public HTTPS origin.
+
+## Platform tenancy / modules
+
+SeedPress migrations now include the mandatory `platform` module and the
+`cms` module's tenant migration v20. Single-tenant deployments use the seeded
+default tenant (`id=1`) with no extra setup. Multi-tenant deployments use
+`/admin/platform` to create organizations, manage memberships and enable
+optional modules per tenant; `seedpress_tenant` cookie selects the active
+tenant and only accessible tenants are accepted. CMS tenant isolation uses
+explicit tenant predicates plus PostgreSQL FORCE RLS: a non-superuser
+application role (or table owner without SUPERUSER/BYPASSRLS) is recommended
+as defense-in-depth, although superuser connections are still isolated by the
+explicit predicates. The `dns` business module/control API is the next phase
+(`docs/PLATFORM-MODULES-MULTITENANT-PLAN.md`).
+
+### DNS control API connection
+
+To use the optional `dns` module, `dns-auth` needs a loopback
+`admin_listen 127.0.0.1 <port>` plus `admin_token <secret>` (16..512
+printable bytes, no spaces) in `/etc/seed-dns/auth.conf`. Configure SeedPress
+with `SEEDPRESS_DNS_CONTROL_HOST=127.0.0.1` (loopback only),
+`SEEDPRESS_DNS_CONTROL_PORT=<port>` and
+`SEEDPRESS_DNS_CONTROL_TOKEN=<same secret>`; keep the token out of argv/logs
+and in the root/service env file. If these are unset the module UI reports
+the control API unavailable. The API mutates only configured primary zones
+and persists to the configured file/SQLite/LMDB backend; SeedPress stores
+metadata only (`seedpress_dns_zones`).
+
+### S3-compatible media storage
+
+Local storage is the default. To store media objects in AWS S3 or MinIO,
+set these environment variables for the SeedPress process (keep secrets in
+the root/service-owned env file, not in argv or database):
+
+- `SEEDPRESS_MEDIA_STORAGE=s3` (`local` remains the default).
+- `SEEDPRESS_S3_ENDPOINT` — host[:port], e.g. `s3.us-east-1.amazonaws.com`
+  or `127.0.0.1:9000` (an `https://`/`http://` scheme is accepted; paths are
+  rejected).
+- `SEEDPRESS_S3_REGION` — default `us-east-1`.
+- `SEEDPRESS_S3_BUCKET` — existing bucket name (3..63 chars; SeedPress does
+  not create buckets at runtime).
+- `SEEDPRESS_S3_ACCESS_KEY` / `SEEDPRESS_S3_SECRET_KEY`, or
+  `SEEDPRESS_S3_ACCESS_KEY_FILE` / `SEEDPRESS_S3_SECRET_KEY_FILE` for
+  single-line secret files.
+- `SEEDPRESS_S3_PATH_STYLE` — `1` default (MinIO and most S3-compatible
+  services); set `0` for virtual-host-style endpoints.
+- `SEEDPRESS_S3_TLS` — `1` default (HTTPS). `0` (plain HTTP) is refused unless
+  the endpoint is loopback (`127.x.x.x` or `localhost`) to avoid sending
+  credentials/objects in clear text.
+- `SEEDPRESS_S3_CA_FILE` — PEM trust anchor for HTTPS; default
+  `data/s3-ca.pem`. For public AWS S3 point to the system CA bundle, e.g.
+  `/etc/ssl/certs/ca-certificates.crt`.
+- `SEEDPRESS_S3_PREFIX` — object key prefix; default `media/`. Keys are
+  `prefix + stored_name`; stored names are random and database metadata
+  remains tenant-scoped. Keep the bucket private; `/media/:name` is served
+  through SeedPress after its database/tenant lookup.
+  `tools/s3-media-test.sd` is the loopback MinIO integration gate (uses
+  `MINIO_BIN` or `/tmp/opencode/bin/minio`).
+
+`tools/backup.sd` snapshots all objects under the prefix into `media.tar.gz`
+when S3 mode is enabled, and `tools/restore.sd` re-uploads them to the
+configured bucket/prefix when restoring in S3 mode. Existing local objects
+are not automatically migrated to S3 when switching modes.
+
+### Quotas, rate limits and invitations
+
+Tenant quota/rate defaults are stored per tenant in `seedpress_tenant_quotas`
+(edited in `/admin/platform`); the global tenant cap is
+`seedpress_platform_limits.max_tenants` (default 100). Invitation links are
+single-use `/invite/<token>` URLs valid for 7 days and only their SHA-256 hash
+is stored; deliver the link through your trusted channel (the UI shows it once
+to the admin). Audit pruning deletes only the current tenant's older rows.
+Before promoting a stable release, complete the manual external security
+audit gate recorded in `docs/SECURITY.md` / `docs/ROADMAP.md`.
 
 ## Build and run
 

@@ -1,0 +1,748 @@
+// Platform control-plane HTTP UI and handlers. Data/authz live in
+// platform.sd; this module owns rendering, form validation and route handlers.
+
+import "../seed_web.sd";
+import "platform.sd";
+import "html_escape.sd";
+
+// ---- platform administration UI -------------------------------------------
+
+struct PlatformReply {
+  status: int;
+  reason: string;
+  content_type: string;
+  body: string;
+  redirect: string;
+  cookie_name: string;
+  cookie_value: string;
+  cookie_ttl: int;
+}
+
+fn platform_reply(status: int, reason: string, body: string) -> PlatformReply {
+  return PlatformReply { status: status, reason: reason,
+      content_type: "text/html; charset=utf-8", body: body, redirect: "",
+      cookie_name: "", cookie_value: "", cookie_ttl: 0 };
+}
+
+fn platform_redirect_reply(location: string, cookie_name: string,
+    cookie_value: string, cookie_ttl: int) -> PlatformReply {
+  return PlatformReply { status: 303, reason: "See Other",
+      content_type: "text/html; charset=utf-8", body: "", redirect: location,
+      cookie_name: cookie_name, cookie_value: cookie_value,
+      cookie_ttl: cookie_ttl };
+}
+
+pub fn platform_handler_known(handler: string) -> bool {
+  return handler == "platform.admin" ||
+      handler == "platform.tenant.create" ||
+      handler == "platform.tenant.select" ||
+      handler == "platform.module.set" ||
+      handler == "platform.member.add" ||
+      handler == "platform.member.remove" ||
+      handler == "platform.grant.add" ||
+      handler == "platform.grant.revoke" ||
+      handler == "platform.invite.create" ||
+      handler == "platform.invite.revoke" ||
+      handler == "platform.quota.set" ||
+      handler == "platform.invite" ||
+      handler == "platform.invite.accept";
+}
+
+fn platform_field(form: string, name: string, ref value: string) -> bool {
+  return http_form_value_unique(form, name, ref value) == 1;
+}
+
+fn platform_csrf_ok(context: WebRequestContext, have_csrf: bool,
+    csrf: string, csrf_hash: string, submitted: string) -> bool {
+  if !have_csrf || len(submitted) == 0 { return false; }
+  if !web_framework_content_type_is(context.request.headers,
+      "application/x-www-form-urlencoded") { return false; }
+  return web_auth_postgres_libpq_csrf_valid(csrf_hash, csrf) &&
+      web_auth_postgres_libpq_csrf_valid(csrf_hash, submitted);
+}
+
+fn platform_parse_positive(raw: string, ref value: int) -> bool {
+  let parsed = 0;
+  if !web_framework_parse_positive_integer(raw, ref parsed) { return false; }
+  if parsed <= 0 || parsed > 1000000000 { return false; }
+  value = parsed;
+  return true;
+}
+
+fn platform_email_user(conn: int, email: string, ref user_id: int) -> bool {
+  if !web_auth_postgres_libpq_email_valid(email) { return false; }
+  let params = List[DbValue]();
+  push(ref params, db_text(email));
+  let result = pgf_run(conn,
+      "SELECT id FROM seedweb_users WHERE lower(email) = lower($1) AND is_active = 1 LIMIT 1",
+      params);
+  if !db_result_ok(ref result) || db_result_row_count(ref result) != 1 {
+    return false;
+  }
+  user_id = db_as_int(db_result_value(ref result, 0, 0));
+  return true;
+}
+
+fn platform_tenant_name(conn: int, tenant_id: int) -> string {
+  let params = List[DbValue]();
+  push(ref params, db_int(tenant_id));
+  let result = pgf_run(conn,
+      "SELECT name FROM seedpress_tenants WHERE id = $1 LIMIT 1", params);
+  if !db_result_ok(ref result) || db_result_row_count(ref result) != 1 {
+    return "?";
+  }
+  return db_as_text(db_result_value(ref result, 0, 0));
+}
+
+fn platform_role_options(conn: int) -> string {
+  let params = List[DbValue]();
+  let result = pgf_run(conn,
+      "SELECT role_key, display_name FROM seedweb_roles ORDER BY role_key",
+      params);
+  let html = "";
+  if db_result_ok(ref result) {
+    let i = 0;
+    while i < db_result_row_count(ref result) {
+      let role = db_as_text(db_result_value(ref result, i, 0));
+      let label = db_as_text(db_result_value(ref result, i, 1));
+      html = html + "<option value=\"" + html_escape(role) + "\">" +
+          html_escape(label) + " (" + html_escape(role) + ")</option>";
+      i = i + 1;
+    }
+  }
+  return html;
+}
+
+fn platform_admin_page(conn: int, csrf: string, tenant_id: int,
+    user_id: int, error: string) -> string {
+  return platform_admin_page_with_invite(conn, csrf, tenant_id, user_id,
+      error, "");
+}
+
+fn platform_admin_page_with_invite(conn: int, csrf: string, tenant_id: int,
+    user_id: int, error: string, invite_token: string) -> string {
+  let html = "<section class=\"admin\"><div class=\"admin-head\"><div>" +
+      "<p class=\"eyebrow\">Plataforma</p><h1>Organizações e módulos</h1>" +
+      "<p class=\"muted\">Organização ativa: <strong>" +
+      html_escape(platform_tenant_name(conn, tenant_id)) + "</strong> (#" +
+      str(tenant_id) + ") · usuário #" + str(user_id) + "</p></div></div>";
+  if platform_module_enabled(conn, tenant_id, "cms") {
+    html = html + "<p><a class=\"text-link\" href=\"/admin\">Painel do site</a></p>";
+  }
+  if platform_module_enabled(conn, tenant_id, "dns") {
+    html = html + "<p><a class=\"text-link\" href=\"/app/dns\">Gerenciar DNS</a></p>";
+  }
+  if len(error) > 0 {
+    html = html + "<p class=\"alert error\">" + html_escape(error) + "</p>";
+  }
+  if len(invite_token) > 0 {
+    html = html + "<p class=\"alert success\">Convite criado. Link de aceite (mostrado uma vez): <code>/invite/" +
+        html_escape(invite_token) + "</code></p>";
+  }
+  html = html + "<div class=\"surface panel\"><h2>Trocar organização</h2>" +
+      "<form method=\"post\" action=\"/admin/platform/tenant/select\">" +
+      "<input type=\"hidden\" name=\"csrf\" value=\"" + html_escape(csrf) + "\">" +
+      "<select name=\"tenant_id\" aria-label=\"Organização\">";
+  let ids = List[int](); let slugs = List[string](); let names = List[string]();
+  let listed = false;
+  match platform_tenant_list_accessible(conn, user_id, ref ids,
+      ref slugs, ref names) {
+    Result.Ok(ok) => { listed = true; }
+    Result.Err(error) => { }
+  }
+  let i = 0;
+  while listed && i < len(ids) {
+    let selected = "";
+    if get(ref ids, i) == tenant_id { selected = " selected"; }
+    html = html + "<option value=\"" + str(get(ref ids, i)) + "\"" + selected +
+        ">" + html_escape(get(ref names, i)) + " (" +
+        html_escape(get(ref slugs, i)) + ") #" + str(get(ref ids, i)) +
+        "</option>";
+    i = i + 1;
+  }
+  html = html + "</select> <button class=\"btn\" type=\"submit\">Selecionar</button></form></div>";
+
+  html = html + "<div class=\"surface panel\"><h2>Módulos da organização</h2>";
+  let opt_mods = List[string]();
+  push(ref opt_mods, "cms");
+  push(ref opt_mods, "dns");
+  let mi = 0;
+  while mi < len(opt_mods) {
+    let mod_key = get(ref opt_mods, mi);
+    html = html + "<form method=\"post\" action=\"/admin/platform/module\">" +
+        "<input type=\"hidden\" name=\"csrf\" value=\"" + html_escape(csrf) + "\">" +
+        "<input type=\"hidden\" name=\"module\" value=\"" + mod_key + "\">";
+    if platform_module_enabled(conn, tenant_id, mod_key) {
+      html = html + "<input type=\"hidden\" name=\"enabled\" value=\"0\">" +
+          "<span class=\"badge\">" + mod_key + ": ativo</span> " +
+          "<button class=\"btn ghost\" type=\"submit\">Desativar " + mod_key + "</button>";
+    } else {
+      html = html + "<input type=\"hidden\" name=\"enabled\" value=\"1\">" +
+          "<span class=\"badge draft\">" + mod_key + ": inativo</span> " +
+          "<button class=\"btn\" type=\"submit\">Ativar " + mod_key + "</button>";
+    }
+    html = html + "</form>";
+    mi = mi + 1;
+  }
+  html = html + "</div>";
+
+  html = html + "<div class=\"surface form-card\"><h2>Criar organização</h2>" +
+      "<form method=\"post\" action=\"/admin/platform/tenant/create\">" +
+      "<input type=\"hidden\" name=\"csrf\" value=\"" + html_escape(csrf) + "\">" +
+      "<label>Slug <input name=\"slug\" maxlength=\"80\" required></label>" +
+      "<label>Nome <input name=\"name\" maxlength=\"200\" required></label>" +
+      "<label>Tipo <select name=\"kind\">" +
+      "<option value=\"organization\">Organização</option>" +
+      "<option value=\"supplier\">Fornecedor</option>" +
+      "<option value=\"customer\">Cliente</option>" +
+      "<option value=\"partner\">Parceiro</option></select></label>" +
+      "<div class=\"form-actions\"><button class=\"btn\" type=\"submit\">Criar</button></div>" +
+      "</form></div>";
+
+  html = html + "<div class=\"surface panel\"><h2>Membros</h2><ul class=\"admin-list\">";
+  let params = List[DbValue]();
+  push(ref params, db_int(tenant_id));
+  let members = pgf_run(conn,
+      "SELECT u.id, u.email, u.display_name, m.role_key, m.member_kind, m.status FROM seedpress_tenant_members m JOIN seedweb_users u ON u.id = m.user_id WHERE m.tenant_id = $1 ORDER BY u.email",
+      params);
+  if db_result_ok(ref members) {
+    i = 0;
+    while i < db_result_row_count(ref members) {
+      let member_uid = db_as_int(db_result_value(ref members, i, 0));
+      html = html + "<li><div><span class=\"item-title\">" +
+          html_escape(db_as_text(db_result_value(ref members, i, 2))) +
+          "</span><code>" +
+          html_escape(db_as_text(db_result_value(ref members, i, 1))) +
+          " · papel: " +
+          html_escape(db_as_text(db_result_value(ref members, i, 3))) +
+          " · vínculo: " +
+          html_escape(db_as_text(db_result_value(ref members, i, 4))) +
+          " · status: " +
+          html_escape(db_as_text(db_result_value(ref members, i, 5))) +
+          "</code></div>";
+      if member_uid != user_id {
+        html = html + "<form method=\"post\" action=\"/admin/platform/member/remove\">" +
+            "<input type=\"hidden\" name=\"csrf\" value=\"" + html_escape(csrf) + "\">" +
+            "<input type=\"hidden\" name=\"user_id\" value=\"" + str(member_uid) + "\">" +
+            "<button class=\"btn ghost danger\" type=\"submit\">Remover</button></form>";
+      }
+      html = html + "</li>";
+      i = i + 1;
+    }
+  }
+  html = html + "</ul><form method=\"post\" action=\"/admin/platform/member\">" +
+      "<input type=\"hidden\" name=\"csrf\" value=\"" + html_escape(csrf) + "\">" +
+      "<label>E-mail <input name=\"email\" type=\"email\" maxlength=\"320\" required></label>" +
+      "<label>Papel <select name=\"role\">" + platform_role_options(conn) +
+      "</select></label>" +
+      "<label>Vínculo <select name=\"kind\">" +
+      "<option value=\"internal\">Interno</option><option value=\"external\">Externo</option>" +
+      "<option value=\"guest\">Convidado</option></select></label>" +
+      "<button class=\"btn\" type=\"submit\">Adicionar membro</button></form></div>";
+
+  // Pending invitations and invitation creation.
+  html = html + "<div class=\"surface panel\"><h2>Convites pendentes</h2><ul class=\"admin-list\">";
+  let invites = pgf_run(conn,
+      "SELECT id, email, role_key, member_kind, expires_at FROM seedpress_tenant_invitations WHERE tenant_id = $1 AND accepted_at IS NULL AND revoked_at IS NULL ORDER BY id DESC LIMIT 50",
+      params);
+  if db_result_ok(ref invites) {
+    let ii = 0;
+    while ii < db_result_row_count(ref invites) {
+      let iid = db_as_int(db_result_value(ref invites, ii, 0));
+      let iemail = db_as_text(db_result_value(ref invites, ii, 1));
+      let irole = db_as_text(db_result_value(ref invites, ii, 2));
+      let ikind = db_as_text(db_result_value(ref invites, ii, 3));
+      let iexp = db_as_int(db_result_value(ref invites, ii, 4));
+      html = html + "<li><div><code>" + html_escape(iemail) +
+          " · papel: " + html_escape(irole) +
+          " · vínculo: " + html_escape(ikind) +
+          " · expira: " + str(iexp) + "</code></div>" +
+          "<form method=\"post\" action=\"/admin/platform/invite/revoke\">" +
+          "<input type=\"hidden\" name=\"csrf\" value=\"" + html_escape(csrf) + "\">" +
+          "<input type=\"hidden\" name=\"invitation_id\" value=\"" + str(iid) + "\">" +
+          "<button class=\"btn ghost danger\" type=\"submit\">Revogar convite</button></form></li>";
+      ii = ii + 1;
+    }
+  }
+  html = html + "</ul><form method=\"post\" action=\"/admin/platform/invite\">" +
+      "<input type=\"hidden\" name=\"csrf\" value=\"" + html_escape(csrf) + "\">" +
+      "<label>E-mail <input name=\"email\" type=\"email\" maxlength=\"320\" required></label>" +
+      "<label>Papel <select name=\"role\">" + platform_role_options(conn) +
+      "</select></label>" +
+      "<label>Vínculo <select name=\"kind\">" +
+      "<option value=\"internal\">Interno</option><option value=\"external\">Externo</option>" +
+      "<option value=\"guest\">Convidado</option></select></label>" +
+      "<button class=\"btn\" type=\"submit\">Criar convite</button></form></div>";
+
+  let qm = PLATFORM_DEFAULT_MAX_MEMBERS; let qz = PLATFORM_DEFAULT_MAX_ZONES;
+  let qr = PLATFORM_DEFAULT_MAX_RECORDS; let qrate = 0;
+  let _q = platform_quota_get(conn, tenant_id, ref qm, ref qz, ref qr, ref qrate);
+  html = html + "<div class=\"surface panel\"><h2>Quotas e rate limit da organização</h2>" +
+      "<form method=\"post\" action=\"/admin/platform/quota\">" +
+      "<input type=\"hidden\" name=\"csrf\" value=\"" + html_escape(csrf) + "\">" +
+      "<label>Máx. membros <input name=\"max_members\" inputmode=\"numeric\" value=\"" + str(qm) + "\" required></label>" +
+      "<label>Máx. zonas DNS <input name=\"max_zones\" inputmode=\"numeric\" value=\"" + str(qz) + "\" required></label>" +
+      "<label>Máx. registros/zona <input name=\"max_records_per_zone\" inputmode=\"numeric\" value=\"" + str(qr) + "\" required></label>" +
+      "<label>Requisições/minuto (0 ilimitado) <input name=\"requests_per_minute\" inputmode=\"numeric\" value=\"" + str(qrate) + "\" required></label>" +
+      "<button class=\"btn\" type=\"submit\">Salvar quotas</button></form></div>";
+
+  html = html + "<div class=\"surface panel\"><h2>Compartilhamentos (grants)</h2><ul class=\"admin-list\">";
+  let grants = pgf_run(conn,
+      "SELECT g.id, g.resource_type, g.resource_id, COALESCE(gu.email, ''), COALESCE(t.slug, ''), g.role_key, COALESCE(g.expires_at, 0) FROM seedpress_resource_grants g LEFT JOIN seedweb_users gu ON gu.id = g.grantee_user_id LEFT JOIN seedpress_tenants t ON t.id = g.grantee_tenant_id WHERE g.owner_tenant_id = $1 ORDER BY g.id DESC",
+      params);
+  if db_result_ok(ref grants) {
+    i = 0;
+    while i < db_result_row_count(ref grants) {
+      let gid = db_as_int(db_result_value(ref grants, i, 0));
+      let guser = db_as_text(db_result_value(ref grants, i, 3));
+      let gtenant = db_as_text(db_result_value(ref grants, i, 4));
+      let recipient = "usuário " + html_escape(guser);
+      if len(gtenant) > 0 { recipient = "tenant " + html_escape(gtenant); }
+      html = html + "<li><div><code>#" + str(gid) + " " +
+          html_escape(db_as_text(db_result_value(ref grants, i, 1))) +
+          " #" + str(db_as_int(db_result_value(ref grants, i, 2))) +
+          " → " + recipient + " · papel: " +
+          html_escape(db_as_text(db_result_value(ref grants, i, 5))) +
+          "</code></div><form method=\"post\" action=\"/admin/platform/grant/revoke\">" +
+          "<input type=\"hidden\" name=\"csrf\" value=\"" + html_escape(csrf) + "\">" +
+          "<input type=\"hidden\" name=\"grant_id\" value=\"" + str(gid) + "\">" +
+          "<button class=\"btn ghost danger\" type=\"submit\">Revogar</button></form></li>";
+      i = i + 1;
+    }
+  }
+  html = html + "</ul><form method=\"post\" action=\"/admin/platform/grant\">" +
+      "<input type=\"hidden\" name=\"csrf\" value=\"" + html_escape(csrf) + "\">" +
+      "<label>Tipo de recurso <select name=\"resource_type\">" +
+      "<option value=\"dns.zone\">dns.zone</option><option value=\"cms.page\">cms.page</option>" +
+      "</select></label>" +
+      "<label>ID do recurso <input name=\"resource_id\" inputmode=\"numeric\" required></label>" +
+      "<label>E-mail do destinatário <input name=\"grantee_email\" type=\"email\" maxlength=\"320\" required></label>" +
+      "<label>Papel <select name=\"role\">" + platform_role_options(conn) +
+      "</select></label>" +
+      "<button class=\"btn\" type=\"submit\">Conceder acesso</button></form></div>";
+  let style = "body{margin:0;font-family:system-ui,sans-serif;background:#f8fafc;color:#0f172a}main{max-width:960px;margin:0 auto;padding:1.5rem}.admin-head h1{margin:.2rem 0}.muted{color:#64748b}.eyebrow{text-transform:uppercase;letter-spacing:.08em;font-size:.75rem;color:#475569;margin:0}.surface{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:1rem;margin:1rem 0}.panel form,.form-card form{display:flex;flex-wrap:wrap;gap:.5rem;align-items:end}.panel label,.form-card label{display:flex;flex-direction:column;gap:.25rem;font-size:.85rem}.panel input,.panel select,.form-card input,.form-card select{padding:.45rem;border:1px solid #cbd5e1;border-radius:6px}.btn{padding:.5rem .9rem;border:1px solid #1d4ed8;border-radius:6px;background:#1d4ed8;color:#fff;cursor:pointer}.btn.ghost{background:#fff;color:#1d4ed8}.btn.danger{border-color:#b91c1c;color:#b91c1c}.badge{padding:.2rem .55rem;border-radius:999px;background:#dbeafe;color:#1d4ed8;font-size:.75rem}.badge.draft{background:#f1f5f9;color:#64748b}.admin-list{list-style:none;padding:0;margin:0 0 1rem}.admin-list li{display:flex;justify-content:space-between;gap:.75rem;align-items:center;padding:.5rem 0;border-bottom:1px solid #e2e8f0}.alert.error{background:#fee2e2;color:#991b1b;padding:.6rem;border-radius:6px}code{font-size:.82rem;color:#475569}";
+  return "<!doctype html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\">" +
+      "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
+      "<title>Plataforma · SeedPress</title><style>" + style +
+      "</style></head><body><main>" + html + "</section></main></body></html>";
+}
+
+fn platform_post_context(context: WebRequestContext, have_csrf: bool,
+    csrf: string, csrf_hash: string, ref submitted: string) -> bool {
+  if !platform_field(context.request.body, "csrf", ref submitted) {
+    return false;
+  }
+  return platform_csrf_ok(context, have_csrf, csrf, csrf_hash, submitted);
+}
+
+fn platform_parse_nonnegative(raw: string, ref value: int) -> bool {
+  value = 0;
+  if len(raw) == 0 || len(raw) > 10 { return false; }
+  let v = 0;
+  let i = 0;
+  while i < len(raw) {
+    let c = byte_at(raw, i);
+    if c < 48 || c > 57 { return false; }
+    v = v * 10 + c - 48;
+    if v > 1000000000 { return false; }
+    i = i + 1;
+  }
+  value = v;
+  return true;
+}
+
+fn platform_user_email_matches(conn: int, user_id: int, email: string) -> bool {
+  let params = List[DbValue]();
+  push(ref params, db_int(user_id));
+  push(ref params, db_text(email));
+  let result = pgf_run(conn,
+      "SELECT 1 FROM seedweb_users WHERE id = $1 AND is_active = 1 AND lower(email) = lower($2) LIMIT 1",
+      params);
+  return db_result_ok(ref result) && db_result_row_count(ref result) == 1;
+}
+
+fn platform_invitation_page(token: string, csrf: string, tenant_name: string,
+    email: string, role_key: string, member_kind: string, expires_at: int,
+    error: string) -> string {
+  let style = "body{margin:0;font-family:system-ui,sans-serif;background:#f8fafc;color:#0f172a}main{max-width:640px;margin:3rem auto;padding:1.5rem}.card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:1.5rem}.muted{color:#64748b}.alert.error{background:#fee2e2;color:#991b1b;padding:.6rem;border-radius:6px}.btn{padding:.55rem 1rem;border:1px solid #1d4ed8;border-radius:6px;background:#1d4ed8;color:#fff;cursor:pointer}";
+  let inner = "<div class=\"card\"><p class=\"muted\">Convite de organização</p><h1>Aceitar convite</h1>" +
+      "<p>Organização: <strong>" + html_escape(tenant_name) +
+      "</strong></p><p>E-mail convidado: <code>" + html_escape(email) +
+      "</code></p><p>Papel: <strong>" + html_escape(role_key) +
+      "</strong> · vínculo: " + html_escape(member_kind) +
+      " · expira em epoch " + str(expires_at) + "</p>";
+  if len(error) > 0 {
+    inner = inner + "<p class=\"alert error\">" + html_escape(error) + "</p>";
+  }
+  inner = inner + "<form method=\"post\" action=\"/invite/" +
+      html_escape(token) + "\">" +
+      "<input type=\"hidden\" name=\"csrf\" value=\"" + html_escape(csrf) + "\">" +
+      "<button class=\"btn\" type=\"submit\">Aceitar convite</button></form>" +
+      "<p class=\"muted\"><a href=\"/\">Voltar</a></p></div>";
+  return "<!doctype html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\">" +
+      "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
+      "<title>Convite · SeedPress</title><style>" + style +
+      "</style></head><body><main>" + inner + "</main></body></html>";
+}
+
+fn platform_invitation_error_page(message: string) -> string {
+  let style = "body{margin:0;font-family:system-ui,sans-serif;background:#f8fafc;color:#0f172a}main{max-width:640px;margin:3rem auto;padding:1.5rem}.card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:1.5rem}.alert.error{background:#fee2e2;color:#991b1b;padding:.6rem;border-radius:6px}";
+  return "<!doctype html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\">" +
+      "<title>Convite · SeedPress</title><style>" + style +
+      "</style></head><body><main><div class=\"card\"><h1>Convite indisponível</h1><p class=\"alert error\">" +
+      html_escape(message) + "</p><p><a href=\"/\">Voltar</a></p></div></main></body></html>";
+}
+
+pub fn platform_handle(handler: string, context: WebRequestContext,
+    conn: int, signed_in: bool, have_csrf: bool, csrf: string,
+    csrf_hash: string, user_id: int, tenant_id: int) -> PlatformReply {
+  let invitation_route = handler == "platform.invite" ||
+      handler == "platform.invite.accept";
+  if !signed_in {
+    if invitation_route {
+      return platform_redirect_reply("/login", "", "", 0);
+    }
+    return platform_reply(403, "Forbidden", "Forbidden");
+  }
+  let now = time_now_seconds();
+  if invitation_route {
+    let token = web_framework_request_parameter(context, "token");
+    let iid = 0; let tid = 0; let email = ""; let role_key = ""; let kind = "";
+    let expires = 0; let accepted = 0; let revoked = 0; let creator = 0;
+    if !platform_invite_lookup(conn, token, ref iid, ref tid, ref email,
+        ref role_key, ref kind, ref expires, ref accepted, ref revoked,
+        ref creator) {
+      return platform_reply(404, "Not Found",
+          platform_invitation_error_page("Convite não encontrado."));
+    }
+    if handler == "platform.invite" {
+      if revoked > 0 {
+        return platform_reply(410, "Gone",
+            platform_invitation_error_page("Convite revogado."));
+      }
+      if accepted > 0 {
+        return platform_reply(410, "Gone",
+            platform_invitation_error_page("Convite já aceito."));
+      }
+      if expires <= now {
+        return platform_reply(410, "Gone",
+            platform_invitation_error_page("Convite expirado."));
+      }
+      if !platform_user_email_matches(conn, user_id, email) {
+        return platform_reply(403, "Forbidden",
+            platform_invitation_error_page("Este convite pertence a outro e-mail."));
+      }
+      return platform_reply(200, "OK",
+          platform_invitation_page(token, csrf,
+              platform_tenant_name(conn, tid), email, role_key, kind,
+              expires, ""));
+    }
+    let submitted = "";
+    if !platform_post_context(context, have_csrf, csrf, csrf_hash,
+        ref submitted) {
+      return platform_reply(403, "Forbidden", "Forbidden");
+    }
+    let inv_tid = 0; let inv_id = 0;
+    match platform_invite_accept(conn, token, user_id, now, ref inv_tid,
+        ref inv_id) {
+      Result.Err(error) => {
+        return platform_reply(422, "Unprocessable Entity",
+            platform_invitation_page(token, csrf,
+                platform_tenant_name(conn, tid), email, role_key, kind,
+                expires, "Falha ao aceitar: " + error));
+      }
+      Result.Ok(done) => { }
+    }
+    let _audit = platform_audit(conn, user_id, tenant_id, inv_tid,
+        "invite.accept", "invitation", inv_id, email);
+    let body = "<!doctype html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\">" +
+        "<title>Convite aceito · SeedPress</title></head><body><main>" +
+        "<h1>Convite aceito</h1><p>Você agora é membro da organização " +
+        html_escape(platform_tenant_name(conn, inv_tid)) +
+        ".</p><p><a href=\"/\">Continuar</a></p></main></body></html>";
+    return PlatformReply { status: 200, reason: "OK",
+        content_type: "text/html; charset=utf-8", body: body, redirect: "",
+        cookie_name: "seedpress_tenant", cookie_value: str(inv_tid),
+        cookie_ttl: 2592000 };
+  }
+  if handler == "platform.admin" {
+    let inv = "";
+    if web_framework_request_query_parameter(context, "invite", ref inv) != 1 {
+      inv = "";
+    }
+    if len(inv) > 256 { inv = ""; }
+    return platform_reply(200, "OK",
+        platform_admin_page_with_invite(conn, csrf, tenant_id, user_id, "",
+            inv));
+  }
+  let submitted = "";
+  if handler != "platform.tenant.select" {
+    if !platform_post_context(context, have_csrf, csrf, csrf_hash,
+        ref submitted) {
+      return platform_reply(403, "Forbidden", "Forbidden");
+    }
+  }
+  if handler == "platform.tenant.select" {
+    if !platform_field(context.request.body, "csrf", ref submitted) ||
+       !platform_csrf_ok(context, have_csrf, csrf, csrf_hash, submitted) {
+      return platform_reply(403, "Forbidden", "Forbidden");
+    }
+    let raw = "";
+    let wanted = 0;
+    if !platform_field(context.request.body, "tenant_id", ref raw) ||
+       !platform_parse_positive(raw, ref wanted) ||
+       !platform_tenant_accessible(conn, user_id, wanted) {
+      return platform_reply(422, "Unprocessable Entity",
+          platform_admin_page(conn, csrf, tenant_id, user_id,
+              "Organização inválida ou sem acesso."));
+    }
+    return platform_redirect_reply("/admin/platform", "seedpress_tenant",
+        str(wanted), 2592000);
+  }
+  if handler == "platform.tenant.create" {
+    let slug = ""; let name = ""; let kind = "";
+    if !platform_field(context.request.body, "slug", ref slug) ||
+       !platform_field(context.request.body, "name", ref name) ||
+       !platform_field(context.request.body, "kind", ref kind) {
+      return platform_reply(422, "Unprocessable Entity",
+          platform_admin_page(conn, csrf, tenant_id, user_id,
+              "Preencha slug, nome e tipo."));
+    }
+    let new_id = 0;
+    match platform_tenant_create(conn, slug, name, kind, user_id, now,
+        ref new_id) {
+      Result.Err(error) => {
+        return platform_reply(422, "Unprocessable Entity",
+            platform_admin_page(conn, csrf, tenant_id, user_id,
+                "Falha ao criar organização: " + error));
+      }
+      Result.Ok(ok) => { }
+    }
+    let _audit = platform_audit(conn, user_id, tenant_id, new_id,
+        "tenant.create", "tenant", new_id, slug);
+    return platform_redirect_reply("/admin/platform", "", "", 0);
+  }
+  if handler == "platform.module.set" {
+    let module_key = ""; let raw_enabled = "";
+    if !platform_field(context.request.body, "module", ref module_key) ||
+       !platform_field(context.request.body, "enabled", ref raw_enabled) ||
+       (raw_enabled != "0" && raw_enabled != "1") {
+      return platform_reply(422, "Unprocessable Entity",
+          platform_admin_page(conn, csrf, tenant_id, user_id,
+              "Módulo inválido."));
+    }
+    if module_key != "cms" && module_key != "dns" {
+      return platform_reply(422, "Unprocessable Entity",
+          platform_admin_page(conn, csrf, tenant_id, user_id,
+              "Módulo não disponível."));
+    }
+    let enabled = raw_enabled == "1";
+    match platform_module_set(conn, tenant_id, module_key, enabled, user_id,
+        now) {
+      Result.Err(error) => {
+        return platform_reply(422, "Unprocessable Entity",
+            platform_admin_page(conn, csrf, tenant_id, user_id,
+                "Falha ao alterar módulo: " + error));
+      }
+      Result.Ok(ok) => { }
+    }
+    let _audit = platform_audit(conn, user_id, tenant_id, tenant_id,
+        "module.set", "module", 0, module_key + "=" + raw_enabled);
+    return platform_redirect_reply("/admin/platform", "", "", 0);
+  }
+  if handler == "platform.member.add" {
+    let email = ""; let role = ""; let kind = "";
+    if !platform_field(context.request.body, "email", ref email) ||
+       !platform_field(context.request.body, "role", ref role) ||
+       !platform_field(context.request.body, "kind", ref kind) ||
+       !platform_member_kind_valid(kind) || !platform_role_exists(conn, role) {
+      return platform_reply(422, "Unprocessable Entity",
+          platform_admin_page(conn, csrf, tenant_id, user_id,
+              "Dados de membro inválidos."));
+    }
+    let target_id = 0;
+    if !platform_email_user(conn, email, ref target_id) {
+      return platform_reply(422, "Unprocessable Entity",
+          platform_admin_page(conn, csrf, tenant_id, user_id,
+              "Usuário não encontrado."));
+    }
+    match platform_tenant_add_member(conn, tenant_id, target_id, role, kind,
+        "active", user_id, now) {
+      Result.Err(error) => {
+        return platform_reply(422, "Unprocessable Entity",
+            platform_admin_page(conn, csrf, tenant_id, user_id,
+                "Falha ao adicionar membro: " + error));
+      }
+      Result.Ok(ok) => { }
+    }
+    let _audit = platform_audit(conn, user_id, tenant_id, tenant_id,
+        "member.add", "user", target_id, email + ":" + role + ":" + kind);
+    return platform_redirect_reply("/admin/platform", "", "", 0);
+  }
+  if handler == "platform.member.remove" {
+    let raw = "";
+    let target_id = 0;
+    if !platform_field(context.request.body, "user_id", ref raw) ||
+       !platform_parse_positive(raw, ref target_id) || target_id == user_id {
+      return platform_reply(422, "Unprocessable Entity",
+          platform_admin_page(conn, csrf, tenant_id, user_id,
+              "Membro inválido para remoção."));
+    }
+    let removed = false;
+    match platform_tenant_remove_member(conn, tenant_id, target_id) {
+      Result.Err(error) => {
+        return platform_reply(422, "Unprocessable Entity",
+            platform_admin_page(conn, csrf, tenant_id, user_id,
+                "Falha ao remover membro: " + error));
+      }
+      Result.Ok(ok) => { removed = ok; }
+    }
+    if !removed {
+      return platform_reply(404, "Not Found",
+          platform_admin_page(conn, csrf, tenant_id, user_id,
+              "Membro não encontrado."));
+    }
+    let _audit = platform_audit(conn, user_id, tenant_id, tenant_id,
+        "member.remove", "user", target_id, "");
+    return platform_redirect_reply("/admin/platform", "", "", 0);
+  }
+  if handler == "platform.grant.add" {
+    let rtype = ""; let raw_id = ""; let email = ""; let role = "";
+    let rid = 0;
+    if !platform_field(context.request.body, "resource_type", ref rtype) ||
+       !platform_field(context.request.body, "resource_id", ref raw_id) ||
+       !platform_field(context.request.body, "grantee_email", ref email) ||
+       !platform_field(context.request.body, "role", ref role) ||
+       !platform_parse_positive(raw_id, ref rid) ||
+       !platform_role_exists(conn, role) {
+      return platform_reply(422, "Unprocessable Entity",
+          platform_admin_page(conn, csrf, tenant_id, user_id,
+              "Dados de compartilhamento inválidos."));
+    }
+    let target_id = 0;
+    if !platform_email_user(conn, email, ref target_id) {
+      return platform_reply(422, "Unprocessable Entity",
+          platform_admin_page(conn, csrf, tenant_id, user_id,
+              "Usuário destinatário não encontrado."));
+    }
+    let grant_id = 0;
+    match platform_resource_grant_add(conn, tenant_id, rtype, rid, 0,
+        target_id, role, 0, user_id, now, ref grant_id) {
+      Result.Err(error) => {
+        return platform_reply(422, "Unprocessable Entity",
+            platform_admin_page(conn, csrf, tenant_id, user_id,
+                "Falha ao conceder acesso: " + error));
+      }
+      Result.Ok(ok) => { }
+    }
+    let _audit = platform_audit(conn, user_id, tenant_id, tenant_id,
+        "grant.add", rtype, rid, email + ":" + role);
+    return platform_redirect_reply("/admin/platform", "", "", 0);
+  }
+  if handler == "platform.grant.revoke" {
+    let raw = "";
+    let grant_id = 0;
+    if !platform_field(context.request.body, "grant_id", ref raw) ||
+       !platform_parse_positive(raw, ref grant_id) {
+      return platform_reply(422, "Unprocessable Entity",
+          platform_admin_page(conn, csrf, tenant_id, user_id,
+              "Compartilhamento inválido."));
+    }
+    let revoked = false;
+    match platform_resource_grant_revoke(conn, tenant_id, grant_id) {
+      Result.Err(error) => {
+        return platform_reply(422, "Unprocessable Entity",
+            platform_admin_page(conn, csrf, tenant_id, user_id,
+                "Falha ao revogar acesso: " + error));
+      }
+      Result.Ok(ok) => { revoked = ok; }
+    }
+    if !revoked {
+      return platform_reply(404, "Not Found",
+          platform_admin_page(conn, csrf, tenant_id, user_id,
+              "Compartilhamento não encontrado."));
+    }
+    let _audit = platform_audit(conn, user_id, tenant_id, tenant_id,
+        "grant.revoke", "grant", grant_id, "");
+    return platform_redirect_reply("/admin/platform", "", "", 0);
+  }
+  if handler == "platform.invite.create" {
+    let email = ""; let role = ""; let kind = "";
+    if !platform_field(context.request.body, "email", ref email) ||
+       !platform_field(context.request.body, "role", ref role) ||
+       !platform_field(context.request.body, "kind", ref kind) ||
+       !platform_member_kind_valid(kind) || !platform_role_exists(conn, role) {
+      return platform_reply(422, "Unprocessable Entity",
+          platform_admin_page(conn, csrf, tenant_id, user_id,
+              "Dados de convite inválidos."));
+    }
+    let token = ""; let invite_id = 0;
+    match platform_invite_create(conn, tenant_id, email, role, kind, user_id,
+        now, ref token, ref invite_id) {
+      Result.Err(error) => {
+        return platform_reply(422, "Unprocessable Entity",
+            platform_admin_page(conn, csrf, tenant_id, user_id,
+                "Falha ao criar convite: " + error));
+      }
+      Result.Ok(done) => { }
+    }
+    let detail = email + ":" + role + ":" + kind;
+    if len(detail) > 200 { detail = detail[0..200]; }
+    let _audit = platform_audit(conn, user_id, tenant_id, tenant_id,
+        "invite.create", "invitation", invite_id, detail);
+    return platform_redirect_reply("/admin/platform?invite=" + token, "",
+        "", 0);
+  }
+  if handler == "platform.invite.revoke" {
+    let raw = ""; let invite_id = 0;
+    if !platform_field(context.request.body, "invitation_id", ref raw) ||
+       !platform_parse_positive(raw, ref invite_id) {
+      return platform_reply(422, "Unprocessable Entity",
+          platform_admin_page(conn, csrf, tenant_id, user_id,
+              "Convite inválido."));
+    }
+    let revoked = false;
+    match platform_invite_revoke(conn, tenant_id, invite_id, now) {
+      Result.Err(error) => {
+        return platform_reply(422, "Unprocessable Entity",
+            platform_admin_page(conn, csrf, tenant_id, user_id,
+                "Falha ao revogar convite: " + error));
+      }
+      Result.Ok(ok) => { revoked = ok; }
+    }
+    if !revoked {
+      return platform_reply(404, "Not Found",
+          platform_admin_page(conn, csrf, tenant_id, user_id,
+              "Convite não encontrado."));
+    }
+    let _audit = platform_audit(conn, user_id, tenant_id, tenant_id,
+        "invite.revoke", "invitation", invite_id, "");
+    return platform_redirect_reply("/admin/platform", "", "", 0);
+  }
+  if handler == "platform.quota.set" {
+    let rm = ""; let rz = ""; let rr = ""; let rrate = "";
+    let qm = 0; let qz = 0; let qr = 0; let qrate = 0;
+    if !platform_field(context.request.body, "max_members", ref rm) ||
+       !platform_field(context.request.body, "max_zones", ref rz) ||
+       !platform_field(context.request.body, "max_records_per_zone", ref rr) ||
+       !platform_field(context.request.body, "requests_per_minute", ref rrate) ||
+       !platform_parse_nonnegative(rm, ref qm) ||
+       !platform_parse_nonnegative(rz, ref qz) ||
+       !platform_parse_nonnegative(rr, ref qr) ||
+       !platform_parse_nonnegative(rrate, ref qrate) {
+      return platform_reply(422, "Unprocessable Entity",
+          platform_admin_page(conn, csrf, tenant_id, user_id,
+              "Quotas inválidas."));
+    }
+    if !platform_quota_set(conn, tenant_id, qm, qz, qr, qrate, now) {
+      return platform_reply(503, "Service Unavailable",
+          platform_admin_page(conn, csrf, tenant_id, user_id,
+              "Falha ao salvar quotas."));
+    }
+    let _audit = platform_audit(conn, user_id, tenant_id, tenant_id,
+        "quota.set", "quota", tenant_id,
+        str(qm) + " " + str(qz) + " " + str(qr) + " " + str(qrate));
+    return platform_redirect_reply("/admin/platform", "", "", 0);
+  }
+  return platform_reply(404, "Not Found", "Not found");
+}

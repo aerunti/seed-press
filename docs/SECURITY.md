@@ -146,11 +146,13 @@ Implemented and reviewed together with the 0.2 P0 features:
    `/reset-password` form uses the one-time capability token instead of a CSRF
    token; keep tokens secret and short-lived.
 5. **Uploads/media**: magic-byte allowlist (images/PDF), 500 KB cap, random
-   names and CSP are in place, but there is no antivirus/malware scanner, no
-   image re-encoding/dimension limit (decompression bombs possible within the
-   size cap), no S3/object storage or cleanup of orphan files if a DB insert
-   fails after write. PDFs render in-browser; consider forcing attachment or
-   separate origin in higher-risk deployments.
+   names and CSP are in place, but there is no antivirus/malware scanner and
+   no image re-encoding/dimension limit (decompression bombs possible within
+   the size cap). Local and S3-compatible object storage are supported;
+   DB-insert failure after object write triggers best-effort object deletion,
+   while object-delete failures after a committed DB delete are logged and may
+   leave an orphan object for operator cleanup. PDFs render in-browser;
+   consider forcing attachment or separate origin in higher-risk deployments.
 6. **Body limit**: default `HTTP_MAX_BODY_BYTES` (64 KiB) is smaller than the
    CMS `body` limit of 100 KB; large content may be rejected by the HTTP
    limit. Adjust both limits deliberately in production.
@@ -413,3 +415,138 @@ curl -sS -D - -o /dev/null http://127.0.0.1:8081/admin
 Checklist for new changes: route authorization, CSRF on POST, output escaping/
 URL allowlist, parameterized SQL, input limits, no secrets in logs/argv/repo,
 and updating this document.
+
+
+## Platform tenancy / scoped RBAC (2026-12-18)
+
+- Tenant isolation is enforced twice for CMS tables: mandatory explicit
+  `tenant_id = seedpress_tenant_id()` predicates in SQL (covers superuser
+  connections) and PostgreSQL FORCE RLS policies (defense-in-depth for
+  non-superuser runtime roles; `tools/platform-test.sd` uses a non-superuser
+  role). Direct raw SQL outside application helpers defaults to tenant `1`.
+- Authorization combines active user, accessible tenant, tenant module
+  enablement, tenant/legacy role permission and unexpired resource grant via
+  `platform_authz_can`; sibling resource ids and expired/revoked grants are
+  denied. `seedpress_tenant` cookie values that are malformed, duplicated or
+  name an inaccessible tenant fail closed (`403`).
+- All `/admin/platform` POSTs validate session, CSRF double-submit and
+  `application/x-www-form-urlencoded`; grant/member/module changes are audited
+  with actor/resource tenant columns and cross-tenant shared reads are audited
+  under the owner tenant.
+- Shared page route `/shared/cms/page/:id` requires sign-in, checks an
+  unexpired grant plus `platform_authz_can`, requires the owner tenant's `cms`
+  module enabled, only serves published non-deleted pages, and never exposes
+  owner-tenant context after restoring the caller's tenant GUC.
+- Tenant-scoped settings/theme/plugin/analytics behavior no longer relies on
+  process-global mutable env (except fixed base CSP) to avoid cross-request
+  races under the 32 worker tasks; public HTML cache remains cookie-less
+  default-tenant only and stores an owner-computed CSP sidecar with cache
+  prune covering both `.html` and `.csp`.
+- Residual: DNS control API local bounded read hardening is tracked in Phase 6
+  notes; external audit is a manual owner gate.
+
+
+## DNS module / dns-auth control API (2026-12-18)
+
+- `dns-auth` control API binds only to a validated loopback `admin_listen`
+  address and requires `Authorization: Bearer admin_token` (16..512 printable
+  bytes) on `/api/v1/*`; missing/invalid token returns `401`, missing token
+  disables the API. Requests are bounded to 16 KiB head/body with a 200 ms
+  read timeout and 250 ms write timeout. `/metrics` remains unauthenticated on
+  the loopback port as before.
+- Record mutations accept only A/AAAA/NS/CNAME/PTR/MX/TXT/SRV/CAA/DS, reject
+  SOA/generated DNSSEC/ANY types, enforce in-zone names, validate rdata via
+  the DNS wire encoder, reject CNAME conflicts/apex CNAME, and reject
+  secondary/non-writable zones (`409`). Persistence uses temp+rename for files
+  and the existing transaction/atomic SQLite/LMDB helpers; worker reload uses
+  the existing marker state; packet cache is cleared, SOA serial bumped and
+  NOTIFY sent in single-worker mode.
+- SeedPress's control client only connects to loopback `127.x.x.x`, uses a
+  bounded 2.5 s HTTP timeout, escapes/bounds all JSON fields and never stores
+  records locally (no shadow table). `/app/dns` routes require the `dns`
+  module enabled for the active tenant plus `dns.*` permissions and
+  `platform_authz_can` resource checks; all POSTs are CSRF/type validated.
+- `/shared/dns*` routes (platform-owned, signed-in only) resolve only explicit
+  unexpired grants, require the owner tenant's `dns` module enabled/status
+  active, deny sibling zones with `404`, allow writes only with a grant role
+  carrying `dns.record.write`, and audit cross-tenant reads/mutations under
+  the owner tenant. Disabling `dns` hides routes/shared views while preserving
+  metadata.
+- Residual: DNS control API request handling reads one bounded request
+  inline in the auth loop (loopback-only, 200 ms bound); local DoS/partial-read
+  hardening remains tracked, and external audit is a manual owner/user gate.
+
+
+## Phase 6 hardening (2026-12-18)
+
+- Quotas/rate limits: `seedpress_tenant_quotas` defaults and per-tenant
+  overrides; global `max_tenants`; member/invite/accept checks; DNS
+  zone/record checks (SOA/apex NS excluded from record count; replace of an
+  existing RRset allowed at limit); fixed-window per-tenant DB counter with
+  atomic upsert and `429`/`Retry-After`. Default rate limit is 0 (disabled)
+  so existing deployments/load gates are unchanged; anonymous file-cache hits
+  do not enter the DB dispatch path and are not counted.
+- Invitations: generated 64-hex token shown once to admin; DB stores only its
+  SHA-256 hash; 7-day expiry, revocation timestamp, single acceptance enforced
+  transactionally (`accepted_at ... WHERE accepted_at IS NULL AND revoked_at IS
+  NULL AND expires_at > now`), active-user e-mail match, CSRF on accept,
+  token never logged; `invite.create`/`invite.accept`/`invite.revoke` audited.
+- Audit retention uses `platform_audit_prune(tenant_id, before)` with explicit
+  tenant filter; backed by multi-tenant row-isolation test.
+- Backup drill now inserts/restores 54 pages across two tenants, per-tenant
+  settings, audit rows and DNS metadata; checks exact multi-tenant state
+  after restore. SQLite/LMDB control API persistence covered in seed-dns
+  `tests/integration.sd` (add/delete across HUP reload).
+- **Manual external security audit gate (owner)**: authorization bypass/IDOR,
+  cross-tenant cache/session confusion and external portal permissions must be
+  reviewed by an external auditor before any stable release; this codebase
+  cannot self-close that gate. Residual local DoS risk on the loopback DNS
+  control request read (bounded 200 ms) remains documented.
+
+
+## S3 media storage security (2026-12-18)
+
+- S3 access uses the vendored pure-Seed SigV4 client (`src/s3`); HTTPS is the
+  default and requires a configured PEM trust anchor (`SEEDPRESS_S3_CA_FILE`,
+  default `data/s3-ca.pem`). Plain HTTP (`SEEDPRESS_S3_TLS=0`/`http://`) is
+  refused unless the endpoint is loopback, preventing credential/object
+  leakage in tests only.
+- Access/secret keys are read from env or `_FILE` single-line secret paths
+  with length/printability checks; they are never written to PostgreSQL,
+  templates, URLs, prompt output or logs. Bucket names, region, endpoint and
+  prefix are strictly validated; prefix keys cannot contain `..` or path
+  separators for stored names. Buckets must remain private—`/media/:name`
+  continues tenant/auth DB lookup and stored MIME + `nosniff`, not public
+  bucket URLs.
+- Upload limits/magic-byte validation remain unchanged. On DB insert failure
+  after object write, the object is deleted best-effort; delete failures after
+  DB removal are logged (orphan object possible). Backup/restore includes S3
+  objects under the configured prefix and re-uploads them in S3 mode; local
+  objects are not migrated automatically when switching backends.
+- Residual: external security audit is still the manual owner gate; no
+  antivirus/image re-encoding; existing local media migration to S3 is manual.
+
+
+## Tenancy/isolation fix round (2026-12-18)
+
+- Global user administration (`/admin/users`: global users, roles, status,
+  session revoke, 2FA reset, reset links) now requires `cms.users` **and**
+  platform authority over tenant `1`; a tenant admin can no longer manage
+  accounts from another tenant. Covered by smoke (tenant admin gets `403`).
+- Internal analytics are per tenant (`<base>.t<id>` for tenant != 1) so a
+  tenant dashboard/export/compaction cannot read another tenant's paths or
+  referrers; smoke asserts tenant pageviews do not land in the base log.
+- Theme packages are stored per tenant (`themes/tenant-<id>/`) while
+  activation stays tenant-scoped; smoke asserts an uploaded tenant theme is
+  not visible to tenant 1.
+- Shared CMS page media is inlined as data URIs in owner context instead of
+  leaving `/media/` URLs that would be resolved under the caller's tenant;
+  smoke verifies inlining and absence of the tenant media URL.
+- `dns-auth` control API refuses mutations of offline-signed zones (stale
+  RRSIG/NSEC would make answers bogus) and refuses apex NS deletion; both are
+  covered by `seed-dns/tests/integration.sd`, together with malformed JSON,
+  SOA edits and CNAME conflicts.
+- S3 backup now continues until the listing is complete (high safety bound)
+  instead of silently stopping after 100 pages. The vendored dependency store
+  limit was raised to 8 MiB upstream so `seed pkg verify`/`tools/build.sd`
+  pass on this checkout; `seed.lock` is tool-generated again.

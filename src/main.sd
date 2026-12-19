@@ -9,6 +9,9 @@ import "web_template/src/web_template.sd";
 import "modules/identity.sd";
 import "modules/operations.sd";
 import "modules/cms.sd";
+import "modules/platform.sd";
+import "modules/platform_admin.sd";
+import "modules/dns.sd";
 import "modules/plugins.sd";
 const AUTH_TTL = 28800;
 const AUTH_SERVER_MAX_WORKERS = 32;
@@ -443,7 +446,7 @@ fn oidc_callback(db: int, request: HttpRequest, secure: bool,
 }
 
 fn auth_server_nav_html(registry: WebModuleRegistry,
-    grants: List[string]) -> string {
+    grants: List[string], conn: int, tenant_id: int) -> string {
   let order = List[int]();
   if !web_framework_registry_navigation_order(registry, ref order) {
     return "";
@@ -452,7 +455,8 @@ fn auth_server_nav_html(registry: WebModuleRegistry,
   let i = 0;
   while i < len(order) {
     let index = get(ref order, i);
-    if web_framework_registry_navigation_authorized(registry, index, grants) {
+    if platform_navigation_authorized(registry, index, grants, conn,
+        tenant_id) {
       let key = web_framework_registry_navigation_label(registry, index);
       let label = key;
       if key == "nav.home" { label = "Início"; }
@@ -526,8 +530,10 @@ fn handle(db: int, secure: bool, trusted_proxy: string,
   http_header_add(ref headers, "X-Content-Type-Options", "nosniff");
   http_header_add(ref headers, "X-Frame-Options", "DENY");
   http_header_add(ref headers, "Referrer-Policy", "strict-origin-when-cross-origin");
-  http_header_add(ref headers, "Content-Security-Policy", cms_security_csp());
-  if !http_request_ok(request) { status = 400; reason = "Bad Request"; body = "Bad request"; }
+  if !http_request_ok(request) {
+    http_header_add(ref headers, "Content-Security-Policy", cms_security_csp_for(0));
+    status = 400; reason = "Bad Request"; body = "Bad request";
+  }
   else {
     let cookies = http_header_value(request.headers, "cookie");
     let session = ""; let csrf = "";
@@ -543,17 +549,51 @@ fn handle(db: int, secure: bool, trusted_proxy: string,
       }
     }
     let grants = List[string]();
+    let tenant_id = PLATFORM_DEFAULT_TENANT_ID;
+    let tenant_denied = false;
     if signed_in {
-      match web_auth_postgres_libpq_user_permissions(db, user_id, ref grants) {
-        Result.Ok(loaded) => { }
-        Result.Err(error) => { signed_in = false; }
+      if !platform_resolve_request_tenant(db, true, user_id, cookies,
+          ref tenant_id) {
+        tenant_denied = true;
+      } else {
+        match platform_user_permissions(db, user_id, tenant_id, ref grants) {
+          Result.Ok(loaded) => { }
+          Result.Err(error) => { signed_in = false; }
+        }
       }
     }
-    if signed_in {
+    if signed_in && !tenant_denied {
       web_framework_request_set_identity(ref context, user_id);
     }
-    let route_status = web_framework_registry_request_resolve(ref context,
-        registry, grants);
+    if db != 0 && !tenant_denied {
+      if !platform_set_session_tenant(db, tenant_id) {
+        tenant_denied = true;
+      }
+    }
+    if db != 0 && tenant_denied {
+      // A pooled connection may still carry the previous request's tenant;
+      // denied requests get no tenant context at all.
+      let _reset = pgf_exec(db, "RESET seedpress.tenant_id");
+    }
+    let rate_limited = false;
+    if db != 0 && !tenant_denied && request_path != "/health/live" &&
+       request_path != "/health/ready" {
+      if !platform_rate_limit_allow(db, tenant_id, time_now_seconds()) {
+        rate_limited = true;
+      }
+    }
+    let csp = cms_security_csp_for(0);
+    if db != 0 && !tenant_denied { csp = cms_security_csp_for(db); }
+    http_header_add(ref headers, "Content-Security-Policy", csp);
+    let route_status = 0;
+    if tenant_denied {
+      route_status = 403;
+    } else if rate_limited {
+      route_status = 429;
+    } else {
+      route_status = platform_registry_request_resolve(ref context,
+          registry, grants, db, tenant_id);
+    }
     let route = context.route_index;
     if route >= 0 {
       log_route = context.handler;
@@ -564,7 +604,11 @@ fn handle(db: int, secure: bool, trusted_proxy: string,
         log_route = get(ref registry.route_handlers, denied_index);
       }
     }
-    if route_status == 400 {
+    if route_status == 429 {
+      status = 429; reason = "Too Many Requests";
+      content_type = "text/plain; charset=utf-8"; body = "Too many requests";
+      http_header_add(ref headers, "Retry-After", "60");
+    } else if route_status == 400 {
       status = 400; reason = "Bad Request"; body = "Bad request";
     } else if route_status == 404 {
       status = 404; reason = "Not Found"; body = "Not found";
@@ -579,7 +623,7 @@ fn handle(db: int, secure: bool, trusted_proxy: string,
       let handler = context.handler;
       if cms_handler_known(handler) {
         let cms_result = cms_handle(handler, context, db, signed_in,
-            have_csrf, csrf, csrf_hash);
+            have_csrf, csrf, csrf_hash, tenant_id);
         status = cms_result.status; reason = cms_result.reason;
         content_type = cms_result.content_type; body = cms_result.body;
         if cms_result.redirect != "" {
@@ -588,6 +632,35 @@ fn handle(db: int, secure: bool, trusted_proxy: string,
         if len(cms_result.cookie_name) > 0 {
           set_cookie(ref headers, cms_result.cookie_name, cms_result.cookie_value,
               cms_result.cookie_ttl, secure);
+        }
+      } else if dns_handler_known(handler) {
+        let dns_result = dns_handle(handler, context, db, signed_in,
+            have_csrf, csrf, csrf_hash, user_id, tenant_id);
+        status = dns_result.status; reason = dns_result.reason;
+        content_type = dns_result.content_type; body = dns_result.body;
+        if dns_result.redirect != "" {
+          http_header_add(ref headers, "Location", dns_result.redirect);
+        }
+        if len(dns_result.cookie_name) > 0 {
+          set_cookie(ref headers, dns_result.cookie_name,
+              dns_result.cookie_value, dns_result.cookie_ttl, secure);
+        }
+      } else if platform_handler_known(handler) {
+        let platform_result = platform_handle(handler, context, db, signed_in,
+            have_csrf, csrf, csrf_hash, user_id, tenant_id);
+        status = platform_result.status; reason = platform_result.reason;
+        content_type = platform_result.content_type; body = platform_result.body;
+        if platform_result.redirect != "" {
+          http_header_add(ref headers, "Location", platform_result.redirect);
+        }
+        if len(platform_result.cookie_name) > 0 {
+          set_cookie(ref headers, platform_result.cookie_name,
+              platform_result.cookie_value, platform_result.cookie_ttl, secure);
+        }
+        if handler == "platform.module.set" && platform_result.status == 303 {
+          // Optional-module activation changes which routes may be served;
+          // the anonymous HTML cache must not outlive that decision.
+          cms_cache_invalidate();
         }
       } else if handler == "health.live" {
         content_type = "application/json; charset=utf-8";
@@ -901,21 +974,21 @@ fn handle(db: int, secure: bool, trusted_proxy: string,
             logout_form = "<form method=post action=/logout><input type=hidden name=csrf value=" + csrf + "><button>Sair</button></form>";
           }
           body = "<html lang=pt-BR><h1>SeedWeb</h1>" +
-              auth_server_nav_html(registry, grants) + logout_form + "</html>";
+              auth_server_nav_html(registry, grants, db, tenant_id) + logout_form + "</html>";
         } else { body = "<html lang=pt-BR><h1>SeedWeb</h1><a href=/login>Entrar</a></html>"; }
       }
     }
   }
   if db != 0 && status == 200 && cms_starts_with(content_type, "text/html") {
-    body = plugins_filter_public_html(request_path, body);
+    body = plugins_filter_public_html(db, request_path, body);
   }
   let response = http_response_headers(status, reason, content_type, headers, body, false);
   match http_write_all_with_timeout(ref socket, response, write_timeout_ms) {
     Result.Ok(sent) => { }
     Result.Err(error) => { }
   }
-  cms_public_cache_store(request, status, content_type, body);
-  cms_analytics_record(request, status);
+  cms_public_cache_store(db, request, status, content_type, body);
+  cms_analytics_record(tenant_id, request, status);
   print(web_framework_request_log_json(request_id, request.method,
       log_route, status));
   close(socket);
@@ -1069,6 +1142,16 @@ fn auth_server_apply_migrations(db: int) -> Result[bool, string] {
       ref statement_counts, ref migration_statements) {
     return Result.Err("module migration registration failed");
   }
+  if !platform_migrations_register(ref migration_names,
+      ref migration_versions, ref migration_keys, ref statement_starts,
+      ref statement_counts, ref migration_statements) {
+    return Result.Err("platform migration registration failed");
+  }
+  if !dns_migrations_register(ref migration_names,
+      ref migration_versions, ref migration_keys, ref statement_starts,
+      ref statement_counts, ref migration_statements) {
+    return Result.Err("dns migration registration failed");
+  }
   match web_modules_postgres_libpq_migrate(db, module_order,
       migration_names, migration_versions, migration_keys, statement_starts,
       statement_counts, migration_statements, time_now_seconds()) {
@@ -1203,16 +1286,24 @@ fn main() {
   let a = args();
   if len(a) >= 1 && get(ref a, 0) == "analytics-compact" {
     let days = 30;
+    let tenant_id = 1;
     if len(a) >= 2 {
       days = int(get(ref a, 1));
+    }
+    if len(a) >= 3 {
+      tenant_id = int(get(ref a, 2));
     }
     if days < 1 || days > 365 {
       die("analytics-compact: keep days must be 1..365");
     }
-    if !cms_analytics_compact_cli(days) {
+    if tenant_id < 1 || tenant_id > 1000000000 {
+      die("analytics-compact: tenant id must be positive");
+    }
+    if !cms_analytics_compact_cli(days, tenant_id) {
       die("analytics-compact: failed to compact analytics log");
     }
-    print("analytics-compact ok: keep_days=" + str(days));
+    print("analytics-compact ok: keep_days=" + str(days) +
+        " tenant_id=" + str(tenant_id));
     return;
   }
   if len(a) == 2 && get(ref a, 0) == "migrate" {
@@ -1263,9 +1354,7 @@ fn main() {
     Result.Err(error) => { pgf_close(db); die(error); }
     Result.Ok(done) => { }
   }
-  let _theme = cms_theme_init(db);
   let _plugins = plugins_init(db);
-  let _ext_analytics = cms_external_analytics_init(db);
   let oidc = web_auth_oidc_config_empty();
   if !web_auth_oidc_config_load(get(ref a, 4), ref oidc) {
     pgf_close(db); die("OIDC configuration is invalid or provider discovery failed");
@@ -1328,7 +1417,9 @@ fn auth_server_routes_init(ref registry: WebModuleRegistry,
     oidc: WebAuthOidcConfig, ref startup_order: List[string]) -> bool {
   if !auth_identity_module_register(ref registry, oidc) ||
      !auth_operations_module_register(ref registry) ||
-     !cms_module_register(ref registry) {
+     !cms_module_register(ref registry) ||
+     !platform_module_register(ref registry) ||
+     !dns_module_register(ref registry) {
     return false;
   }
   match web_framework_registry_validate(registry, ref startup_order) {

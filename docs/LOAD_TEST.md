@@ -406,3 +406,15 @@ Migration v19 adds `theme_registry_url` (default raw registry of
 registry, 524288 hex chars package); public routes, cache paths and load
 characteristics are unchanged. Installed themes are validated and written
 before redirect, same as local upload.
+
+## Platform tenancy/RBAC regression (2026-12-18)
+
+After adding platform modules, tenant-scoped CMS queries/settings and the
+public-cache CSP sidecar (`tools/smoke-test.sd` platform section), the load
+gate was rerun on the same lab host:
+
+- `tools/load-test.sd 32 250 /`: samples=8000 ok=8000 bad=0 err=0, p50=23 ms,
+  p95=38 ms, p99=44 ms, peak RSS 19 MiB. This run measured 1249.4 req/s on
+  the shared host (host contention varies; no functional errors and the cache
+  still serves cookie-less `/` without DB queries). Recheck against the
+  recorded baseline on production-class hardware before tuning.

@@ -20,13 +20,20 @@ HTML is never accepted from editors. All migration changes are forward-only
   and the CSP allowlist in `main.sd`.
 - `src/modules/identity.sd`: local login/logout and optional OIDC (SeedWeb).
 - `src/modules/operations.sd`: `/health/live`, `/health/ready`.
-- `src/modules/cms.sd`: CMS module (currently pages/posts/settings,
-  WYSIWYG/Markdown renderer, admin).
-- Future business modules: separate files under `src/modules/`, each owning
-  routes, permissions, navigation, migrations and handlers; registered in
-  `WebModuleRegistry` and migrated in validated dependency order.
+- `src/modules/platform.sd`: kernel platform module (mandatory): tenants,
+  memberships, per-tenant module activation, scoped resource grants,
+  `platform_authz_can`, tenant audit and `/admin/platform` control UI.
+- `src/modules/cms.sd`: optional CMS module (first optional module):
+  tenant-scoped pages/posts/settings, WYSIWYG/Markdown renderer, admin;
+  routes/nav are hidden when `cms` is disabled for the active tenant.
+- Future business modules (next: `dns` control plane): separate files under
+  `src/modules/`, each owning routes, permissions, navigation, migrations and
+  handlers; registered in `WebModuleRegistry` and migrated in validated
+  dependency order. Core modules (`identity`, `operations`, `platform`) are
+  always enabled; optional modules are enabled per tenant via
+  `seedpress_tenant_modules`.
 - Reusable primitives live in `seed-libs` (with independent consumer/tests),
-  then are vendored through SeedWeb (`tools/vendor.sh`, `VENDORED`,
+  then are vendored through SeedWeb (`seed-web/tools/vendor.sd`, `VENDORED`,
   `seed.lock`) and into SeedPress. Application code must not edit vendored
   `src/<package>/` files.
 - New packages required for this spec: extension of `analytics` package (P1),
@@ -57,8 +64,9 @@ Planned migration versions (new versions, never edit `cms-initial`):
   `seedpress_menu_items(id, menu_id, label, path, position, parent_id NULL)`.
 - **Media:** `seedpress_media(id, filename, stored_name UNIQUE, mime, bytes,
   width INT NULL, height INT NULL, alt TEXT DEFAULT '', created_by, created_at)`;
-  local storage path configured by `MEDIA_DIR` (default `data/media`), files
-  served by route, never executed.
+  local storage path configured by `MEDIA_DIR` (default `data/media`) or an
+  S3-compatible bucket configured by `SEEDPRESS_MEDIA_STORAGE=s3` and
+  `SEEDPRESS_S3_*`; files served by route, never executed.
 - **Analytics:** storage contract owned by `seed-libs/analytics` (append log or
   batched PostgreSQL table); app keeps optional content mapping
   (`content_type`, `content_id`) and dashboard.
@@ -438,14 +446,14 @@ Implemented deviations/details from the target above:
   `src/modules/plugins.sd`. Adding a plugin means adding its known name and
   wiring its filter/action into the hook chains, then enabling it per site.
 - `plugins_enabled` is a comma-separated allowlist of known plugin names
-  (currently `sample`), displayed/edited in `/admin/settings`; validation
-  rejects malformed/unknown names with packaged `admin_err_plugins` and sets
-  are applied to process env `SEEDPRESS_PLUGINS_ENABLED` at startup and after
-  settings save (`plugins_init`); invalid stored value fails closed (empty).
-- Hook points: `plugins_filter_content(kind, slug, body)` filters default and
+  (currently `sample`), displayed/edited in `/admin/settings` per tenant;
+  validation rejects malformed/unknown names with packaged `admin_err_plugins`.
+  Reads go through the tenant-scoped settings table (`plugins_enabled_raw`) and
+  invalid stored values fail closed (empty).
+- Hook points: `plugins_filter_content(conn, kind, slug, body)` filters default and
   translated page/post Markdown before persistence; `plugins_filter_public_html(
-  path, html)` filters rendered HTML before write and cache store (cache
-  invalidated by admin settings save redirect); `plugins_on_event(event,
+  conn, path, html)` filters rendered HTML before write and cache store (cache
+  invalidated by admin settings save redirect); `plugins_on_event(conn, event,
   target_type, target_id, detail)` observes/mutates audit event detail.
 - Built-in `sample` plugin: replaces `[SAMPLE_PLUGIN]` with
   `*Sample plugin active*` in content, injects
@@ -706,3 +714,191 @@ dynamic request probes the handle (`SELECT 1`) and reconnects once on failure,
 returning the handle to the pool; cache hits return the handle untouched.
 Connections close on shutdown. Template/i18n catalog in-memory caching for
 dynamic requests remains pending.
+
+## 12. Platform modules, tenancy and scoped RBAC (implemented 2026-12-18)
+
+- **Tenant model**: `seedpress_tenants` (default seed id `1`, slug `default`),
+  `seedpress_tenant_members(tenant_id, user_id, role_key, member_kind
+  internal|external|guest, status active|invited|disabled)`,
+  `seedpress_tenant_modules(tenant_id, module_key, enabled, config)`,
+  `seedpress_resource_grants(id, owner_tenant_id, resource_type,
+  resource_id, grantee_tenant_id NULL, grantee_user_id NULL, role_key,
+  expires_at NULL, created_by, created_at)` and tenant columns on
+  `seedpress_audit_log` (`tenant_id`, `actor_tenant_id`,
+  `resource_tenant_id`). Platform migrations are forward-only:
+  `platform-tenancy-membership` (v1) and `platform-audit-tenant-defaults` (v2).
+- **Tenant context**: requests resolve the active tenant from the signed-in
+  user's accessible tenants (membership, legacy default-tenant role, or
+  unexpired grant) with default preference for membership/legacy tenant `1`;
+  explicit `seedpress_tenant=<id>` cookie must name an accessible tenant and
+  malformed/duplicate cookies fail closed (`403`). The resolved tenant is set
+  as PostgreSQL session GUC `seedpress.tenant_id`
+  (`platform_set_session_tenant`) for explicit predicates and FORCE RLS
+  defense-in-depth; single-tenant deployments keep tenant `1` invisibly.
+- **Authorization**: `platform_user_permissions` computes effective
+  permissions per tenant (membership roles; default tenant also unions legacy
+  `seedweb_user_roles`), rejects inactive users. `platform_authz_can(conn,
+  user_id, tenant_id, permission_key, resource_type, resource_id)` combines
+  active user, accessible tenant, tenant role/legacy permission, and an
+  unexpired resource grant with the referenced role permission; handlers must
+  use central checks instead of bare role/tenant checks. Grants do not widen
+  sibling resources; revoking/expiring or disabling the owning module denies.
+- **Module gating**: `platform_registry_request_resolve` and
+  `platform_navigation_authorized` apply per-tenant module enablement to
+  routes/navigation (disabled optional module returns `404`/hidden nav);
+  `/admin/platform` is owned by core `platform`. `platform_module_set`
+  validates known optional modules (`cms`), rejects core/unknown modules and
+  checks dependencies; enabling is an idempotent upsert and disabling
+  preserves data.
+- **CMS extraction/isolation**: `cms-tenant-rls-v20` adds `tenant_id` to
+  tenant-owned CMS tables with tenant composite unique indexes (slug/settings/
+  redirects/categories/tags/media), `seedpress_tenant_id()` helper and FORCE
+  RLS policies; all CMS SQL carries explicit tenant predicates as well so
+  superuser and non-superuser roles both isolate. CMS settings, active theme,
+  plugins, analytics CSP and template selection are per-tenant; the public
+  HTML cache remains for cookie-less default-tenant GETs and stores a CSP
+  sidecar; cross-tenant public/admin pages are denied (tested with superuser
+  and non-superuser roles).
+- **Shared resources and UI**: `/admin/platform` (`platform.tenants.read`)
+  provides tenant switch/create, member add/remove (internal/external/guest,
+  roles from `seedweb_roles`), `cms` enable/disable and grant add/revoke
+  (`platform.tenants.manage`/`platform.grants.manage`), all CSRF-protected and
+  audited under the affected tenant. `GET /shared/cms/page/:id` (signed-in,
+  no membership required) resolves only an explicit unexpired grant, checks
+  `platform_authz_can` and owner module enablement, renders the published
+  page in owner-tenant context, and audits cross-tenant reads under owner
+  tenant (`cms.page.shared_read`). System roles: `admin`, `editor`, `viewer`
+  (`viewer` has `cms.read`); bootstrap and platform migration create/ensure
+  them.
+- **Tests**: `tools/platform-test.sd` spins disposable PostgreSQL, migrates,
+  creates a non-superuser runtime role and runs `tests/platform_test.sd`
+  covering tenants/modules/route+nav gating/permissions/grants/expiry/revoke/
+  cookie/inactive-user/RLS/audit. `tools/smoke-test.sd` covers platform UI
+  routes, tenant CMS page isolation (even with superuser DB role), module
+  disable/enable preserving data, grant UI and shared page allow/revoke;
+  backup drill verifies restore with tenant schema/policies.
+
+
+## 13. DNS module and dns-auth control API (implemented 2026-12-18)
+
+- `dns-auth` (`seed-apps/seed-dns`) exposes loopback-only
+  `admin_listen 127.x.x.x <port>` plus `admin_token <16..512 printable>`;
+  `/api/v1/zones`, `/api/v1/zones/<origin>/records` (GET/POST RRset
+  add/replace/delete), `/api/v1/cache/clear`, `/api/v1/reload` require
+  `Authorization: Bearer <token>`; `/metrics` remains unauthenticated on the
+  loopback port. Mutations allow A/AAAA/NS/CNAME/PTR/MX/TXT/SRV/CAA/DS,
+  protect SOA/generated DNSSEC/ANY and CNAME conflicts, bump SOA serial,
+  persist to file/SQLite/LMDB backend, clear packet cache and signal workers
+  or send NOTIFY.
+- SeedPress `src/modules/dns.sd` (optional module `dns`, depends on
+  `platform`/`identity`) migration `dns-zones-metadata` v1 creates
+  `seedpress_dns_zones(id, tenant_id, origin UNIQUE, backend_kind, backend_ref,
+  serial, dnssec_signed, dnssec_nsec3, status, created_by, created_at,
+  updated_at)` and grants DNS role permissions (admin all; editor
+  zone/record read + record write; viewer zone/record read). Permissions:
+  `dns.zone.read`, `dns.zone.write`, `dns.record.read`, `dns.record.write`,
+  `dns.dnssec.manage`, `dns.keys.manage`. No record shadow store; every record
+  operation calls the dns-auth control API using `SEEDPRESS_DNS_CONTROL_HOST`
+  (loopback only), `SEEDPRESS_DNS_CONTROL_PORT` and
+  `SEEDPRESS_DNS_CONTROL_TOKEN`.
+- UI/routes: `/app/dns` (tenant list/register existing writable zone),
+  `/app/dns/zone?origin=...` (live records, add/replace/delete RRset, clear
+  cache, DNSSEC/status metadata), `/shared/dns` + `/shared/dns/:origin` and
+  `POST /shared/dns/record` for explicit resource grants. Routes require
+  tenant `dns` activation; shared routes require owner tenant `dns` enabled,
+  active metadata status, unexpired grant and `platform_authz_can`; sibling
+  zones return 404; read/write scope follows the grant role permission.
+  Mutations and shared reads are audited under the owner tenant with actor
+  tenant recorded (`dns.zone.*`, `dns.record.*`). Disabling `dns` hides
+  routes/shared views and preserves metadata.
+- Tests: `seed-dns/tests/integration.sd` covers the control API (auth, list,
+  add/persist/query) and SeedPress `tools/dns-test.sd` covers real `dns-auth`
+  workers=2 + file persistence + full SeedPress DNS module/grants/module
+  lifecycle; existing `smoke-test.sd`, `platform-test.sd`, `backup-drill.sd`,
+  `smtp-test.sd` remain regression gates.
+
+
+## 14. Phase 6 quotas, invitations and retention (implemented 2026-12-18)
+
+- Platform migration v3 `platform-quotas-invitations` adds
+  `seedpress_tenant_quotas(tenant_id PK, max_members, max_zones,
+  max_records_per_zone, requests_per_minute, updated_at)`,
+  `seedpress_tenant_rate_limits(tenant_id PK, minute_slot, counter)`,
+  `seedpress_tenant_invitations(id, tenant_id, email, role_key, member_kind,
+  token_hash UNIQUE, expires_at, created_by, created_at, accepted_at,
+  accepted_by, revoked_at)` and `seedpress_platform_limits(key PK, value)`
+  seeded with `max_tenants=100`.
+- Quota APIs: `platform_quota_get/set`, `platform_global_limit_set`,
+  `platform_rate_limit_allow`; runtime enforcement on tenant create, member
+  add, invitation create/accept, DNS zone registration and RRset add/replace,
+  plus main-loop 429 rate-limit response. `/admin/platform/quota` UI/audit.
+- Invitation APIs: `platform_invite_create` (random 64-hex token, hash stored,
+  7-day TTL, member quota and active-member checks), `platform_invite_lookup`,
+  `platform_invite_accept` (e-mail match, expiry/revocation/replay checks,
+  transactional membership activation + accepted mark), `platform_invite_revoke`.
+  Routes `/admin/platform/invite`, `/admin/platform/invite/revoke`,
+  `/invite/:token` GET/POST; UI shows one-time link, pending list and revoke;
+  audit actions `invite.create`, `invite.accept`, `invite.revoke`.
+- Retention/backup: `platform_audit_prune` per tenant used by `/admin/audit`;
+  `tools/backup-drill.sd` verifies multi-tenant volume (54 pages across two
+  tenants, tenant setting, audit rows, DNS metadata) through dump/wipe/restore;
+  `seed-dns/tests/integration.sd` covers SQLite + LMDB control API mutation
+  persistence; `tools/dns-test.sd` covers DNS quotas/rate limit end-to-end.
+- External security audit is recorded as a manual owner approval gate, not
+  automated.
+
+
+## 15. S3-compatible media storage (implemented 2026-12-18)
+
+- `src/modules/media_storage.sd` abstracts media put/get/delete/list-backup:
+  default local `MEDIA_DIR` (`data/media`), or S3-compatible AWS SigV4 through
+  vendored `src/s3` (`seed-libs/s3`, binary-safe HTTP body slicing fixed
+  upstream) when `SEEDPRESS_MEDIA_STORAGE=s3`.
+- Environment contract: `SEEDPRESS_S3_ENDPOINT` (host[:port] or http/https
+  URL, no path), `SEEDPRESS_S3_REGION` (default `us-east-1`),
+  `SEEDPRESS_S3_BUCKET`, `SEEDPRESS_S3_ACCESS_KEY`/`..._SECRET_KEY` or `_FILE`
+  single-line files, `SEEDPRESS_S3_PATH_STYLE` (default 1),
+  `SEEDPRESS_S3_TLS` (default 1; `0` only allowed for loopback endpoints),
+  `SEEDPRESS_S3_CA_FILE` (default `data/s3-ca.pem`, PEM trust anchor for
+  HTTPS), `SEEDPRESS_S3_PREFIX` (default `media/`, sanitized). Missing/invalid
+  config, bucket or credentials makes upload/serve/delete fail closed
+  (`503`); no secrets are stored in PostgreSQL or admin UI.
+- Object key is `prefix + stored_name`; uploads keep existing magic-byte/size
+  validation and `/media/:name` continues DB/tenant lookup + stored MIME.
+  Delete removes the S3 object after the DB row; if DB insert fails after PUT
+  the object is deleted best-effort (local cleanup too). Backup/restore:
+  `tools/backup.sd` lists/downloads all objects under the prefix into
+  `media.tar.gz`; `tools/restore.sd` extracts and re-uploads them in S3 mode.
+  Switching modes does not migrate existing local files automatically.
+- Gate: `tools/s3-media-test.sd` runs real MinIO (loopback), disposable
+  PostgreSQL, SeedPress server in S3 mode, PNG+PDF upload/serve/delete,
+  object verification, local-dir non-use, S3 backup/restore; `s3_test.sd`
+  and seed-dns unaffected. Buckets must exist and stay private.
+
+
+## 16. Tenancy/isolation fix round (2026-12-18)
+
+- **Analytics per tenant:** `cms_analytics_path_for(tenant_id)` uses the
+  historical base path for tenant 1 and `<base>.t<id>` for others; `.refs` and
+  `.days` summaries follow. Dashboard/JSON/CSV/compaction read the active
+  tenant only; CLI is `analytics-compact [days] [tenant_id]` (default 1).
+- **Global user administration gate:** `/admin/users` and `/admin/users` POST
+  still require `cms.users` but also `platform_authz_can(..., tenant 1,
+  "platform.tenants.manage")`, since they modify global `seedweb_users`,
+  roles, sessions, TOTP and reset links. Tenant membership management stays in
+  `/admin/platform`.
+- **Themes per tenant:** theme packages for tenant 1 remain in
+  `SEEDPRESS_THEMES_DIR` (default `themes/`); tenant N uses
+  `<base>/tenant-<id>/`. Activation remains the tenant-scoped `theme_slug`.
+- **Shared CMS media:** `/shared/cms/page/:id` rewrites `<img src="/media/...">`
+  in the rendered granted page to `data:<mime>;base64,...` (max 50 images,
+  8 MiB total), so media does not resolve under the caller's own tenant. The
+  page still renders in owner context and is audited.
+- **DNS control API guards:** offline-signed zones (RRSIG/NSEC/NSEC3/
+  NSEC3PARAM/DNSKEY present without `online_key`) refuse mutations with `409`
+  to avoid stale DNSSEC; apex NS deletes are refused like SOA; SOA serial uses
+  32-bit RFC 1982 wrap.
+- **Dependency store limit:** the per-dependency `.sd` byte cap in
+  `seed-libs/store` (and the seed-lang tool copy) is 8 MiB instead of 256 KiB,
+  so large vendored packages (`http`) can be verified; `seed.lock` is
+  regenerated by `seed pkg resolve`, not hand-edited.

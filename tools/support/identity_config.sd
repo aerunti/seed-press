@@ -20,7 +20,7 @@ struct IdentityConfig {
   http_listen_ipv6: string;
 }
 
-fn ic_default() -> IdentityConfig {
+pub fn ic_default() -> IdentityConfig {
   return IdentityConfig {
     identity_provider: "local", http_port: 8081,
     pg_host: "127.0.0.1", pg_port: 5432,

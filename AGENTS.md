@@ -114,3 +114,74 @@ Read this file before working on SeedPress.
 - Tooling: no new `.sh`/`.py` scripts (except `seed-lang/tools/install.sh`
   bootstrap); write Seed `.sd` tools under `tools/` using vendored
   `src/testkit`/`src/process`/`src/fs` helpers, invoked with `seed tools/<name>.sd`.
+
+## Scripting standard: Seed, not `.sh`/`.py`
+
+The workspace standard (`../../AGENTS.md`, `../../COLLABORATING.md`) applies
+here: no new `.sh`/`.py` scripts; convert existing ones when touched and
+update docs/callers. Use Seed `.sd` tools under `tools/` with vendored
+`src/testkit`/`src/process`/`src/fs`/`src/text` helpers and argv-structured
+process APIs; no `/bin/sh -c` or `python3 -c` wrappers. Only
+`seed-lang/tools/install.sh` is a bootstrap exception. This improves
+portability and exercises Seed in more real scenarios.
+
+
+## Platform modules / tenancy (2026-12-18)
+
+- `src/modules/platform.sd` is the mandatory kernel for tenants, memberships,
+  per-tenant module activation, resource grants and `platform_authz_can`; new
+  modules/routes must use tenant-scoped permissions and module gating and
+  must not bypass central checks with ad-hoc role or tenant queries.
+- Tenant-owned tables carry non-null `tenant_id` (default tenant id `1`);
+  every query must filter explicitly with `seedpress_tenant_id()` (FORCE RLS
+  is defense-in-depth, not the primary mechanism). Keep CMS caches/settings/
+  themes/plugins/analytics tenant-aware; public HTML cache stays cookie-less
+  default-tenant only.
+- Platform isolation gate: `seed tools/platform-test.sd` (disposable
+  PostgreSQL + non-superuser runtime role) plus expanded `smoke-test.sd`,
+  `backup-drill.sd`, `smtp-test.sd` and load test. DNS module/control API is
+  still pending (`docs/PLATFORM-MODULES-MULTITENANT-PLAN.md` Phase 5).
+
+
+## Phase 6 quotas, invitations, retention and manual audit gate (2026-12-18)
+
+- Tenant quotas live in `seedpress_tenant_quotas` (defaults 100 members, 20
+  zones, 500 records/zone, rate 0 disabled) plus
+  `seedpress_platform_limits.max_tenants`; update them through
+  `platform_quota_set`/`platform_global_limit_set` and enforce on member,
+  invite/accept, DNS zone/record paths. Invitation tokens are shown once,
+  stored only as SHA-256 hashes, single-use, 7-day expiry and audited.
+- Keep `platform_audit_prune` tenant-filtered and `tools/backup-drill.sd`
+  multi-tenant volume checks green; seed-dns `tests/integration.sd` covers
+  SQLite/LMDB control API persistence.
+- External security audit is a **manual user/owner gate** before a stable
+  release (do not mark it automated or assume tests replace it).
+
+
+## S3 media storage (2026-12-18)
+
+- Media storage abstraction lives in `src/modules/media_storage.sd` (local
+  default, S3-compatible when `SEEDPRESS_MEDIA_STORAGE=s3`, vendored `src/s3`
+  SigV4 client). Never bypass it with direct `MEDIA_DIR` reads/writes/deletes
+  in app code; keep `tools/backup.sd`/`restore.sd` S3 mode in sync.
+- S3 config is env-only (`SEEDPRESS_S3_ENDPOINT`, `REGION`, `BUCKET`,
+  `ACCESS_KEY`/`SECRET_KEY` or `_FILE`, `PATH_STYLE`, `TLS`, `CA_FILE`,
+  `PREFIX`); never log/store credentials or expose a public bucket URL.
+  HTTPS default; HTTP only for loopback tests. Keep bucket private, existing
+  magic-byte/500 KB validation and `/media/:name` DB/tenant lookup intact.
+- Gate: `seed tools/s3-media-test.sd` (real MinIO) plus smoke/backup-drill;
+  upstream reusable fixes go to `seed-libs`/`seed-web` then re-vendor.
+
+
+## Tenancy isolation round (2026-12-18)
+
+- Analytics logs are per tenant (`<base>` for tenant 1, `<base>.t<id>` for
+  others) and theme packages live under `themes/tenant-<id>/` for tenant != 1;
+  keep both tenant-scoped and pass the active tenant explicitly.
+- Global `/admin/users` (seedweb users/roles/2FA/reset links) requires
+  platform authority over tenant 1 in addition to `cms.users`; tenant member
+  management belongs to `/admin/platform`.
+- Shared CMS pages inline `/media/` images as data URIs in owner context.
+- DNS control API mutations of offline-signed zones and apex NS deletes are
+  refused; keep those guards and their integration tests.
+- Use `src/modules/html_escape.sd`; do not add another HTML escaper.

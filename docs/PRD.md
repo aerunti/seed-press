@@ -132,9 +132,11 @@ blockers below and proving operations/security through an external audit.
   in SeedPress.
 
 ### Non-goals (initial horizon)
-Plugin/theme marketplace, advanced visual page builder, e-commerce,
-multisite, memberships/subscriptions and broad feature parity with WordPress.
-Comments and external integrations are optional/P1.
+Advanced visual page builder, e-commerce, broad memberships/subscriptions and
+broad feature parity with WordPress. Comments and external integrations are
+optional/P1. (A modular tenant/module kernel with scoped resource grants is
+implemented as the base for future business modules; see
+`docs/PLATFORM-MODULES-MULTITENANT-PLAN.md`.)
 
 ### Success metrics
 - **Activation:** a new user can build + migrate + bootstrap + publish their
@@ -160,8 +162,8 @@ Comments and external integrations are optional/P1.
    - scheduled publishing (`publish_at`);
    - author, publication date and editable slug with a 301 redirect on change.
 2. **Media library**
-   - image/document upload with type/size validation, safe filename and local
-     storage (object storage later);
+   - image/document upload with type/size validation, safe filename and
+     local or S3-compatible object storage (implemented);
    - basic thumbnails/derivatives, alt text, featured image and editor
      insertion;
    - serve files with `nosniff`, no execution, size limits and appropriate
@@ -206,9 +208,10 @@ Comments and external integrations are optional/P1.
 - Page/HTML cache, reverse-proxy/CDN support and production documentation.
 
 ### P2 — after an installed base exists
-Visual page builder, plugin/theme marketplace, multisite, e-commerce,
-memberships/subscriptions and an app store. Do not start without validated
-demand.
+Visual page builder, e-commerce, subscriptions/billing and an app store. Do not
+start without validated demand. The platform foundation (optional compiled-in
+modules, tenant isolation and cross-tenant scoped RBAC) is already
+implemented; DNS management is the next business module on that contract.
 
 ## 7. Analytics: product requirements
 
@@ -232,7 +235,7 @@ demand.
 
 Rule: a generic capability starts in `seed-libs` with an API, independent
 consumer and tests; then it is vendored into `seed-web`/SeedPress through the
-vendor flow (`tools/vendor.sh`, `VENDORED`, `seed.lock`). SeedPress keeps only
+vendor flow (`seed-web/tools/vendor.sd`, `VENDORED`, `seed.lock`). SeedPress keeps only
 CMS-specific logic (content model, `admin`/`editor` roles, routes, admin
 screens/templates, business rules).
 
@@ -281,6 +284,9 @@ screens/templates, business rules).
   security audit and release policy.
 - **0.5 — Platform:** extensions/hooks, distributable themes, content i18n,
   advanced/opt-in analytics, LGPD/privacy, 2FA and operational maturity.
+  Platform-modules/tenancy/scoped-RBAC foundation is implemented ahead of the
+  release sequence (tenant 1 default, optional `cms`, `/admin/platform`,
+  resource grants and shared resource access).
 
 Technical details: `docs/SPECS.md`. Executable sequence and acceptance
 criteria: `docs/ROADMAP.md`.
@@ -288,7 +294,8 @@ criteria: `docs/ROADMAP.md`.
 ## 12. Open decisions
 
 1. Licensing/contribution and release policy (owner approval).
-2. Short-term media backend: local disk only or S3 abstraction from the start.
+2. Short-term media backend: local disk or S3-compatible object storage — resolved
+   as local default plus an env-configured S3-compatible backend.
 3. Comments: native moderated or optional external integration.
 4. Multilingual depth (content vs UI) and priority relative to importers.
 5. Theme/package format and whether there will be a public registry or local

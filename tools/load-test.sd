@@ -148,8 +148,8 @@ fn main() {
   G_SEEDC = env("SEEDC");
   if len(G_SEEDC) == 0 { G_SEEDC = G_SEED_LANG + "/.build/seedc"; }
   let my_pid = pid();
-  let pg_port = 30000 + (my_pid % 20000);
-  let port = 18000 + (my_pid % 10000);
+  let pg_port = 19000 + (my_pid % 500);
+  let port = 19500 + (my_pid % 500);
   let pg_port_env = env("SEEDPRESS_LOAD_PG_PORT");
   if len(pg_port_env) > 0 { pg_port = parse_int(pg_port_env); }
   let port_env = env("SEEDPRESS_LOAD_PORT");

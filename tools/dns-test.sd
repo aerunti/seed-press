@@ -1,0 +1,654 @@
+#!/usr/bin/env seed
+// DNS module integration test: disposable PostgreSQL + real seed-dns dns-auth
+// (workers=2, file backend) + SeedPress server. Verifies control API auth,
+// tenant module gating, zone metadata, record create/replace/delete persisted
+// and served by dns-auth, cache clear, DNSSEC metadata, scoped external grants
+// (shared read/write and sibling denial) and module disable preserving data.
+import "std.os";
+import "../src/fs/src/fs.sd";
+import "../src/process/src/process.sd";
+import "../src/testkit/src/testkit.sd";
+import "../src/text/src/text.sd";
+import "support/identity_config.sd";
+
+let G_ROOT = "";
+let G_WORK = "";
+let G_PG = "";
+let G_CONN = "";
+let G_BASE = "";
+let G_PID = 0;
+let G_DNS_PID = 0;
+let G_DNS_PORT = 0;
+let G_CTL_PORT = 0;
+let G_TOKEN = "seedpress-dns-test-token-0123456789";
+let G_SEEDC = "";
+
+fn empty_list() -> List[string] {
+  let a = List[string]();
+  return a;
+}
+
+fn body_path() -> string { return G_WORK + "/body"; }
+
+fn cleanup() {
+  if G_PID > 0 {
+    let _k = proc_kill(G_PID, 9);
+    let _w = proc_wait_timeout(G_PID, 800);
+    G_PID = 0;
+  }
+  if G_DNS_PID > 0 {
+    let _k = proc_kill(G_DNS_PID, 15);
+    let rc = proc_wait_timeout(G_DNS_PID, 3000);
+    if rc < 0 {
+      let _k2 = proc_kill(G_DNS_PID, 9);
+      let _w2 = proc_wait_timeout(G_DNS_PID, 800);
+    }
+    G_DNS_PID = 0;
+  }
+  if len(G_PG) > 0 {
+    let a = empty_list();
+    push(ref a, "podman"); push(ref a, "rm"); push(ref a, "-f"); push(ref a, G_PG);
+    let o = proc_options_new();
+    let r = proc_capture(a, ref o);
+  }
+  if len(G_WORK) > 0 {
+    tk_rm_rf(G_WORK);
+    G_WORK = "";
+  }
+}
+
+fn fail(message: string) {
+  print("dns-test: FAIL - " + message);
+  exit(1);
+}
+
+fn text_file(path: string) -> string {
+  match fs_try_read_text(path) {
+    Result.Ok(v) => { return v; }
+    Result.Err(e) => { return ""; }
+  }
+  return "";
+}
+
+fn write_text_file(path: string, content: string) {
+  match fs_write_text(path, content) {
+    Result.Ok(v) => { }
+    Result.Err(e) => { fail("write " + path + ": " + e); }
+  }
+}
+
+fn capture(args: List[string], ref out: string, ref err: string,
+    ref status: int) {
+  let o = proc_options_new();
+  o.cap = 4194304;
+  let r = proc_capture(args, ref o);
+  out = r.stdout; err = r.stderr; status = r.status;
+}
+
+fn run_ok(args: List[string], label: string) {
+  let out = ""; let err = ""; let status = 0;
+  capture(args, ref out, ref err, ref status);
+  if status != 0 {
+    fail(label + " failed (status " + str(status) + "): " + out + err);
+  }
+}
+
+fn compile_bin(source: string, output: string, label: string) {
+  let a = empty_list();
+  push(ref a, G_SEEDC); push(ref a, source); push(ref a, output);
+  run_ok(a, "compile " + label);
+  let ch = empty_list();
+  push(ref ch, "chmod"); push(ref ch, "+x"); push(ref ch, output);
+  run_ok(ch, "chmod " + label);
+}
+
+fn curl_code(url: string, extra: List[string]) -> string {
+  let a = empty_list();
+  push(ref a, "curl"); push(ref a, "-s");
+  push(ref a, "-o"); push(ref a, "/dev/null");
+  push(ref a, "-w"); push(ref a, "%{http_code}");
+  push(ref a, "--max-time"); push(ref a, "3");
+  let i = 0;
+  while i < len(extra) { push(ref a, extra[i]); i = i + 1; }
+  push(ref a, url);
+  let out = ""; let err = ""; let status = 0;
+  capture(a, ref out, ref err, ref status);
+  if status != 0 { return ""; }
+  return text_trim(out);
+}
+
+fn wait_http(url: string, limit: int) -> bool {
+  let i = 0;
+  while i < limit {
+    if curl_code(url, empty_list()) == "200" { return true; }
+    sleep_ms(250);
+    i = i + 1;
+  }
+  return false;
+}
+
+fn request(method: string, url: string, fields: List[string], jar: string,
+    save_jar: string, out_path: string, extra: List[string]) -> string {
+  let a = empty_list();
+  push(ref a, "curl"); push(ref a, "-s");
+  push(ref a, "-o"); push(ref a, out_path);
+  push(ref a, "-w"); push(ref a, "%{http_code}");
+  if len(jar) > 0 { push(ref a, "-b"); push(ref a, jar); }
+  if len(save_jar) > 0 { push(ref a, "-c"); push(ref a, save_jar); }
+  if method != "GET" { push(ref a, "-X"); push(ref a, method); }
+  let i = 0;
+  while i < len(extra) { push(ref a, extra[i]); i = i + 1; }
+  push(ref a, url);
+  i = 0;
+  while i < len(fields) {
+    push(ref a, "--data-urlencode"); push(ref a, fields[i]);
+    i = i + 1;
+  }
+  let out = ""; let err = ""; let status = 0;
+  capture(a, ref out, ref err, ref status);
+  if status != 0 {
+    fail("curl request failed (" + str(status) + "): " + method + " " + url +
+        " err=" + err + " out=" + out + " server=" +
+        text_file(G_WORK + "/server.log"));
+  }
+  return text_trim(out);
+}
+
+fn expect_code(got: string, want: string, label: string) {
+  if got != want {
+    fail(label + " -> " + got + " (want " + want + "): " +
+        text_file(body_path()));
+  }
+}
+
+fn get_code(url: string, jar: string) -> string {
+  return request("GET", url, empty_list(), jar, "", body_path(),
+      empty_list());
+}
+
+fn expect_get(want: string, url: string, jar: string, label: string) {
+  expect_code(get_code(url, jar), want, label);
+}
+
+fn expect_body(needle: string, label: string) {
+  let body = text_file(body_path());
+  if !text_contains(body, needle) {
+    fail(label + " missing [" + needle + "]: " + body[0..200]);
+  }
+}
+
+fn reject_body(needle: string, label: string) {
+  let body = text_file(body_path());
+  if text_contains(body, needle) {
+    fail(label + " unexpectedly contains [" + needle + "]");
+  }
+}
+
+fn pf(ref fields: List[string], key: string, value: string) {
+  push(ref fields, key + "=" + value);
+}
+
+fn expect_post(want: string, url: string, fields: List[string], jar: string,
+    label: string) {
+  expect_code(request("POST", url, fields, jar, "", body_path(),
+      empty_list()), want, label);
+}
+
+fn find_from(s: string, needle: string, from: int) -> int {
+  let n = len(needle);
+  if n == 0 { return from; }
+  let i = from;
+  while i + n <= len(s) {
+    let j = 0;
+    while j < n && byte_at(s, i + j) == byte_at(needle, j) { j = j + 1; }
+    if j == n { return i; }
+    i = i + 1;
+  }
+  return -1;
+}
+
+fn field_value(html: string, name: string) -> string {
+  let marker = "name=\"" + name + "\" value=\"";
+  let at = find_from(html, marker, 0);
+  if at < 0 { return ""; }
+  let start = at + len(marker);
+  let end = find_from(html, "\"", start);
+  if end < 0 { return ""; }
+  return html[start..end];
+}
+
+fn split_ws(line: string) -> List[string] {
+  let out = empty_list();
+  let i = 0;
+  while i < len(line) {
+    while i < len(line) && (byte_at(line, i) == 32 || byte_at(line, i) == 9 ||
+           byte_at(line, i) == 10 || byte_at(line, i) == 13) { i = i + 1; }
+    let start = i;
+    while i < len(line) && byte_at(line, i) != 32 && byte_at(line, i) != 9 &&
+           byte_at(line, i) != 10 && byte_at(line, i) != 13 { i = i + 1; }
+    if i > start { push(ref out, line[start..i]); }
+  }
+  return out;
+}
+
+fn csrf_of(jar: string) -> string {
+  let lines = text_lines(text_file(jar));
+  let found = "";
+  let i = 0;
+  while i < len(lines) {
+    let line = get(ref lines, i);
+    if len(line) > 0 && (byte_at(line, 0) != 35 ||
+        text_starts_with(line, "#HttpOnly_")) {
+      let parts = split_ws(line);
+      if len(parts) >= 7 && get(ref parts, 5) == "seedweb_csrf" {
+        found = get(ref parts, 6);
+      }
+    }
+    i = i + 1;
+  }
+  return found;
+}
+
+fn sql(query: string) -> string {
+  let a = empty_list();
+  push(ref a, "podman"); push(ref a, "exec"); push(ref a, G_PG);
+  push(ref a, "psql"); push(ref a, "-U"); push(ref a, "seedpress");
+  push(ref a, "-d"); push(ref a, "seedpress"); push(ref a, "-tAc"); push(ref a, query);
+  let out = ""; let err = ""; let status = 0;
+  capture(a, ref out, ref err, ref status);
+  if status != 0 { fail("sql failed: " + err + " query: " + query); }
+  return text_trim(out);
+}
+
+fn run_with_stdin(args: List[string], stdin_text: string, stdin_path: string,
+    log_path: string, label: string) {
+  write_text_file(stdin_path, stdin_text);
+  let o = proc_spawn_options_new();
+  o.cwd = G_ROOT;
+  o.stdin = stdin_path;
+  o.stdout = log_path;
+  match proc_spawn(args, ref o) {
+    Result.Ok(pid) => {
+      let rc = proc_wait_timeout(pid, 60000);
+      if rc != 0 {
+        fail(label + " failed (status " + str(rc) + "): " + text_file(log_path));
+      }
+    }
+    Result.Err(error) => { fail(label + " spawn: " + error); }
+  }
+}
+
+fn login(jar: string, email: string, password: string) {
+  let _rm = fs_remove(jar);
+  let out = G_WORK + "/login.html";
+  expect_code(request("GET", G_BASE + "/login", empty_list(), "", jar, out,
+      empty_list()), "200", "GET /login for " + email);
+  let token = field_value(text_file(out), "csrf");
+  if len(token) == 0 { fail("login csrf missing"); }
+  let fields = empty_list();
+  pf(ref fields, "csrf", token);
+  pf(ref fields, "email", email);
+  pf(ref fields, "password", password);
+  expect_code(request("POST", G_BASE + "/login", fields, jar, jar,
+      body_path(), empty_list()), "303", "POST /login for " + email);
+}
+
+fn dns_query(name: string, rtype: string) -> string {
+  let a = empty_list();
+  push(ref a, G_WORK + "/dnsctl"); push(ref a, "query"); push(ref a, name);
+  push(ref a, rtype); push(ref a, "@127.0.0.1:" + str(G_DNS_PORT));
+  let out = ""; let err = ""; let status = 0;
+  capture(a, ref out, ref err, ref status);
+  return out + err;
+}
+
+fn main() {
+  G_ROOT = identity_find_root();
+  if len(G_ROOT) == 0 { die("dns-test: seed.toml not found"); }
+  let _cd = chdir(G_ROOT);
+  let lang = env("SEED_LANG");
+  if len(lang) == 0 { lang = G_ROOT + "/../../seed-lang"; }
+  G_SEEDC = env("SEEDC");
+  if len(G_SEEDC) == 0 { G_SEEDC = lang + "/.build/seedc"; }
+  if !fs_is_file(G_SEEDC) { die("dns-test: seedc not found"); }
+  let pid_now = pid();
+  let pg_port = 10000 + (pid_now % 1000);
+  G_DNS_PORT = 13000 + (pid_now % 1000);
+  G_CTL_PORT = 12000 + (pid_now % 1000);
+  let http_port = 11000 + (pid_now % 1000);
+  G_BASE = "http://127.0.0.1:" + str(http_port);
+  G_PG = "seedpress-dns-pg-" + str(pid_now);
+  G_WORK = tk_temp_dir("seedpress-dns-");
+  G_CONN = "host=127.0.0.1 port=" + str(pg_port) +
+      " dbname=seedpress user=seedpress password=seed sslmode=disable connect_timeout=3";
+  let main_bin = G_WORK + "/seedpress";
+  let boot_bin = G_WORK + "/bootstrap";
+  let auth_bin = G_WORK + "/dns-auth";
+  let ctl_bin = G_WORK + "/dnsctl";
+  compile_bin(G_ROOT + "/src/main.sd", main_bin, "seedpress");
+  compile_bin(G_ROOT + "/examples/auth_server/bootstrap.sd", boot_bin, "bootstrap");
+  compile_bin(G_ROOT + "/../seed-dns/src/dns_auth.sd", auth_bin, "dns-auth");
+  compile_bin(G_ROOT + "/../seed-dns/src/dnsctl.sd", ctl_bin, "dnsctl");
+  let zones_dir = G_WORK + "/zones";
+  let _mk = fs_mkdir(zones_dir);
+  let alpha_zone = zones_dir + "/alpha.test.zone";
+  let beta_zone = zones_dir + "/beta.test.zone";
+  write_text_file(alpha_zone,
+      "$ORIGIN alpha.test.\n$TTL 300\n@ IN SOA ns1.alpha.test. hostmaster.alpha.test. 10 3600 600 86400 300\n@ IN NS ns1.alpha.test.\nns1 IN A 127.0.0.1\nwww IN A 192.0.2.10\n");
+  write_text_file(beta_zone,
+      "$ORIGIN beta.test.\n$TTL 300\n@ IN SOA ns1.beta.test. hostmaster.beta.test. 20 3600 600 86400 300\n@ IN NS ns1.beta.test.\nns1 IN A 127.0.0.1\nwww IN A 192.0.2.20\n");
+  let auth_conf = G_WORK + "/auth.conf";
+  write_text_file(auth_conf,
+      "listen 127.0.0.1 " + str(G_DNS_PORT) + "\n" +
+      "zone alpha.test " + alpha_zone + "\n" +
+      "zone beta.test " + beta_zone + "\n" +
+      "admin_listen 127.0.0.1 " + str(G_CTL_PORT) + "\n" +
+      "admin_token " + G_TOKEN + "\nworkers 2\n");
+  // PostgreSQL container.
+  let run_pg = empty_list();
+  push(ref run_pg, "podman"); push(ref run_pg, "run"); push(ref run_pg, "-d");
+  push(ref run_pg, "--name"); push(ref run_pg, G_PG);
+  push(ref run_pg, "-e"); push(ref run_pg, "POSTGRES_USER=seedpress");
+  push(ref run_pg, "-e"); push(ref run_pg, "POSTGRES_PASSWORD=seed");
+  push(ref run_pg, "-e"); push(ref run_pg, "POSTGRES_DB=seedpress");
+  push(ref run_pg, "-p"); push(ref run_pg, "127.0.0.1:" + str(pg_port) + ":5432");
+  push(ref run_pg, "docker.io/library/postgres:16-alpine");
+  run_ok(run_pg, "start postgres");
+  let pg_ready = false;
+  let tries = 0;
+  while tries < 90 && !pg_ready {
+    let chk = empty_list();
+    push(ref chk, "podman"); push(ref chk, "exec"); push(ref chk, G_PG);
+    push(ref chk, "pg_isready"); push(ref chk, "-U"); push(ref chk, "seedpress");
+    push(ref chk, "-d"); push(ref chk, "seedpress");
+    let out = ""; let err = ""; let status = 0;
+    capture(chk, ref out, ref err, ref status);
+    if status == 0 { pg_ready = true; } else { sleep_ms(500); tries = tries + 1; }
+  }
+  if !pg_ready { fail("postgres not ready"); }
+  sleep_ms(700);
+  // Migrate with retry for container TCP warmup.
+  let migrated = false;
+  let mtries = 0;
+  while mtries < 12 && !migrated {
+    let mig = empty_list();
+    push(ref mig, main_bin); push(ref mig, "migrate"); push(ref mig, G_CONN);
+    let out = ""; let err = ""; let status = 0;
+    capture(mig, ref out, ref err, ref status);
+    if status == 0 { migrated = true; } else { sleep_ms(500); mtries = mtries + 1; }
+  }
+  if !migrated { fail("migrate failed"); }
+  // Start real dns-auth.
+  let dao = proc_spawn_options_new();
+  dao.cwd = G_ROOT;
+  dao.stdout = G_WORK + "/dns-auth.log";
+  let auth_args = empty_list();
+  push(ref auth_args, auth_bin); push(ref auth_args, auth_conf);
+  match proc_spawn(auth_args, ref dao) {
+    Result.Ok(p) => { G_DNS_PID = p; }
+    Result.Err(e) => { fail("spawn dns-auth: " + e); }
+  }
+  if !wait_http("http://127.0.0.1:" + str(G_CTL_PORT) + "/metrics", 40) {
+    fail("dns-auth metrics not ready: " + text_file(G_WORK + "/dns-auth.log"));
+  }
+  // Direct control API auth check.
+  expect_code(curl_code("http://127.0.0.1:" + str(G_CTL_PORT) + "/api/v1/zones",
+      empty_list()), "401", "control API without token");
+  let auth_hdr = empty_list();
+  push(ref auth_hdr, "-H");
+  push(ref auth_hdr, "Authorization: Bearer " + G_TOKEN);
+  expect_code(curl_code("http://127.0.0.1:" + str(G_CTL_PORT) + "/api/v1/zones",
+      auth_hdr), "200", "control API bearer token");
+  // Bootstrap accounts.
+  let admin_pass = "seedpress-dns-test-pass";
+  let admin_args = empty_list();
+  push(ref admin_args, boot_bin); push(ref admin_args, G_CONN);
+  push(ref admin_args, "admin@example.test"); push(ref admin_args, "Admin");
+  push(ref admin_args, "admin");
+  run_with_stdin(admin_args, admin_pass + "\n", G_WORK + "/admin-pass.txt",
+      G_WORK + "/boot-admin.log", "bootstrap admin");
+  let viewer_args = empty_list();
+  push(ref viewer_args, boot_bin); push(ref viewer_args, G_CONN);
+  push(ref viewer_args, "viewer@example.test"); push(ref viewer_args, "Viewer");
+  push(ref viewer_args, "viewer");
+  run_with_stdin(viewer_args, admin_pass + "\n", G_WORK + "/viewer-pass.txt",
+      G_WORK + "/boot-viewer.log", "bootstrap viewer");
+  // Start SeedPress with DNS control env.
+  let srv_args = empty_list();
+  push(ref srv_args, main_bin); push(ref srv_args, str(http_port));
+  push(ref srv_args, G_CONN); push(ref srv_args, "false"); push(ref srv_args, "");
+  push(ref srv_args, ""); push(ref srv_args, "16384");
+  push(ref srv_args, "1048576"); push(ref srv_args, "5000");
+  push(ref srv_args, "30000"); push(ref srv_args, "false");
+  let so = proc_spawn_options_new();
+  so.cwd = G_ROOT;
+  so.stdout = G_WORK + "/server.log";
+  push(ref so.env, "SEEDPRESS_DNS_CONTROL_HOST=127.0.0.1");
+  push(ref so.env, "SEEDPRESS_DNS_CONTROL_PORT=" + str(G_CTL_PORT));
+  push(ref so.env, "SEEDPRESS_DNS_CONTROL_TOKEN=" + G_TOKEN);
+  push(ref so.env, "SEEDPRESS_CACHE_DIR=" + G_WORK + "/cache");
+  push(ref so.env, "SEEDPRESS_ANALYTICS_LOG=" + G_WORK + "/analytics.log");
+  match proc_spawn(srv_args, ref so) {
+    Result.Ok(p) => { G_PID = p; }
+    Result.Err(e) => { fail("spawn SeedPress: " + e); }
+  }
+  if !wait_http(G_BASE + "/health/live", 60) {
+    fail("SeedPress not live: " + text_file(G_WORK + "/server.log"));
+  }
+  let admin_jar = G_WORK + "/admin.jar";
+  login(admin_jar, "admin@example.test", admin_pass);
+  let csrf = csrf_of(admin_jar);
+  if len(csrf) == 0 { fail("admin csrf missing"); }
+  // Create tenant alpha and select it.
+  let ft = empty_list();
+  pf(ref ft, "csrf", csrf); pf(ref ft, "slug", "dns-alpha");
+  pf(ref ft, "name", "DNS Alpha"); pf(ref ft, "kind", "organization");
+  expect_post("303", G_BASE + "/admin/platform/tenant/create", ft, admin_jar,
+      "create DNS tenant");
+  let tid = sql("select id from seedpress_tenants where slug='dns-alpha'");
+  if len(tid) == 0 { fail("tenant id missing"); }
+  let tjar = G_WORK + "/tenant.jar";
+  write_text_file(tjar, text_file(admin_jar) +
+      "127.0.0.1\tFALSE\t/\tFALSE\t0\tseedpress_tenant\t" + tid + "\n");
+  expect_get("404", G_BASE + "/app/dns", tjar, "dns module disabled for tenant");
+  let fm = empty_list();
+  pf(ref fm, "csrf", csrf); pf(ref fm, "module", "dns"); pf(ref fm, "enabled", "1");
+  expect_post("303", G_BASE + "/admin/platform/module", fm, tjar,
+      "enable dns module");
+  expect_get("200", G_BASE + "/app/dns", tjar, "dns module page");
+  expect_body("DNS", "dns page title");
+  expect_get("404", G_BASE + "/app/dns", admin_jar,
+      "default tenant dns still disabled");
+  // Register zones from dns-auth (zone quota: max 1, then raise to 2).
+  let fq = empty_list();
+  pf(ref fq, "csrf", csrf); pf(ref fq, "max_members", "10");
+  pf(ref fq, "max_zones", "1"); pf(ref fq, "max_records_per_zone", "3");
+  pf(ref fq, "requests_per_minute", "0");
+  expect_post("303", G_BASE + "/admin/platform/quota", fq, tjar,
+      "set tenant quotas");
+  if sql("select max_zones from seedpress_tenant_quotas where tenant_id=" + tid) != "1" {
+    fail("zone quota not stored");
+  }
+  let fz = empty_list();
+  pf(ref fz, "csrf", csrf); pf(ref fz, "origin", "alpha.test");
+  expect_post("303", G_BASE + "/app/dns/zone", fz, tjar, "register alpha.test");
+  let alpha_zid = sql("select id from seedpress_dns_zones where origin='alpha.test' and tenant_id=" + tid);
+  if len(alpha_zid) == 0 { fail("alpha zone metadata missing"); }
+  let serial0 = sql("select serial from seedpress_dns_zones where id=" + alpha_zid);
+  if serial0 != "10" { fail("initial metadata serial " + serial0 + " != 10"); }
+  let fz2 = empty_list();
+  pf(ref fz2, "csrf", csrf); pf(ref fz2, "origin", "beta.test");
+  expect_post("422", G_BASE + "/app/dns/zone", fz2, tjar,
+      "zone quota rejects second zone");
+  if !text_contains(text_file(body_path()), "Quota de zonas") {
+    fail("zone quota error message missing");
+  }
+  if sql("select count(*) from seedpress_dns_zones where origin='beta.test'") != "0" {
+    fail("quota-rejected zone was inserted");
+  }
+  let fq2 = empty_list();
+  pf(ref fq2, "csrf", csrf); pf(ref fq2, "max_members", "10");
+  pf(ref fq2, "max_zones", "2"); pf(ref fq2, "max_records_per_zone", "3");
+  pf(ref fq2, "requests_per_minute", "0");
+  expect_post("303", G_BASE + "/admin/platform/quota", fq2, tjar,
+      "raise zone quota");
+  expect_post("303", G_BASE + "/app/dns/zone", fz2, tjar, "register beta.test");
+  expect_get("200", G_BASE + "/app/dns/zone?origin=alpha.test", tjar,
+      "view alpha zone");
+  expect_body("www.alpha.test", "zone records missing");
+  expect_body("192.0.2.10", "zone record rdata missing");
+  // Add/replace/delete records through UI -> dns-auth control API.
+  let fa = empty_list();
+  pf(ref fa, "csrf", csrf); pf(ref fa, "origin", "alpha.test");
+  pf(ref fa, "action", "add"); pf(ref fa, "name", "api");
+  pf(ref fa, "type", "A"); pf(ref fa, "ttl", "120"); pf(ref fa, "rdata", "192.0.2.55");
+  expect_post("303", G_BASE + "/app/dns/zone/record", fa, tjar,
+      "add api.alpha.test");
+  sleep_ms(800);
+  let qout = dns_query("api.alpha.test", "A");
+  if !text_contains(qout, "192.0.2.55") { fail("dns-auth did not serve added record: " + qout); }
+  let serial1 = sql("select serial from seedpress_dns_zones where id=" + alpha_zid);
+  if serial1 == serial0 { fail("metadata serial did not advance"); }
+  if !text_contains(text_file(alpha_zone), "192.0.2.55") {
+    fail("zone file did not persist added record");
+  }
+  // Record quota: alpha has ns1+www+api = 3 counted records (max 3).
+  let fex = empty_list();
+  pf(ref fex, "csrf", csrf); pf(ref fex, "origin", "alpha.test");
+  pf(ref fex, "action", "add"); pf(ref fex, "name", "extra");
+  pf(ref fex, "type", "A"); pf(ref fex, "ttl", "60"); pf(ref fex, "rdata", "192.0.2.57");
+  expect_post("422", G_BASE + "/app/dns/zone/record", fex, tjar,
+      "record quota rejects add");
+  if !text_contains(text_file(body_path()), "Quota de registros") {
+    fail("record quota error message missing");
+  }
+  if text_contains(text_file(alpha_zone), "extra.alpha.test") {
+    fail("quota-rejected record reached zone file");
+  }
+  let fr = empty_list();
+  pf(ref fr, "csrf", csrf); pf(ref fr, "origin", "alpha.test");
+  pf(ref fr, "action", "replace"); pf(ref fr, "name", "www");
+  pf(ref fr, "type", "A"); pf(ref fr, "ttl", "60"); pf(ref fr, "rdata", "192.0.2.56");
+  expect_post("303", G_BASE + "/app/dns/zone/record", fr, tjar,
+      "replace www.alpha.test");
+  sleep_ms(800);
+  qout = dns_query("www.alpha.test", "A");
+  if !text_contains(qout, "192.0.2.56") || text_contains(qout, "192.0.2.10") {
+    fail("dns-auth did not serve replaced record: " + qout);
+  }
+  let fd = empty_list();
+  pf(ref fd, "csrf", csrf); pf(ref fd, "origin", "alpha.test");
+  pf(ref fd, "action", "delete"); pf(ref fd, "name", "api");
+  pf(ref fd, "type", "A"); pf(ref fd, "ttl", "300"); pf(ref fd, "rdata", "");
+  expect_post("303", G_BASE + "/app/dns/zone/record", fd, tjar,
+      "delete api.alpha.test");
+  sleep_ms(800);
+  qout = dns_query("api.alpha.test", "A");
+  if text_contains(qout, "192.0.2.55") { fail("deleted record still served: " + qout); }
+  if text_contains(text_file(alpha_zone), "api.alpha.test") {
+    fail("deleted record remained in zone file");
+  }
+  let fc = empty_list();
+  pf(ref fc, "csrf", csrf); pf(ref fc, "origin", "alpha.test");
+  expect_post("303", G_BASE + "/app/dns/zone/cache/clear", fc, tjar,
+      "clear dns cache");
+  let fmeta = empty_list();
+  pf(ref fmeta, "csrf", csrf); pf(ref fmeta, "origin", "alpha.test");
+  pf(ref fmeta, "dnssec_signed", "1"); pf(ref fmeta, "dnssec_nsec3", "0");
+  pf(ref fmeta, "status", "active");
+  expect_post("303", G_BASE + "/app/dns/zone/meta", fmeta, tjar,
+      "update DNSSEC metadata");
+  if sql("select dnssec_signed from seedpress_dns_zones where id=" + alpha_zid) != "1" {
+    fail("dnssec metadata not stored");
+  }
+  // External viewer grant on one zone only.
+  let fg = empty_list();
+  pf(ref fg, "csrf", csrf); pf(ref fg, "resource_type", "dns.zone");
+  pf(ref fg, "resource_id", alpha_zid);
+  pf(ref fg, "grantee_email", "viewer@example.test"); pf(ref fg, "role", "viewer");
+  expect_post("303", G_BASE + "/admin/platform/grant", fg, tjar,
+      "grant alpha.test read to viewer");
+  let viewer_jar = G_WORK + "/viewer.jar";
+  login(viewer_jar, "viewer@example.test", admin_pass);
+  expect_get("200", G_BASE + "/shared/dns", viewer_jar, "shared dns list");
+  expect_body("alpha.test", "granted zone missing from shared list");
+  reject_body("beta.test", "sibling zone leaked in shared list");
+  expect_get("404", G_BASE + "/shared/dns/beta.test", viewer_jar,
+      "sibling zone denied");
+  expect_get("200", G_BASE + "/shared/dns/alpha.test", viewer_jar,
+      "granted zone readable");
+  expect_body("www.alpha.test", "shared zone records missing");
+  let vcsrf = csrf_of(viewer_jar);
+  let fv = empty_list();
+  pf(ref fv, "csrf", vcsrf); pf(ref fv, "origin", "alpha.test");
+  pf(ref fv, "action", "add"); pf(ref fv, "name", "hack");
+  pf(ref fv, "type", "A"); pf(ref fv, "ttl", "60"); pf(ref fv, "rdata", "192.0.2.99");
+  expect_code(request("POST", G_BASE + "/shared/dns/record", fv, viewer_jar,
+      "", body_path(), empty_list()), "404", "viewer grant cannot write");
+  if text_contains(text_file(alpha_zone), "hack.alpha.test") {
+    fail("unauthorized shared write modified zone");
+  }
+  let gid = sql("select id from seedpress_resource_grants where owner_tenant_id=" + tid +
+      " and resource_type='dns.zone' and resource_id=" + alpha_zid);
+  if len(gid) == 0 { fail("grant row missing"); }
+  let frev = empty_list();
+  pf(ref frev, "csrf", csrf); pf(ref frev, "grant_id", gid);
+  expect_post("303", G_BASE + "/admin/platform/grant/revoke", frev, tjar,
+      "revoke viewer grant");
+  expect_get("404", G_BASE + "/shared/dns/alpha.test", viewer_jar,
+      "revoked grant denied");
+  // Editor-role grant permits scoped write on one zone.
+  let fg2 = empty_list();
+  pf(ref fg2, "csrf", csrf); pf(ref fg2, "resource_type", "dns.zone");
+  pf(ref fg2, "resource_id", alpha_zid);
+  pf(ref fg2, "grantee_email", "viewer@example.test"); pf(ref fg2, "role", "editor");
+  expect_post("303", G_BASE + "/admin/platform/grant", fg2, tjar,
+      "grant alpha.test write to viewer");
+  let fw = empty_list();
+  pf(ref fw, "csrf", vcsrf); pf(ref fw, "origin", "alpha.test");
+  pf(ref fw, "action", "add"); pf(ref fw, "name", "shared");
+  pf(ref fw, "type", "A"); pf(ref fw, "ttl", "60"); pf(ref fw, "rdata", "192.0.2.77");
+  expect_post("303", G_BASE + "/shared/dns/record", fw, viewer_jar,
+      "granted editor writes alpha.test via shared route");
+  sleep_ms(800);
+  qout = dns_query("shared.alpha.test", "A");
+  if !text_contains(qout, "192.0.2.77") { fail("shared write not served: " + qout); }
+  expect_get("404", G_BASE + "/shared/dns/beta.test", viewer_jar,
+      "sibling still denied after editor grant");
+  // Per-tenant request rate limit (2/min), independent of default tenant.
+  let fq3 = empty_list();
+  pf(ref fq3, "csrf", csrf); pf(ref fq3, "max_members", "10");
+  pf(ref fq3, "max_zones", "2"); pf(ref fq3, "max_records_per_zone", "3");
+  pf(ref fq3, "requests_per_minute", "2");
+  expect_post("303", G_BASE + "/admin/platform/quota", fq3, tjar,
+      "set tenant rate limit");
+  expect_get("200", G_BASE + "/app/dns", tjar, "rate limit request 1");
+  expect_get("200", G_BASE + "/app/dns", tjar, "rate limit request 2");
+  expect_get("429", G_BASE + "/app/dns", tjar, "rate limit request 3 denied");
+  if !text_contains(text_file(body_path()), "Too many requests") {
+    fail("rate limit 429 body missing");
+  }
+  sql("update seedpress_tenant_quotas set requests_per_minute=0 where tenant_id=" + tid);
+  expect_get("200", G_BASE + "/app/dns", tjar, "rate limit reset");
+  // Disable module: routes and shared view hidden, metadata preserved.
+  let fdis = empty_list();
+  pf(ref fdis, "csrf", csrf); pf(ref fdis, "module", "dns"); pf(ref fdis, "enabled", "0");
+  expect_post("303", G_BASE + "/admin/platform/module", fdis, tjar,
+      "disable dns module");
+  expect_get("404", G_BASE + "/app/dns", tjar, "dns admin hidden when disabled");
+  expect_get("404", G_BASE + "/shared/dns/alpha.test", viewer_jar,
+      "shared dns hidden when owner module disabled");
+  if sql("select count(*) from seedpress_dns_zones where tenant_id=" + tid) != "2" {
+    fail("dns disable removed metadata");
+  }
+  let fen = empty_list();
+  pf(ref fen, "csrf", csrf); pf(ref fen, "module", "dns"); pf(ref fen, "enabled", "1");
+  expect_post("303", G_BASE + "/admin/platform/module", fen, tjar,
+      "re-enable dns module");
+  expect_get("200", G_BASE + "/shared/dns/alpha.test", viewer_jar,
+      "shared dns restored after re-enable");
+  let audit_count = sql("select count(*) from seedpress_audit_log where action='dns.record.add' and tenant_id=" + tid);
+  if len(audit_count) == 0 || audit_count == "0" { fail("dns audit rows missing"); }
+  print("dns-test: ok (control API + 2 workers + file persistence + scoped grants)");
+  cleanup();
+}

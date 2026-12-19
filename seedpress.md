@@ -18,18 +18,38 @@ map.
 
 ## Project layout
 
-- `src/main.sd` — server entry point: applies identity + CMS migrations, opens
-  one DB connection per request, loads session/permissions, resolves routes via
-  `WebModuleRegistry`, dispatches handlers to `cms_handle`, adds security
-  headers (CSP, frame deny, referrer policy, nosniff, no-store) and records
-  public pageviews via `cms_analytics_record`.
-- `src/modules/cms.sd` — CMS module:
+- `src/main.sd` — server entry point: applies identity + CMS + platform
+  migrations, opens one DB connection per request, resolves active tenant
+  (membership/legacy/grant, fail-closed `seedpress_tenant` cookie), sets tenant
+  GUC, loads tenant permissions, resolves routes via `WebModuleRegistry` with
+  per-tenant module gating, dispatches to `cms_handle`/`platform_handle`, adds
+  security headers (tenant-aware CSP, frame deny, referrer policy, nosniff,
+  no-store) and records public pageviews via `cms_analytics_record`.
+- `src/modules/html_escape.sd` — single HTML escaper used by CMS/platform/DNS
+  UI code; do not add another copy.
+- `src/modules/media_storage.sd` — media storage backend abstraction: local
+  `MEDIA_DIR` default or S3-compatible `SEEDPRESS_S3_*` (`src/s3` vendored
+  SigV4 client); used by CMS media upload/serve/delete and backup/restore.
+- `src/modules/dns.sd` — optional DNS module (tenant activation `dns`):
+  loopback JSON control client for `dns-auth`, `seedpress_dns_zones`
+  metadata migration, `/app/dns` zone/record UI, shared grant views
+  `/shared/dns*`; env `SEEDPRESS_DNS_CONTROL_HOST` (loopback only),
+  `SEEDPRESS_DNS_CONTROL_PORT`, `SEEDPRESS_DNS_CONTROL_TOKEN`. No shadow
+  record table; all record operations go through dns-auth and are audited.
+- `src/modules/platform.sd` — mandatory kernel platform module: tenants,
+  memberships, per-tenant module activation, resource grants,
+  `platform_authz_can`, tenant audit, request tenant resolution, route/nav
+  module gating, `/admin/platform` UI and `/shared/cms/page/:id` route. Never
+  bypass this module with ad-hoc role/tenant checks for new modules.
+- `src/modules/cms.sd` — optional CMS module (routes/nav hidden when `cms` is
+  disabled for the active tenant):
   - `cms_module_register`: module `cms` (depends on `identity`); permissions
     `cms.read`, `cms.write`, `cms.settings`, `cms.users`; public/admin routes.
-  - `cms_migrations_register`: `cms-initial` (v1) and `cms-content-v2` (v2:
-    lifecycle/meta columns, revisions, redirects, categories/tags/mappings,
-    media, menu items, audit log, password resets, extra settings, admin
-    `cms.users` grant). Never edit applied migration SQL; add version 3+.
+  - `cms_migrations_register`: v1..v19 plus `cms-tenant-rls-v20` (tenant_id
+    columns/composite tenant unique indexes/settings PK/`seedpress_tenant_id()`
+    helper + FORCE RLS defense). Never edit applied migration SQL; add newer
+    versions. All CMS queries carry explicit tenant predicates; settings,
+    themes, plugins, analytics CSP and template selection are tenant-scoped.
   - Public: home/blog/page/post, archive/search, media, sitemap, robots,
     favicon, login, password reset; safe `cms_markdown_html`; JSON-LD; analytics
     dashboard; JSON export.
@@ -40,6 +60,10 @@ map.
   stateless `analytics_append_event` helper).
 - `src/modules/identity.sd` — `/login`, `/logout`, optional OIDC routes.
 - `src/modules/operations.sd` — `/health/live`, `/health/ready`.
+- Platform tables (migrations `platform-tenancy-membership` v1,
+  `platform-audit-tenant-defaults` v2): `seedpress_tenants` (default id `1`),
+  `seedpress_tenant_members`, `seedpress_tenant_modules`,
+  `seedpress_resource_grants`, tenant columns on `seedpress_audit_log`.
 - `templates/` — customizable application source:
   - public: `layout.html` (`<!--CONTENT-->`), `home.html`, `page.html`/
     `post.html` (`<!--BODY-->`), `blog.html`, `archive.html`, `search.html`,
@@ -54,8 +78,9 @@ map.
   `load-test.sd`, `load_client.sd`, `hook_test_server.sd`,
   `smtp_test_server.sd`, `static_test_server.sd`, `backup.sd`, `restore.sd`,
   `backup-drill.sd`, `support/identity_config.sd`, `support/backup_lib.sd`.
-- `examples/auth_server/bootstrap.sd` — creates users/roles (`admin`/`editor`),
-  enforces password length 12..1024 bytes from stdin.
+- `examples/auth_server/bootstrap.sd` — creates users/roles
+  (`admin`/`editor`/`viewer`), enforces password length 12..1024 bytes from
+  stdin.
 - `src/<package>/` — vendored SeedWeb/seed-libs packages (`seed.lock`,
   `VENDORED`, including `analytics`). Do not make application changes there;
   put reusable changes in seed-libs/seed-web first and re-vendor.
@@ -99,9 +124,13 @@ request data into SQL.
 | `GET/POST /admin/users` | users/roles/status/sessions/reset links | `cms.users` (admin only) |
 | `GET /health/live`, `/health/ready` | operations | none |
 
-Roles: `admin` = read + write + settings + users; `editor` = read + write
-(settings/users return 403). Protected routes redirect guests `303` to
-`/login`. Admin POST handlers validate registry permission, signed-in session,
+Roles: `admin` = CMS read/write/settings/users + platform tenants/grants;
+`editor` = CMS read/write (settings/users return 403); `viewer` = CMS read
+(read-only/external). Tenant membership roles determine permissions for
+tenants other than default `1`; default tenant keeps legacy global roles.
+Protected routes redirect guests `303` to `/login`. Tenant/module/grant
+decisions go through `platform_user_permissions`/`platform_authz_can`; tenant
+CMS isolation is enforced by explicit predicates + FORCE RLS. Admin POST handlers validate registry permission, signed-in session,
 `application/x-www-form-urlencoded` content-type, CSRF cookie + submitted token.
 `/reset-password` uses the unguessable single-use token as capability; keep
 tokens secret/short-lived. Login has persistent per-IP throttling.
@@ -119,9 +148,13 @@ tokens secret/short-lived. Login has persistent per-IP throttling.
 3. Media: admin form posts urlencoded hex (`filedata`) built by
    `admin_media.js`; server decodes hex, validates magic bytes (PNG/JPEG/GIF/
    WebP/PDF; SVG/executables rejected), caps at 500 KB, stores random names in
-   `MEDIA_DIR` (default `data/media`), inserts `seedpress_media`, serves
-   `/media/<stored-name>` with stored MIME. Alt text and featured image on posts
-   are supported.
+   `MEDIA_DIR` (default `data/media`) or an S3-compatible bucket when
+   `SEEDPRESS_MEDIA_STORAGE=s3` (`SEEDPRESS_S3_ENDPOINT/REGION/BUCKET`,
+   `ACCESS_KEY`/`SECRET_KEY` or `_FILE`, `PATH_STYLE`, `TLS`, `CA_FILE`,
+   `PREFIX`; HTTPS default, plaintext loopback only), inserts `seedpress_media`,
+   serves `/media/<stored-name>` with stored MIME. Buckets must exist/private;
+   no local shadow records. Backup/restore snapshots/reloads S3 objects in S3
+   mode. Alt text and featured image on posts are supported.
 4. Backup/export: `GET /admin/export` JSON; `tools/backup.sd` (pg_dump custom
    + media tar + checksums), `tools/restore.sd`, `tools/backup-drill.sd`.
 5. Content import: `/admin/import` (`cms.write` + CSRF) accepts SeedPress JSON
@@ -201,6 +234,11 @@ seed tools/migrate.sd        # applies identity + cms migrations/seed
 read -rs -p "Senha do admin: " PW; echo
 printf '%s\n' "$PW" | seed tools/auth-bootstrap.sd admin@example.test Admin admin
 seed tools/serve.sd    # default http://127.0.0.1:8081
+seed tools/platform-test.sd   # tenancy / modules / grants isolation matrix
+seed tools/dns-test.sd        # real dns-auth + DNS module + DNS quotas/rate limit
+seed tools/s3-media-test.sd   # real MinIO + S3 media upload/delete/backup
+# Phase 6 DB tests run in tools/platform-test.sd (quotas/invites/rate/audit);
+# smoke covers invitation UI/quota forms; backup-drill covers multi-tenant volume.
 seed tools/smoke-test.sd     # disposable PostgreSQL; full P0/security flow
 seed tools/load-test.sd 32 250 /   # throughput/latency to DB-backed home
 seed tools/backup-drill.sd          # backup/restore drill
@@ -255,13 +293,15 @@ delta/earlier runs documented in `docs/LOAD_TEST.md`).
 ## Security invariants (do not weaken)
 
 - Keep RBAC route permissions, `cms_handle`'s signed-in check, CSRF on every
-  admin/login/logout mutation, and the `cms.users` last-admin/self-deactivation
-  guards.
+  admin/login/logout mutation, the `cms.users` last-admin/self-deactivation
+  guards and the tenant-1 platform gate on global `/admin/users`.
 - Keep security headers in `main.sd` (nosniff, frame deny, Referrer-Policy,
   CSP, no-store). Keep Markdown output escaped with URL allowlist; never use
   `innerHTML` with user content in JS.
 - Media: keep magic-byte allowlist, 500 KB cap, random stored names, path-free
-  serving lookup and `nosniff`; never trust client MIME/filename.
+  serving lookup and `nosniff`; never trust client MIME/filename. Shared CMS
+  pages inline referenced media as data URIs in owner context; themes are
+  stored under per-tenant directories; analytics log files are per tenant.
 - Never commit real `config/identity.env`, `.pgpass`, passwords, backups or
   `data/`; backup artifacts are sensitive. Use `.pgpass`/env, not argv, in
   production.

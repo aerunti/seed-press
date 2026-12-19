@@ -1,6 +1,6 @@
 # SeedPress — Roadmap
 
-Status snapshot: 2026-12-17. Original/default content and UI are English
+Status snapshot: 2026-12-18. Original/default content and UI are English
 (`default_locale=en`, `admin_locale=en`, pt-BR original seeded translations and
 es catalog available; unprefixed routes auto-detect from `Accept-Language` or
 `seedpress_lang` cookie). Implementation progress: public HTML cache +
@@ -17,9 +17,19 @@ analytics/audit are implemented and verified by
 referrer, external snippet, moderated comments, 2FA TOTP/recovery/admin reset,
 audit retention, local theme package activation/upload, admin UI
 pt-BR/en/es catalog, in-process local plugin API, RSS feed, privacy/cookie
-helpers, PR-based theme marketplace and outbound event webhooks verified. Items below left unchecked remain
-future work (notably public theme marketplace, additional locales beyond
-en/pt-BR/es, external audit/production validation).
+helpers, PR-based theme marketplace and outbound event webhooks verified.
+Platform foundation implemented 2026-12-18: mandatory platform module,
+tenant id from day one, per-tenant optional modules (`cms` extracted/gated),
+tenant-scoped CMS data/settings/themes/plugins/analytics, scoped resource
+grants, `platform_authz_can`, `/admin/platform`, shared page access and
+platform isolation matrix (`tools/platform-test.sd`, expanded smoke,
+backup/smtp/load gates). Phase 6 hardening implemented 2026-12-18:
+per-tenant quotas/rate limits, full invitation flow, per-tenant audit
+retention, multi-tenant volume backup drill and SQLite/LMDB control API
+coverage (`tools/platform-test.sd`, `tools/dns-test.sd`, smoke/backup gates).
+External security audit remains a manual owner/user gate; business modules
+beyond CMS/DNS, additional locales and production validation remain future
+work.
 
 Product requirements: `docs/PRD.md`. Technical
 contracts: `docs/SPECS.md`. Security state: `docs/SECURITY.md`.
@@ -78,8 +88,8 @@ security review updated; docs/PRD/SPECS in sync.
 - [x] Author/timestamps tracking and slug edit with automatic 301 redirect.
 
 ### Media library (P0; reusable core in seed-libs where generic)
-- [x] Media migration/table + local `MEDIA_DIR` storage with random stored
-  names, magic-byte MIME/size validation and no executables/SVG by default.
+- [x] Media migration/table + local `MEDIA_DIR` storage (or S3-compatible
+  `SEEDPRESS_S3_*` object storage) with random stored names, magic-byte MIME/size validation and no executables/SVG by default.
 - [x] Admin upload/list/delete, alt text, featured image selection.
 - [x] Public `/media/:name` serving with safe Content-Type, `nosniff`, no
   traversal/directory listing, CSP `img-src` update.
@@ -305,10 +315,63 @@ tooling/documentation validated; external audit complete before stable tag.
 - [ ] Publish cache/edge/proxy architecture path for 5–10k req/s single-server
   deployments with measured evidence; update PRD/SPECS if targets change.
 
+## Platform modules / tenancy / scoped RBAC (implemented 2026-12-18)
+
+Plan and contract: `docs/PLATFORM-MODULES-MULTITENANT-PLAN.md`.
+
+- [x] Phase 1 — tenant/authz foundation: `seedpress_tenants` (default tenant
+  `1`), `seedpress_tenant_members`, `seedpress_tenant_modules`,
+  `seedpress_resource_grants`, tenant-aware audit columns/migrations,
+  `platform_user_permissions`, `platform_authz_can`, tenant cookie resolution
+  fail-closed and `tests/platform_test.sd` + `tools/platform-test.sd`
+  (disposable PostgreSQL, non-superuser role).
+- [x] Phase 2 — optional module activation: core `identity`/`operations`/
+  `platform` always active, optional `cms` with dependency/unknown-module
+  validation, idempotent enable/disable preserving data and route/navigation
+  gating (`platform_registry_request_resolve`,
+  `platform_navigation_authorized`).
+- [x] Phase 3 — CMS as optional tenant-scoped module: `cms-tenant-rls-v20`
+  tenant columns/composite unique indexes/settings PK, explicit tenant
+  predicates plus FORCE RLS defense-in-depth, tenant-aware settings/themes/
+  plugins/analytics CSP/template cache, disabled module hides routes while
+  preserving data; smoke/backup/smtp/load gates green.
+- [x] Phase 4 — multi-tenant workspace and scoped RBAC UI: `/admin/platform`
+  tenant create/switch, memberships (internal/external/guest), module toggle,
+  resource grant/revoke, tenant-aware audit, `/shared/cms/page/:id` granted
+  access with `platform_authz_can`, `admin`/`editor`/`viewer` roles; smoke
+  verifies tenant page isolation even with superuser DB role and grant
+  allow/revoke.
+- [x] Phase 5 — DNS module/control API against `dns-auth`: loopback bearer
+  JSON API (zones/records/RRset CRUD with SOA serial persist+reload, cache
+  clear, reload), optional `dns` module with `seedpress_dns_zones` metadata,
+  `/app/dns`, scoped `/shared/dns` grants, permissions and audit; verified by
+  `seed-dns` integration and SeedPress `tools/dns-test.sd` against real
+  `dns-auth` workers=2, file persistence, external read/write grants and
+  module disable preserving data.
+- [x] Phase 6 — per-tenant quotas/rate limits (members, zones, records,
+  requests/min), full invitation flow with hashed single-use tokens and audit,
+  per-tenant audit retention, multi-tenant volume backup/restore drill,
+  SQLite/LMDB DNS control backend coverage.
+- [ ] External security audit — **manual owner/user gate** before stable
+  release (authorization/IDOR, cross-tenant caches/sessions, external portal
+  permissions); cannot be closed by automated tests alone.
+
+### Tenancy/isolation fix round (2026-12-18)
+
+- [x] Per-tenant analytics files/retention/CLI, tenant-scoped theme package
+  directories, global `/admin/users` gated by tenant-1 platform authority,
+  shared-page media inlining, DNS control API signed-zone/apex-NS guards with
+  negative tests, complete S3 backup pagination and an 8 MiB dependency-store
+  cap so `seed pkg verify`/`tools/build.sd` pass with a generated `seed.lock`.
+- [ ] Remaining follow-ups: per-request settings caching (theme/CSP/plugins),
+  non-blocking DNS control reads, test port allocation races, splitting
+  `platform.sd` HTTP UI from data/authz, external security audit (owner gate).
+
 ## 0.5 "Platform" (P2 — only with validated demand)
 
 - [ ] Page builder visual / block editor advanced.
-- [ ] Multisite, e-commerce, memberships/subscriptions, advanced newsletter.
+- [ ] E-commerce, subscriptions/billing, advanced newsletter (use the
+  platform module/tenant/grants contract).
 - [ ] Full multilingual workflow, advanced content analytics, A/B testing.
 - [ ] External security audit cadence and stable release/support policy.
 
@@ -331,7 +394,9 @@ tooling/documentation validated; external audit complete before stable tag.
 ## Open decisions / blockers
 
 - License/contribution/release policy approval (owner).
-- Media storage: local disk only vs S3-compatible abstraction in 0.2.
+- Media storage: local disk default + S3-compatible object storage
+  (`SEEDPRESS_MEDIA_STORAGE=s3`, SigV4 client, MinIO integration gate)
+  implemented; existing local objects are not auto-migrated on switch.
 - Comments scope and i18n depth (validate with target users before building).
 - Theme/extension package format and hook API surface.
 - CI policy for SeedPress and security-audit cadence.

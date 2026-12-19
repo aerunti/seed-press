@@ -1,0 +1,434 @@
+// SeedPress media storage abstraction: local filesystem (default) or
+// S3-compatible object storage (AWS S3/MinIO) through the vendored SigV4
+// client. S3 configuration is environment-only so credentials never live in
+// the database or admin UI.
+
+import "std.os";
+import "../s3/src/s3.sd";
+import "../fs/src/fs.sd";
+import "../text/src/text.sd";
+import "../net/src/net.sd";
+
+fn media_storage_lower(s: string) -> string {
+  let out = Buf();
+  let i = 0;
+  while i < len(s) {
+    let c = byte_at(s, i);
+    if c >= 65 && c <= 90 { c = c + 32; }
+    append_u8(ref out, c);
+    i = i + 1;
+  }
+  return str(bytes(out));
+}
+
+pub fn media_storage_mode() -> string {
+  let raw = text_trim(media_storage_lower(env("SEEDPRESS_MEDIA_STORAGE")));
+  if len(raw) == 0 { return "local"; }
+  return raw;
+}
+
+pub fn media_storage_is_s3() -> bool {
+  return media_storage_mode() == "s3";
+}
+
+pub fn media_storage_local_dir() -> string {
+  let dir = env("MEDIA_DIR");
+  if len(dir) == 0 { dir = "data/media"; }
+  return dir;
+}
+
+fn media_storage_config_bool(name: string, default_on: int,
+    ref value: int, ref err: string) -> bool {
+  let raw = text_trim(media_storage_lower(env(name)));
+  if len(raw) == 0 { value = default_on; return true; }
+  if raw == "1" || raw == "true" || raw == "on" || raw == "yes" {
+    value = 1; return true;
+  }
+  if raw == "0" || raw == "false" || raw == "off" || raw == "no" {
+    value = 0; return true;
+  }
+  err = name + " must be 1/0, true/false, on/off or yes/no";
+  return false;
+}
+
+fn media_storage_printable(value: string) -> bool {
+  if len(value) == 0 || len(value) > 512 { return false; }
+  let i = 0;
+  while i < len(value) {
+    let c = byte_at(value, i);
+    if c < 33 || c > 126 { return false; }
+    i = i + 1;
+  }
+  return true;
+}
+
+fn media_storage_secret(direct_name: string, file_name: string,
+    ref value: string, ref err: string) -> bool {
+  value = text_trim(env(direct_name));
+  if len(value) == 0 {
+    let path = text_trim(env(file_name));
+    if len(path) > 0 {
+      match try_read_file(path) {
+        Result.Ok(text) => { value = text_trim(text); }
+        Result.Err(e) => { err = file_name + " is not readable"; return false; }
+      }
+    }
+  }
+  if !media_storage_printable(value) {
+    err = direct_name + "/" + file_name + " is missing or invalid";
+    return false;
+  }
+  return true;
+}
+
+fn media_storage_region_valid(region: string) -> bool {
+  if len(region) == 0 || len(region) > 64 { return false; }
+  let i = 0;
+  while i < len(region) {
+    let c = byte_at(region, i);
+    if !((c >= 65 && c <= 90) || (c >= 97 && c <= 122) ||
+         (c >= 48 && c <= 57) || c == 45 || c == 95) { return false; }
+    i = i + 1;
+  }
+  return true;
+}
+
+fn media_storage_bucket_valid(bucket: string) -> bool {
+  if len(bucket) < 3 || len(bucket) > 63 { return false; }
+  let first = byte_at(bucket, 0);
+  let last = byte_at(bucket, len(bucket) - 1);
+  if first == 45 || first == 46 || last == 45 || last == 46 { return false; }
+  if text_contains(bucket, "..") { return false; }
+  let i = 0;
+  while i < len(bucket) {
+    let c = byte_at(bucket, i);
+    if !((c >= 97 && c <= 122) || (c >= 48 && c <= 57) ||
+         c == 45 || c == 46) { return false; }
+    i = i + 1;
+  }
+  return true;
+}
+
+fn media_storage_endpoint_split(endpoint: string, ref host: string,
+    ref port: int, ref err: string) -> bool {
+  host = endpoint;
+  port = 0;
+  let colon = text_find(endpoint, ":");
+  let colons = 0;
+  let i = 0;
+  while i < len(endpoint) {
+    if byte_at(endpoint, i) == 58 { colons = colons + 1; }
+    i = i + 1;
+  }
+  if colons > 1 {
+    err = "SEEDPRESS_S3_ENDPOINT must be host[:port]";
+    return false;
+  }
+  if colon >= 0 {
+    host = endpoint[0..colon];
+    let p = 0;
+    match text_to_int(endpoint[colon + 1..len(endpoint)]) {
+      Option.Some(n) => { p = n; }
+      Option.None => { err = "SEEDPRESS_S3_ENDPOINT has an invalid port"; return false; }
+    }
+    if p < 1 || p > 65535 {
+      err = "SEEDPRESS_S3_ENDPOINT port must be 1..65535";
+      return false;
+    }
+    port = p;
+  }
+  if len(host) == 0 || len(host) > 255 {
+    err = "SEEDPRESS_S3_ENDPOINT host is empty or too long";
+    return false;
+  }
+  i = 0;
+  while i < len(host) {
+    let c = byte_at(host, i);
+    if !((c >= 65 && c <= 90) || (c >= 97 && c <= 122) ||
+         (c >= 48 && c <= 57) || c == 45 || c == 46) {
+      err = "SEEDPRESS_S3_ENDPOINT host is invalid";
+      return false;
+    }
+    i = i + 1;
+  }
+  return true;
+}
+
+fn media_storage_loopback_host(host: string) -> bool {
+  if media_storage_lower(host) == "localhost" { return true; }
+  match net_ipv4_parse(host) {
+    Result.Ok(ip) => { return net_ipv4_octet(ip, 0) == 127; }
+    Result.Err(e) => { return false; }
+  }
+  return false;
+}
+
+fn media_storage_prefix_valid(prefix: string) -> bool {
+  if len(prefix) == 0 || len(prefix) > 200 { return false; }
+  if byte_at(prefix, 0) == 47 || text_contains(prefix, "..") { return false; }
+  let i = 0;
+  while i < len(prefix) {
+    let c = byte_at(prefix, i);
+    if !((c >= 65 && c <= 90) || (c >= 97 && c <= 122) ||
+         (c >= 48 && c <= 57) || c == 46 || c == 45 || c == 95 ||
+         c == 47) { return false; }
+    i = i + 1;
+  }
+  return true;
+}
+
+pub fn media_storage_s3_config(ref cfg: S3Config, ref prefix: string,
+    ref err: string) -> bool {
+  err = ""; prefix = "";
+  let endpoint = text_trim(env("SEEDPRESS_S3_ENDPOINT"));
+  if len(endpoint) == 0 {
+    err = "SEEDPRESS_S3_ENDPOINT is required when SEEDPRESS_MEDIA_STORAGE=s3";
+    return false;
+  }
+  let tls_on = 1;
+  if !media_storage_config_bool("SEEDPRESS_S3_TLS", 1, ref tls_on, ref err) {
+    return false;
+  }
+  if text_starts_with(media_storage_lower(endpoint), "http://") {
+    endpoint = endpoint[7..len(endpoint)];
+    tls_on = 0;
+  } else if text_starts_with(media_storage_lower(endpoint), "https://") {
+    endpoint = endpoint[8..len(endpoint)];
+    tls_on = 1;
+  }
+  if len(endpoint) > 0 && byte_at(endpoint, len(endpoint) - 1) == 47 {
+    endpoint = endpoint[0..len(endpoint) - 1];
+  }
+  if text_contains(endpoint, "/") || text_contains(endpoint, "?") ||
+     text_contains(endpoint, "#") {
+    err = "SEEDPRESS_S3_ENDPOINT must be host[:port] without path";
+    return false;
+  }
+  let host = ""; let port = 0;
+  if !media_storage_endpoint_split(endpoint, ref host, ref port, ref err) {
+    return false;
+  }
+  if tls_on == 0 && !media_storage_loopback_host(host) {
+    err = "SEEDPRESS_S3_TLS=false is only allowed with a loopback endpoint";
+    return false;
+  }
+  let region = text_trim(env("SEEDPRESS_S3_REGION"));
+  if len(region) == 0 { region = "us-east-1"; }
+  if !media_storage_region_valid(region) {
+    err = "SEEDPRESS_S3_REGION is invalid";
+    return false;
+  }
+  let bucket = text_trim(env("SEEDPRESS_S3_BUCKET"));
+  if !media_storage_bucket_valid(bucket) {
+    err = "SEEDPRESS_S3_BUCKET is missing or invalid";
+    return false;
+  }
+  let access_key = ""; let secret_key = "";
+  if !media_storage_secret("SEEDPRESS_S3_ACCESS_KEY",
+      "SEEDPRESS_S3_ACCESS_KEY_FILE", ref access_key, ref err) ||
+     !media_storage_secret("SEEDPRESS_S3_SECRET_KEY",
+      "SEEDPRESS_S3_SECRET_KEY_FILE", ref secret_key, ref err) {
+    return false;
+  }
+  let path_style = 1;
+  if !media_storage_config_bool("SEEDPRESS_S3_PATH_STYLE", 1,
+      ref path_style, ref err) {
+    return false;
+  }
+  let ca_pem = "";
+  if tls_on != 0 {
+    let ca_file = text_trim(env("SEEDPRESS_S3_CA_FILE"));
+    if len(ca_file) == 0 { ca_file = "data/s3-ca.pem"; }
+    match try_read_file(ca_file) {
+      Result.Ok(text) => {
+        if len(text) == 0 {
+          err = "SEEDPRESS_S3_CA_FILE is empty";
+          return false;
+        }
+        ca_pem = text;
+      }
+      Result.Err(e) => {
+        err = "SEEDPRESS_S3_CA_FILE is not readable";
+        return false;
+      }
+    }
+  }
+  let raw_prefix = text_trim(env("SEEDPRESS_S3_PREFIX"));
+  if len(raw_prefix) == 0 { raw_prefix = "media/"; }
+  let p = raw_prefix;
+  while len(p) > 0 && byte_at(p, 0) == 47 { p = p[1..len(p)]; }
+  if len(p) == 0 { p = "media/"; }
+  if byte_at(p, len(p) - 1) != 47 { p = p + "/"; }
+  if !media_storage_prefix_valid(p) {
+    err = "SEEDPRESS_S3_PREFIX is invalid";
+    return false;
+  }
+  prefix = p;
+  cfg = S3Config {
+    endpoint: endpoint, region: region, bucket: bucket,
+    access_key: access_key, secret_key: secret_key,
+    path_style: path_style != 0, tls_on: tls_on, ca_pem: ca_pem
+  };
+  return true;
+}
+
+fn media_storage_s3_ready(ref cfg: S3Config, ref prefix: string,
+    ref err: string) -> bool {
+  return media_storage_s3_config(ref cfg, ref prefix, ref err);
+}
+
+pub fn media_storage_put(stored: string, body: bytes, mime: string,
+    ref err: string) -> bool {
+  err = "";
+  let mode = media_storage_mode();
+  if mode == "local" {
+    let dir = media_storage_local_dir();
+    let _mk = fs_mkdir(dir);
+    let written = write_file(dir + "/" + stored, body);
+    if written < 0 {
+      err = "local media write failed";
+      return false;
+    }
+    return true;
+  }
+  if mode == "s3" {
+    let cfg = S3Config { endpoint: "", region: "", bucket: "", access_key: "",
+        secret_key: "", path_style: false, tls_on: 0, ca_pem: "" };
+    let prefix = "";
+    if !media_storage_s3_ready(ref cfg, ref prefix, ref err) { return false; }
+    return s3_put(ref cfg, prefix + stored, body, mime, ref err);
+  }
+  err = "unknown SEEDPRESS_MEDIA_STORAGE mode: " + mode;
+  return false;
+}
+
+pub fn media_storage_get(stored: string, ref body: string, ref err: string) -> bool {
+  err = ""; body = "";
+  let mode = media_storage_mode();
+  if mode == "local" {
+    match try_read_file(media_storage_local_dir() + "/" + stored) {
+      Result.Ok(text) => { body = text; return true; }
+      Result.Err(e) => { err = "not_found"; return false; }
+    }
+  }
+  if mode == "s3" {
+    let cfg = S3Config { endpoint: "", region: "", bucket: "", access_key: "",
+        secret_key: "", path_style: false, tls_on: 0, ca_pem: "" };
+    let prefix = "";
+    if !media_storage_s3_ready(ref cfg, ref prefix, ref err) { return false; }
+    return s3_get(ref cfg, prefix + stored, ref body, ref err);
+  }
+  err = "unknown SEEDPRESS_MEDIA_STORAGE mode: " + mode;
+  return false;
+}
+
+pub fn media_storage_delete(stored: string, ref err: string) -> bool {
+  err = "";
+  let mode = media_storage_mode();
+  if mode == "local" {
+    let _rm = fs_remove(media_storage_local_dir() + "/" + stored);
+    return true;
+  }
+  if mode == "s3" {
+    let cfg = S3Config { endpoint: "", region: "", bucket: "", access_key: "",
+        secret_key: "", path_style: false, tls_on: 0, ca_pem: "" };
+    let prefix = "";
+    if !media_storage_s3_ready(ref cfg, ref prefix, ref err) { return false; }
+    return s3_delete(ref cfg, prefix + stored, ref err);
+  }
+  err = "unknown SEEDPRESS_MEDIA_STORAGE mode: " + mode;
+  return false;
+}
+
+// Copies every object under the configured S3 prefix into flat local files
+// (used by tools/backup.sd). Stored media names contain no path separators.
+pub fn media_storage_s3_backup(out_dir: string, ref copied: int,
+    ref err: string) -> bool {
+  copied = 0; err = "";
+  let cfg = S3Config { endpoint: "", region: "", bucket: "", access_key: "",
+      secret_key: "", path_style: false, tls_on: 0, ca_pem: "" };
+  let prefix = "";
+  if !media_storage_s3_ready(ref cfg, ref prefix, ref err) { return false; }
+  let _mk = fs_mkdir(out_dir);
+  let token = "";
+  let pages = 0;
+  // S3 lists at most 1000 keys per page; keep going until the listing says it
+  // is complete. A very high bound only stops a broken server from looping.
+  while true {
+    pages = pages + 1;
+    if pages > 100000 {
+      err = "S3 backup exceeded the page safety limit"; return false;
+    }
+    let keys = List[string]();
+    let next = "";
+    if !s3_list(ref cfg, prefix, token, ref keys, ref next, ref err) {
+      return false;
+    }
+    let i = 0;
+    while i < len(keys) {
+      let key = get(ref keys, i);
+      if !text_starts_with(key, prefix) {
+        err = "S3 backup key outside prefix"; return false;
+      }
+      let rel = key[len(prefix)..len(key)];
+      if len(rel) == 0 || len(rel) > 200 ||
+         text_contains(rel, "/") || text_contains(rel, "..") {
+        err = "S3 backup key has unsafe relative name"; return false;
+      }
+      let body = "";
+      let get_err = "";
+      if !s3_get(ref cfg, key, ref body, ref get_err) {
+        err = "S3 backup get failed: " + get_err; return false;
+      }
+      let written = write_file(out_dir + "/" + rel, body);
+      if written < 0 {
+        err = "S3 backup local write failed"; return false;
+      }
+      copied = copied + 1;
+      i = i + 1;
+    }
+    if next == "" { break; }
+    if next == token {
+      err = "S3 backup listing did not advance"; return false;
+    }
+    token = next;
+  }
+  return true;
+}
+
+// Uploads all flat local files in `in_dir` back to the configured S3 prefix
+// (used by tools/restore.sd). Database rows carry MIME types; objects use
+// application/octet-stream metadata.
+pub fn media_storage_s3_restore(in_dir: string, ref uploaded: int,
+    ref err: string) -> bool {
+  uploaded = 0; err = "";
+  let cfg = S3Config { endpoint: "", region: "", bucket: "", access_key: "",
+      secret_key: "", path_style: false, tls_on: 0, ca_pem: "" };
+  let prefix = "";
+  if !media_storage_s3_ready(ref cfg, ref prefix, ref err) { return false; }
+  if !fs_is_dir(in_dir) { return true; }
+  let names = List[string]();
+  match fs_list(in_dir) {
+    Result.Ok(list) => { names = list; }
+    Result.Err(e) => { err = "S3 restore directory unreadable"; return false; }
+  }
+  let i = 0;
+  while i < len(names) {
+    let name = get(ref names, i);
+    if len(name) > 0 && name != "." && name != ".." &&
+       fs_is_file(in_dir + "/" + name) {
+      let text = "";
+      match try_read_file(in_dir + "/" + name) {
+        Result.Ok(v) => { text = v; }
+        Result.Err(e) => { err = "S3 restore local read failed"; return false; }
+      }
+      if !s3_put(ref cfg, prefix + name, bytes(text),
+          "application/octet-stream", ref err) {
+        return false;
+      }
+      uploaded = uploaded + 1;
+    }
+    i = i + 1;
+  }
+  return true;
+}
