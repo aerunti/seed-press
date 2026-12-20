@@ -52,7 +52,7 @@ login_password_placeholder	您的密码
 login_submit	登录
 login_oidc	使用企业账户登录
 login_back	← 返回站点
-login_invalid	邮箱或密码无效，请重试。
+login_invalid	邮箱或密码无效，请检查后重试。
 reset_eyebrow	访问
 reset_title	重置密码
 reset_intro	选择新密码，长度为 12..1024 字节。保存后所有旧登录会话将被撤销。
@@ -62,386 +62,485 @@ reset_submit	保存新密码
 reset_back	← 前往登录
 reset_invalid	链接无效或已过期
 reset_error	密码长度必须为 12..1024 字节且两次输入一致。
-admin_eyebrow	Administration
-t_or	or
-forgot_eyebrow	Recover access
-forgot_title	Forgot your password?
-forgot_intro	Enter your account email. If it exists, we will send a reset link valid for 30 minutes.
-forgot_email	Email
-forgot_submit	Send link
-forgot_sent	If the email exists, we will send password reset instructions shortly.
-forgot_back	← Back to login
-contact_eyebrow	Contact
-contact_title	Talk to the team
-contact_intro	Send your message; it is stored for moderation in the admin panel.
-contact_name	Name
-contact_email	Email
-contact_subject	Subject (optional)
-contact_body	Message
-contact_submit	Send message
-contact_sent	Message received! We will get back to you soon.
-contact_error	Check the required fields and try again.
-contact_error_rate	Too many messages from this address. Try again later.
+admin_eyebrow	管理后台
+t_or	或
+forgot_eyebrow	找回访问权限
+forgot_title	忘记密码？
+forgot_intro	请输入您的账户邮箱。如果账户存在，我们将发送 30 分钟内有效的重置链接。
+forgot_email	邮箱
+forgot_submit	发送链接
+forgot_sent	如果该邮箱存在，我们将很快发送密码重置说明。
+forgot_back	← 返回登录
+contact_eyebrow	联系
+contact_title	与团队交流
+contact_intro	发送您的消息；它会被存储并在管理后台中审核。
+contact_name	姓名
+contact_email	邮箱
+contact_subject	主题（可选）
+contact_body	消息
+contact_submit	发送消息
+contact_sent	消息已收到！我们会尽快回复您。
+contact_error	请检查必填项后重试。
+contact_error_rate	来自此地址的消息过多，请稍后再试。
 footer_contact	联系
-login_2fa_eyebrow	Two-factor verification
-login_2fa_title	Authenticator code
-login_2fa_intro	Enter the 6-digit authenticator code or a recovery code.
-login_2fa_code	Code
-login_2fa_submit	Verify
-login_2fa_invalid	Invalid code or expired session.
-login_2fa_back	← Back to login
-admin_ui_001	← Back to dashboard
-admin_ui_002	Statistics
-admin_ui_003	Internal analytics
-admin_ui_004	Server-side collection without third-party cookies. Visitors are an anonymous daily hash (no raw IP); admin, login, health, assets and known bots are ignored.
-admin_ui_005	Period:
-admin_ui_006	7 days
-admin_ui_007	30 days
-admin_ui_008	All
-admin_ui_009	Export JSON
-admin_ui_010	Export CSV
-admin_ui_011	Views total (history)
-admin_ui_012	Views today
-admin_ui_013	Visitors today
-admin_ui_014	Historical errors
-admin_ui_015	Pages more vistas (history)
-admin_ui_016	Retention of log raw
-admin_ui_017	Daily summaries are kept in history; compaction removes only raw-log events older than retention. Also configure a cron/systemd timer with
-admin_ui_018	Days of retention (1..365)
-admin_ui_019	Save retention
-admin_ui_020	Compact log raw now
-admin_ui_021	File place:
-admin_ui_022	); integration external optional still not configured.
-admin_ui_023	Security
-admin_ui_024	Audit log
-admin_ui_025	Last 100 actions administrative recorded (without passwords or secrets).
-admin_ui_026	Retention of audit
-admin_ui_027	Actions more old than the number of days configured can be removed manually (the log not stores passwords or secrets).
-admin_ui_028	Days of retention (1..3650)
-admin_ui_029	Prune actions old now
-admin_ui_030	Administration
-admin_ui_031	SeedPress Dashboard
-admin_ui_032	View site
-admin_ui_033	Import
-admin_ui_034	Sign out
-admin_ui_035	+ New page
-admin_ui_036	+ New article
-admin_ui_037	Media
-admin_ui_038	Categories and tags
-admin_ui_039	Users
-admin_ui_040	Messages
-admin_ui_041	Audit
-admin_ui_042	Themes
-admin_ui_043	Settings
-admin_ui_044	Pages
-admin_ui_045	Articles
-admin_ui_046	Trash
-admin_ui_047	page
-admin_ui_048	Restore
-admin_ui_049	article
-admin_ui_050	Content
-admin_ui_051	Import content
-admin_ui_052	Import the JSON exported by SeedPress, a WordPress WXR file (posts, pages, categories and tags) or Markdown with optional front matter (`title`, `slug`, `type`, `status`, `excerpt`, `meta_title`, `meta_description`, `date`, `categories`, `tags`). Content is validated, converted to safe Markdown and does not download external media.
-admin_ui_053	Report
-admin_ui_054	Two-step flow: first submit without checking "Confirm import" to see the dry-run report; then check confirmation and submit again to write. Items with the same slug are updated.
-admin_ui_055	Formato
-admin_ui_056	Detect automatically
-admin_ui_057	JSON (export SeedPress)
+login_2fa_eyebrow	两步验证
+login_2fa_title	验证器代码
+login_2fa_intro	输入 6 位验证器代码或恢复码。
+login_2fa_code	验证码
+login_2fa_submit	验证
+login_2fa_invalid	验证码无效或会话已过期。
+login_2fa_back	← 返回登录
+admin_ui_001	← 返回控制台
+admin_ui_002	统计
+admin_ui_003	站内分析
+admin_ui_004	服务器端收集，不使用第三方 Cookie。访客通过匿名每日哈希标识（不保存原始 IP）；管理后台、登录、健康检查、静态资源和已知机器人会被忽略。
+admin_ui_005	时间范围：
+admin_ui_006	7 天
+admin_ui_007	30 天
+admin_ui_008	全部
+admin_ui_009	导出 JSON
+admin_ui_010	导出 CSV
+admin_ui_011	总浏览量（历史）
+admin_ui_012	今日浏览量
+admin_ui_013	今日访客
+admin_ui_014	历史错误数
+admin_ui_015	浏览量最多的页面（历史）
+admin_ui_016	原始日志保留期
+admin_ui_017	每日汇总保留在历史记录中；压缩仅移除超过保留期的原始日志事件。还请配置 cron/systemd 定时任务，使用
+admin_ui_018	保留天数（1..365）
+admin_ui_019	保存保留期
+admin_ui_020	立即压缩原始日志
+admin_ui_021	本地文件：
+admin_ui_022	）；可选的外部集成尚未配置。
+admin_ui_023	安全
+admin_ui_024	审计日志
+admin_ui_025	最近记录的 100 项管理操作（不含密码或密钥）。
+admin_ui_026	审计日志保留期
+admin_ui_027	早于配置天数的操作可手动移除（日志不存储密码或密钥）。
+admin_ui_028	保留天数（1..3650）
+admin_ui_029	立即清理旧操作
+admin_ui_030	管理后台
+admin_ui_031	SeedPress 控制台
+admin_ui_032	查看站点
+admin_ui_033	导入
+admin_ui_034	退出登录
+admin_ui_035	+ 新建页面
+admin_ui_036	+ 新建文章
+admin_ui_037	媒体
+admin_ui_038	分类和标签
+admin_ui_039	用户
+admin_ui_040	消息
+admin_ui_041	审计
+admin_ui_042	主题
+admin_ui_043	设置
+admin_ui_044	页面
+admin_ui_045	文章
+admin_ui_046	回收站
+admin_ui_047	页面
+admin_ui_048	恢复
+admin_ui_049	文章
+admin_ui_050	内容
+admin_ui_051	导入内容
+admin_ui_052	导入 SeedPress 导出的 JSON、WordPress WXR 文件（文章、页面、分类和标签）或带可选前置元数据（`title`、`slug`、`type`、`status`、`excerpt`、`meta_title`、`meta_description`、`date`、`categories`、`tags`）的 Markdown。内容经过验证并转换为安全的 Markdown，不会下载外部媒体。
+admin_ui_053	报告
+admin_ui_054	两步流程：先不勾选“确认导入”提交以查看试运行报告；然后勾选确认并再次提交以写入。具有相同别名的项目会被更新。
+admin_ui_055	格式
+admin_ui_056	自动检测
+admin_ui_057	JSON（SeedPress 导出）
 admin_ui_058	WordPress WXR (.xml)
-admin_ui_059	Markdown (article)
-admin_ui_060	Markdown (page)
-admin_ui_061	max 500 KB
-admin_ui_062	Confirm import (write on database)
-admin_ui_063	Send
-admin_ui_064	Library
-admin_ui_065	Upload images (PNG, JPEG, GIF, WebP) or PDFs up to 500 KB. Files are served at
-admin_ui_066	Upload file
-admin_ui_067	File
-admin_ui_068	Text alternativo (alt)
-admin_ui_069	Save alt
-admin_ui_070	Delete
-admin_ui_071	Open
-admin_ui_072	Description of image
-admin_ui_073	Text alternativo
-admin_ui_074	Navigation
-admin_ui_075	Main menu
-admin_ui_076	Items shown on header of site. If the list is empty, the menu uses the pages published.
-admin_ui_077	Add item
-admin_ui_078	Label
-admin_ui_079	Path
-admin_ui_080	ex.: /pages/sobre or /blog
-admin_ui_081	Position
-admin_ui_082	Add
-admin_ui_083	Items atuais
-admin_ui_084	Save
-admin_ui_085	Communication
-admin_ui_086	Contact messages
-admin_ui_087	Messages received pelo form public at
-admin_ui_088	. Check as read or remove after handle.
-admin_ui_089	Mark read
-admin_ui_090	Unread
-admin_ui_091	Page
-admin_ui_092	Language:
-admin_ui_093	Preview
-admin_ui_094	Revisions
-admin_ui_095	only lowercase, numbers and hyphen
-admin_ui_096	Editando translation to
-admin_ui_097	. The slug and publication are defined on the default content.
-admin_ui_098	Title
-admin_ui_099	Published on site
-admin_ui_100	Schedule publication
-admin_ui_101	optional; deixe empty to publish immediately
-admin_ui_102	visual editor — text is saved as Markdown in the database
-admin_ui_103	Paragraph
-admin_ui_104	• List
-admin_ui_105	1. List
-admin_ui_106	Quote
-admin_ui_107	Link
-admin_ui_108	Image
-admin_ui_109	Clear
-admin_ui_110	SEO and sharing
-admin_ui_111	optional; the title/description default uses the content and the settings
-admin_ui_112	Title SEO
-admin_ui_113	Description SEO
-admin_ui_114	Image Open Graph (URL)
-admin_ui_115	Save page
-admin_ui_116	Cancel
-admin_ui_117	Move to trash
-admin_ui_118	Text formatting
-admin_ui_119	Bold
-admin_ui_120	Italic
-admin_ui_121	Heading 2
-admin_ui_122	Heading 3
-admin_ui_123	Bulleted list
-admin_ui_124	Numbered list
-admin_ui_125	Insert link
-admin_ui_126	Insert image by URL
-admin_ui_127	Clear formatting
-admin_ui_128	Write your content here...
-admin_ui_129	Article
-admin_ui_130	. The slug, publication, image and taxonomies are defined on the default content.
-admin_ui_131	Excerpt
-admin_ui_132	Image destacada
-admin_ui_133	None
-admin_ui_134	Categories
-admin_ui_135	separated by comma; created automatically if new
-admin_ui_136	separated by comma
-admin_ui_137	Published on site
-admin_ui_138	Save article
-admin_ui_139	← Back to edit
-admin_ui_140	History
-admin_ui_141	Each save stores a previous copy. Restoring creates a new revision with the current content before applying the chosen one.
-admin_ui_142	Two-factor authentication (TOTP)
-admin_ui_143	Protect your account with a app authenticator (Google Authenticator, Aegis, 1Password, etc.).
-admin_ui_144	Save these recovery codes in a safe place. Each can be used only once and they will not be shown again.
-admin_ui_145	Current TOTP code to generate new recovery codes
-admin_ui_146	Generate new codes
-admin_ui_147	Code current to disable
-admin_ui_148	Disable 2FA
-admin_ui_149	Add this key secret on your app authenticator and confirm with the code generated.
-admin_ui_150	Key secret:
-admin_ui_151	URI otpauth:
-admin_ui_152	Code of 6 digits
-admin_ui_153	Confirm and enable
-admin_ui_154	2FA is not enabled.
-admin_ui_155	Set up 2FA
-admin_ui_156	Appearance
-admin_ui_157	Site settings
-admin_ui_158	Altere the identity visual and the textos main. The changes appear at all the pages public.
-admin_ui_159	Name of site
-admin_ui_160	Tagline
-admin_ui_161	URL of site
-admin_ui_162	ex.: https://www.example.with (without barra final)
-admin_ui_163	Color of theme (#RRGGBB)
-admin_ui_164	Font
-admin_ui_165	System
-admin_ui_166	Serif
-admin_ui_167	Monospace
-admin_ui_168	Language default
-admin_ui_169	Portuguese (pt-BR)
-admin_ui_170	English (en)
-admin_ui_171	Languages supported
-admin_ui_172	separated by comma; available: pt-BR,en
-admin_ui_173	Language of dashboard administrativo
-admin_ui_174	URL of logo
-admin_ui_175	optional; use /media/... after upload at Media
-admin_ui_176	URL of favicon
-admin_ui_177	optional; default /favicon.svg
-admin_ui_178	Image social default (URL)
-admin_ui_179	Title of hero
-admin_ui_180	Text of hero
-admin_ui_181	Footer
-admin_ui_182	Title of blog
-admin_ui_183	Analytics external (optional; requer consentimento/LGPD)
-admin_ui_184	Disabled
-admin_ui_185	ID/domain of provider external
-admin_ui_186	Plausible: domain (ex.: example.with); Umami: website ID
-admin_ui_187	Save settings
-admin_ui_188	Organization
-admin_ui_189	Categories and tags organize blog posts and generate public archives at
-admin_ui_190	and
-admin_ui_191	New categoria
-admin_ui_192	Name
-admin_ui_193	optional; derivado of name
-admin_ui_194	Description
-admin_ui_195	Criar categoria
-admin_ui_196	New tag
-admin_ui_197	Criar tag
-admin_ui_198	not used at tags
-admin_ui_199	Local themes
-admin_ui_200	Themes ficam at
-admin_ui_201	with
+admin_ui_059	Markdown（文章）
+admin_ui_060	Markdown（页面）
+admin_ui_061	最大 500 KB
+admin_ui_062	确认导入（写入数据库）
+admin_ui_063	发送
+admin_ui_064	媒体库
+admin_ui_065	上传图片（PNG、JPEG、GIF、WebP）或最多 500 KB 的 PDF。文件通过以下地址提供
+admin_ui_066	上传文件
+admin_ui_067	文件
+admin_ui_068	替代文本（alt）
+admin_ui_069	保存替代文本
+admin_ui_070	删除
+admin_ui_071	打开
+admin_ui_072	图片描述
+admin_ui_073	替代文本
+admin_ui_074	导航
+admin_ui_075	主菜单
+admin_ui_076	站点页眉中显示的项目。如果列表为空，菜单将使用已发布的页面。
+admin_ui_077	添加项目
+admin_ui_078	标签
+admin_ui_079	路径
+admin_ui_080	例如：/pages/sobre 或 /blog
+admin_ui_081	位置
+admin_ui_082	添加
+admin_ui_083	当前项目
+admin_ui_084	保存
+admin_ui_085	沟通
+admin_ui_086	联系消息
+admin_ui_087	通过以下公开表单收到的消息
+admin_ui_088	。处理后标记为已读或删除。
+admin_ui_089	标记已读
+admin_ui_090	未读
+admin_ui_091	页面
+admin_ui_092	语言：
+admin_ui_093	预览
+admin_ui_094	修订版本
+admin_ui_095	小写字母、数字和连字符
+admin_ui_096	正在编辑翻译为
+admin_ui_097	。别名和发布状态在默认内容上定义。
+admin_ui_098	标题
+admin_ui_099	在站点上发布
+admin_ui_100	安排发布时间
+admin_ui_101	可选；留空则立即发布
+admin_ui_102	可视化编辑器 — 文本以 Markdown 保存到数据库
+admin_ui_103	段落
+admin_ui_104	• 列表
+admin_ui_105	1. 列表
+admin_ui_106	引用
+admin_ui_107	链接
+admin_ui_108	图片
+admin_ui_109	清除
+admin_ui_110	SEO 与分享
+admin_ui_111	可选；默认标题和描述使用内容和设置
+admin_ui_112	SEO 标题
+admin_ui_113	SEO 描述
+admin_ui_114	Open Graph 图片（URL）
+admin_ui_115	保存页面
+admin_ui_116	取消
+admin_ui_117	移至回收站
+admin_ui_118	文本格式
+admin_ui_119	加粗
+admin_ui_120	斜体
+admin_ui_121	标题 2
+admin_ui_122	标题 3
+admin_ui_123	项目符号列表
+admin_ui_124	编号列表
+admin_ui_125	插入链接
+admin_ui_126	按 URL 插入图片
+admin_ui_127	清除格式
+admin_ui_128	在此输入您的内容...
+admin_ui_129	文章
+admin_ui_130	。别名、发布状态、图片和分类法在默认内容上定义。
+admin_ui_131	摘要
+admin_ui_132	特色图片
+admin_ui_133	无
+admin_ui_134	分类
+admin_ui_135	用逗号分隔；如果是新的会自动创建
+admin_ui_136	用逗号分隔
+admin_ui_137	在站点上发布
+admin_ui_138	保存文章
+admin_ui_139	← 返回编辑
+admin_ui_140	历史
+admin_ui_141	每次保存都会存储上一版本的副本。恢复时会先创建一个包含当前内容的新修订版本，再应用所选版本。
+admin_ui_142	两步验证（TOTP）
+admin_ui_143	使用验证器应用（Google Authenticator、Aegis、1Password 等）保护您的账户。
+admin_ui_144	请将这些恢复码保存在安全的地方。每个只能使用一次，且不会再次显示。
+admin_ui_145	生成新恢复码所需的当前 TOTP 验证码
+admin_ui_146	生成新恢复码
+admin_ui_147	停用所需的当前验证码
+admin_ui_148	停用 2FA
+admin_ui_149	将此密钥添加到您的验证器应用，并使用生成的验证码确认。
+admin_ui_150	密钥：
+admin_ui_151	otpauth URI 地址：
+admin_ui_152	6 位验证码
+admin_ui_153	确认并启用
+admin_ui_154	2FA 未启用。
+admin_ui_155	设置 2FA
+admin_ui_156	外观
+admin_ui_157	站点设置
+admin_ui_158	更改视觉标识和主要文本。更改会显示在所有公开页面上。
+admin_ui_159	站点名称
+admin_ui_160	标语
+admin_ui_161	站点 URL
+admin_ui_162	例如：https://www.example.com（不带末尾斜杠）
+admin_ui_163	主题颜色（#RRGGBB）
+admin_ui_164	字体
+admin_ui_165	系统
+admin_ui_166	衬线
+admin_ui_167	等宽
+admin_ui_168	默认语言
+admin_ui_169	葡萄牙语（pt-BR）
+admin_ui_170	英语（en）
+admin_ui_171	支持的语言
+admin_ui_172	用逗号分隔；可选：pt-BR, en, es, zh-Hans
+admin_ui_173	管理后台语言
+admin_ui_174	Logo URL
+admin_ui_175	可选；在媒体中上传后使用 /media/...
+admin_ui_176	Favicon URL
+admin_ui_177	可选；默认 /favicon.svg
+admin_ui_178	默认社交图片（URL）
+admin_ui_179	首屏标题
+admin_ui_180	首屏文本
+admin_ui_181	页脚
+admin_ui_182	博客标题
+admin_ui_183	外部分析（可选；需要同意/LGPD）
+admin_ui_184	已禁用
+admin_ui_185	外部提供商 ID/域名
+admin_ui_186	Plausible：域名（例如 example.com）；Umami：网站 ID
+admin_ui_187	保存设置
+admin_ui_188	组织
+admin_ui_189	分类和标签用于组织博客文章，并在以下地址生成公开归档
+admin_ui_190	和
+admin_ui_191	新建分类
+admin_ui_192	名称
+admin_ui_193	可选；由名称生成
+admin_ui_194	描述
+admin_ui_195	创建分类
+admin_ui_196	新建标签
+admin_ui_197	创建标签
+admin_ui_198	不用于标签
+admin_ui_199	本地主题
+admin_ui_200	主题位于
+admin_ui_201	带有
 admin_ui_202	theme.toml
-admin_ui_203	and overrides at
+admin_ui_203	覆盖文件位于
 admin_ui_204	templates/
-admin_ui_205	(layout, home, page, post, blog, style.css etc.). Theme active current:
-admin_ui_206	active
-admin_ui_207	Activate
-admin_ui_208	Access
-admin_ui_209	Users and roles
-admin_ui_210	Administradores manage content, settings and users. Editores manage only content.
-admin_ui_211	Link of reset:
-admin_ui_212	Create user
-admin_ui_213	Email
-admin_ui_214	Role
-admin_ui_215	Administrator
-admin_ui_216	Initial password
-admin_ui_217	12..1024 bytes
-admin_ui_218	inactive
-admin_ui_219	Save role
-admin_ui_220	Revoke sessions
-admin_ui_221	Generate reset link
-admin_ui_222	Reset 2FA
-admin_status_published	published
-admin_status_scheduled	scheduled
-admin_status_draft	draft
-admin_range_7	7 days
-admin_range_30	30 days
-admin_range_all	all history
-admin_editor_url	Invalid URL. Use https://, http://, /, # or mailto:.
-admin_editor_media	Invalid URL. Use https://, http://, / or /media/....
-comments_title	Comments
-comments_empty	No approved comments yet.
-comments_name	Name
-comments_email	Email (optional; not published)
-comments_body	Comment
-comments_submit	Post comment
-comments_note	Comments are moderated before appearing on the site.
-comments_ok	Comment submitted and awaiting moderation.
-comments_error	Could not submit the comment. Check the fields.
-comments_rate	Too many comments from this address. Try again later.
-admin_comments_title	Comments
-admin_comments_eyebrow	Communication
-admin_comments_intro	Comments submitted on blog posts. Approve to display on the site or delete.
-admin_comments_empty	No comments yet.
-admin_comments_approve	Approve
-admin_comments_pending	Move to pending
-admin_comments_delete	Delete
-admin_comments_post	Post
-admin_comments_status	Status
-admin_comments_moderated	Moderated
-admin_comments_pending_note	Pending
-admin_comments_approved_note	Approved
-admin_ui_comments_nav	Comments
-admin_err_001	2FA is already enabled
-admin_err_002	2FA is not enabled
-admin_err_003	Invalid file.
-admin_err_004	File too large (maximum 500 KB).
-admin_err_005	Invalid action
-admin_err_006	Invalid fields
-admin_err_007	Required fields missing
-admin_err_008	Invalid settings (theme, URL or font)
-admin_err_009	Content unavailable
-admin_err_010	Content not found
-admin_err_011	Content empty or over 500 KB
-admin_err_012	Invalid 2FA code
-admin_err_013	Invalid data
-admin_err_014	Invalid data (password 12..1024 bytes; admin/editor role).
-admin_err_015	Failed to update comment
-admin_err_016	Failed to delete media
-admin_err_017	Failed to generate codes
-admin_err_018	Failed to generate reset link.
-admin_err_019	Failed to render settings
-admin_err_020	Failed to render form
-admin_err_021	Failed to revoke sessions.
-admin_err_022	Failed to save media
-admin_err_023	Failed to save retention
-admin_err_024	Invalid format
-admin_err_025	Unrecognized format (use JSON, WXR or Markdown)
-admin_err_026	Invalid external analytics ID/domain
-admin_err_027	Invalid admin language (pt-BR or en)
-admin_err_028	Invalid languages (use pt-BR,en; default must be listed)
-admin_err_029	Invalid label or path (use /path)
-admin_err_030	Reset link generated (valid for 30 minutes, single use). Copy and send it to the user; it will not be shown again.
-admin_err_031	Invalid locale
-admin_err_032	Media not found
-admin_err_033	Invalid name/description
-admin_err_034	Do not deactivate your own account.
-admin_err_035	Could not create user (duplicate email?).
-admin_err_036	Could not save
-admin_err_037	Could not save translation
-admin_err_038	Could not save settings
-admin_err_039	Could not save item
-admin_err_040	Cannot deactivate the last active admin.
-admin_err_041	Cannot remove the last active admin.
-admin_err_042	Invalid role.
-admin_err_043	Invalid parameters
-admin_err_044	Invalid position
-admin_err_045	Invalid external analytics provider (off, plausible, umami)
-admin_err_046	Invalid publication
-admin_err_047	Invalid retention (use 1..365 days)
-admin_err_048	Invalid retention (use 1..3650 days)
-admin_err_049	Revision not found
-admin_err_050	Save the default content before translating
-admin_err_051	Invalid slug
-admin_err_052	Invalid status.
-admin_err_053	Local theme not found
-admin_err_054	Invalid theme or action
-admin_err_055	File type not allowed (use PNG, JPEG, GIF, WebP or PDF).
-admin_err_056	Invalid type
-admin_err_057	Use /admin/security with a current code to change your own 2FA.
-admin_err_058	User created, but role assignment failed.
-admin_err_059	User not found.
-admin_err_060	Invalid value for comments (0 or 1)
-admin_err_061	invalid id
-admin_err_062	No pending 2FA
-admin_err_notify	Invalid comment notification email
-admin_ui_ga4	GA4 (Google Analytics 4)
-admin_err_hook	Invalid webhook configuration
-admin_err_theme_zip	Invalid theme package (use uncompressed ZIP, max 256 KB)
-admin_err_theme_path	Path or file not allowed in theme
-admin_err_theme_exists	A theme with this slug already exists
-admin_err_theme_manifest	Invalid theme.toml manifest
+admin_ui_205	（layout、home、page、post、blog、style.css 等）。当前启用的主题：
+admin_ui_206	已启用
+admin_ui_207	启用
+admin_ui_208	访问权限
+admin_ui_209	用户和角色
+admin_ui_210	管理员管理内容、设置和用户。编辑仅管理内容。
+admin_ui_211	重置链接：
+admin_ui_212	创建用户
+admin_ui_213	邮箱
+admin_ui_214	角色
+admin_ui_215	管理员
+admin_ui_216	初始密码
+admin_ui_217	12..1024 字节
+admin_ui_218	未激活
+admin_ui_219	保存角色
+admin_ui_220	撤销会话
+admin_ui_221	生成重置链接
+admin_ui_222	重置 2FA
+admin_status_published	已发布
+admin_status_scheduled	已计划
+admin_status_draft	草稿
+admin_range_7	7 天
+admin_range_30	30 天
+admin_range_all	全部历史
+admin_editor_url	URL 无效。请使用 https://、http://、/、# 或 mailto:。
+admin_editor_media	URL 无效。请使用 https://、http://、/ 或 /media/...。
+comments_title	评论
+comments_empty	暂无已批准的评论。
+comments_name	姓名
+comments_email	邮箱（可选；不会公开）
+comments_body	评论
+comments_submit	发表评论
+comments_note	评论在显示到站点前会经过审核。
+comments_ok	评论已提交，等待审核。
+comments_error	无法提交评论。请检查字段。
+comments_rate	来自此地址的评论过多，请稍后再试。
+admin_comments_title	评论
+admin_comments_eyebrow	沟通
+admin_comments_intro	博客文章上提交的评论。批准后显示在站点上，或删除。
+admin_comments_empty	暂无评论。
+admin_comments_approve	批准
+admin_comments_pending	移至待审核
+admin_comments_delete	删除
+admin_comments_post	文章
+admin_comments_status	状态
+admin_comments_moderated	已审核
+admin_comments_pending_note	待审核
+admin_comments_approved_note	已批准
+admin_ui_comments_nav	评论
+admin_err_001	2FA 已启用
+admin_err_002	2FA 未启用
+admin_err_003	文件无效。
+admin_err_004	文件过大（最大 500 KB）。
+admin_err_005	操作无效
+admin_err_006	字段无效
+admin_err_007	缺少必填字段
+admin_err_008	设置无效（主题、URL 或字体）
+admin_err_009	内容不可用
+admin_err_010	未找到内容
+admin_err_011	内容为空或超过 500 KB
+admin_err_012	2FA 验证码无效
+admin_err_013	数据无效
+admin_err_014	数据无效（密码 12..1024 字节；角色为 admin/editor）。
+admin_err_015	更新评论失败
+admin_err_016	删除媒体失败
+admin_err_017	生成恢复码失败
+admin_err_018	生成重置链接失败。
+admin_err_019	渲染设置失败
+admin_err_020	渲染表单失败
+admin_err_021	撤销会话失败。
+admin_err_022	保存媒体失败
+admin_err_023	保存保留期失败
+admin_err_024	格式无效
+admin_err_025	无法识别的格式（请使用 JSON、WXR 或 Markdown）
+admin_err_026	外部分析 ID/域名无效
+admin_err_027	管理后台语言无效（请使用 pt-BR、en、es 或 zh-Hans）
+admin_err_028	语言无效（请使用 pt-BR、en、es、zh-Hans；默认语言必须在列表中）
+admin_err_029	标签或路径无效（请使用 /path）
+admin_err_030	重置链接已生成（30 分钟内有效，仅限单次使用）。请复制并发送给用户；它不会再次显示。
+admin_err_031	区域设置无效
+admin_err_032	未找到媒体
+admin_err_033	名称/描述无效
+admin_err_034	请勿停用自己的账户。
+admin_err_035	无法创建用户（邮箱是否重复？）。
+admin_err_036	无法保存
+admin_err_037	无法保存翻译
+admin_err_038	无法保存设置
+admin_err_039	无法保存项目
+admin_err_040	无法停用最后一个活跃管理员。
+admin_err_041	无法移除最后一个活跃管理员。
+admin_err_042	角色无效。
+admin_err_043	参数无效
+admin_err_044	位置无效
+admin_err_045	外部分析提供商无效（off、plausible、umami）
+admin_err_046	发布无效
+admin_err_047	保留期无效（请使用 1..365 天）
+admin_err_048	保留期无效（请使用 1..3650 天）
+admin_err_049	未找到修订版本
+admin_err_050	请先保存默认内容再进行翻译
+admin_err_051	别名无效
+admin_err_052	状态无效。
+admin_err_053	未找到本地主题
+admin_err_054	主题或操作无效
+admin_err_055	不允许的文件类型（请使用 PNG、JPEG、GIF、WebP 或 PDF）。
+admin_err_056	类型无效
+admin_err_057	请使用 /admin/security 并提供当前验证码来更改您自己的 2FA。
+admin_err_058	用户已创建，但角色分配失败。
+admin_err_059	未找到用户。
+admin_err_060	评论值无效（0 或 1）
+admin_err_061	ID 无效
+admin_err_062	没有待处理的 2FA
+admin_err_notify	评论通知邮箱无效
+admin_ui_ga4	GA4（Google Analytics 4）
+admin_err_hook	Webhook 配置无效
+admin_err_theme_zip	主题包无效（请使用未压缩的 ZIP，最大 256 KB）
+admin_err_theme_path	主题中不允许的路径或文件
+admin_err_theme_exists	具有此别名的主题已存在
+admin_err_theme_manifest	theme.toml 清单无效
 lang_es	ES
-admin_ui_es	Spanish (es)
-admin_ui_lang_es	Spanish (es)
-admin_ui_plugins_enabled	Local plugins enabled
-admin_ui_plugins_hint	Comma-separated compiled-in plugin names (sample)
-admin_err_plugins	Invalid plugins configuration
-footer_privacy	Privacy
+admin_ui_es	西班牙语（es）
+admin_ui_lang_es	西班牙语（es）
+admin_ui_plugins_enabled	已启用本地插件
+admin_ui_plugins_hint	逗号分隔的内置插件名称（例如 sample）
+admin_err_plugins	插件配置无效
+footer_privacy	隐私
 footer_rss	RSS
-privacy_eyebrow	Privacy
-privacy_title	Privacy policy
-privacy_default_text	SeedPress stores only the data needed to publish content and operate this site. Internal analytics are aggregate and privacy-friendly. No third-party analytics or tracking scripts run unless configured by the site administrator. Cookies are limited to essential security and session functions and your language preference. Contact messages and comments are stored in PostgreSQL; use the contact page to request access, correction or deletion of your data.
-cookie_notice_default	This site uses essential cookies for security, sessions and language preference.
+privacy_eyebrow	隐私
+privacy_title	隐私政策
+privacy_default_text	SeedPress 仅存储发布内容和运营本站所需的数据。站内分析为汇总数据且保护隐私。除非站点管理员配置，否则不会运行第三方分析或跟踪脚本。Cookie 仅限必要的安全与会话功能以及您的语言偏好。联系消息和评论存储在 PostgreSQL 中；如需访问、更正或删除您的数据，请使用联系页面提出请求。
+cookie_notice_default	本站使用必要的 Cookie 用于安全、会话和语言偏好。
 cookie_notice_ok	OK
-admin_ui_privacy_text	Privacy policy text (Markdown)
-admin_ui_privacy_hint	Leave empty to use the localized default privacy notice
-admin_ui_cookie_notice	Cookie notice
-admin_ui_cookie_notice_text	Cookie notice text
-admin_ui_cookie_notice_hint	Leave empty to use the localized default
-admin_ui_toggle_off	Off
-admin_ui_toggle_on	On
-admin_err_privacy	Invalid privacy or cookie notice configuration
-admin_ui_theme_registry_url	Theme marketplace registry URL
-admin_ui_theme_registry_hint	HTTPS JSON registry URL (empty disables the marketplace; http only for 127.0.0.1/localhost)
-admin_err_theme_registry	Could not load theme registry
-admin_err_theme_registry_url	Invalid theme registry URL (use https, or http only for loopback)
-admin_ui_marketplace_open	Theme marketplace
-admin_ui_marketplace_title	Theme marketplace
-admin_ui_marketplace_intro	Themes published in the seedpress-themes repository (submitted by pull request). Registry:
-admin_ui_marketplace_repo	Repository
-admin_ui_marketplace_back	Back to themes
-admin_ui_marketplace_install	Install
-admin_ui_marketplace_empty	No themes published yet. Submit a theme via pull request in the seedpress-themes repository.
-admin_ui_marketplace_disabled	Theme marketplace registry URL is not configured.
+admin_ui_privacy_text	隐私政策文本（Markdown）
+admin_ui_privacy_hint	留空则使用本地化的默认隐私声明
+admin_ui_cookie_notice	Cookie 通知
+admin_ui_cookie_notice_text	Cookie 通知文本
+admin_ui_cookie_notice_hint	留空则使用本地化的默认文本
+admin_ui_toggle_off	关
+admin_ui_toggle_on	开
+admin_err_privacy	隐私或 Cookie 通知配置无效
+admin_ui_theme_registry_url	主题市场注册表 URL
+admin_ui_theme_registry_hint	HTTPS JSON 注册表 URL（留空禁用主题市场；仅 127.0.0.1/localhost 允许使用 http）
+admin_err_theme_registry	无法加载主题注册表
+admin_err_theme_registry_url	主题注册表 URL 无效（请使用 https，或仅回环地址使用 http）
+admin_ui_marketplace_open	主题市场
+admin_ui_marketplace_title	主题市场
+admin_ui_marketplace_intro	seedpress-themes 仓库中发布的主题（通过拉取请求提交）。注册表：
+admin_ui_marketplace_repo	仓库
+admin_ui_marketplace_back	返回主题
+admin_ui_marketplace_install	安装
+admin_ui_marketplace_empty	尚未发布主题。请通过 seedpress-themes 仓库的拉取请求提交主题。
+admin_ui_marketplace_disabled	未配置主题市场注册表 URL。
+admin_editor_alt_prompt	图片替代文本（alt）：
+admin_editor_image_prompt	图片 URL（使用 /media/... 或 https://...）
+admin_editor_link_prompt	链接 URL（https://...、/page 或 mailto:...）
+admin_err_render_layout	渲染布局失败
+admin_err_render_page	渲染页面失败
+admin_err_role_update	更改角色失败。
+admin_msg_status_new	新消息
+admin_msg_status_read	已读
+admin_ui_activate	启用
+admin_ui_analytics_nav	分析
+admin_ui_articles_unit	文章
+admin_ui_bytes_unit	字节
+admin_ui_campaigns	广告活动（UTM campaign）
+admin_ui_comment_moderation_secret	评论审核密钥（可选；HMAC-SHA256）
+admin_ui_comment_moderation_url	评论审核 URL（可选；返回 JSON {"action":"approve|spam|pending"}）
+admin_ui_comment_notify_email	新评论通知邮箱（可选）
+admin_ui_contact_notify_email	联系消息通知邮箱（可选）
+admin_ui_day	天
+admin_ui_deactivate	停用
+admin_ui_errors	错误
+admin_ui_file_too_large_256	文件过大（最大 256 KB）。
+admin_ui_form_page_edit	编辑页面
+admin_ui_form_page_new	新建页面
+admin_ui_form_post_edit	编辑文章
+admin_ui_form_post_new	新建文章
+admin_ui_hook_events	Webhook 事件
+admin_ui_hook_events_hint	逗号分隔：contact.received,comment.pending,comment.approved
+admin_ui_hook_secret	Webhook 密钥（可选；HMAC-SHA256）
+admin_ui_hook_url	Webhook URL（可选；http/https）
+admin_ui_media_files_unit	媒体文件
+admin_ui_menu_nav	菜单
+admin_ui_pages_unit	页面
+admin_ui_per_day	每日
+admin_ui_preview_banner	管理预览 — 此内容可能尚未发布。
+admin_ui_read_failed	读取文件失败。
+admin_ui_referrers	来源
+admin_ui_role_admin	管理员
+admin_ui_role_editor	编辑
+admin_ui_role_label	角色：
+admin_ui_select_file	选择一个文件。
+admin_ui_select_zip	选择一个 ZIP 文件。
+admin_ui_slug	别名
+admin_ui_sources	来源（UTM 来源 / 引荐来源 / 直接访问）
+admin_ui_tags	标签
+admin_ui_theme_default_desc	templates/ 中的基础模板。
+admin_ui_theme_default_name	SeedPress 默认
+admin_ui_theme_slug	主题别名
+admin_ui_theme_slug_hint	小写字母、数字和连字符；不得已经存在
+admin_ui_theme_upload_help	ZIP 必须包含 theme.toml（name、version、description），并可包含 templates/ 下允许列表中的文件（layout、home、page、post、blog、archive、search、login、forgot_password、reset_password、contact、login_2fa、style.css、admin_editor.js、admin_media.js、favicon.svg）。允许列表之外的路径、压缩内容、重复文件以及 zip 炸弹都会被拒绝。
+admin_ui_theme_upload_submit	上传主题
+admin_ui_theme_upload_title	上传主题（未压缩 ZIP，最大 256 KB）
+admin_ui_theme_zip_file	ZIP 文件
+admin_ui_totp_enabled_info	此账户已启用 2FA。登录时在密码之后需要输入 6 位验证码（或恢复码）。剩余恢复码：
+admin_ui_uploading	上传中...
+admin_ui_views	浏览量
+admin_ui_visitors	访客
+admin_ui_visitors_per_day	每日访客总数
+admin_ui_zh_hans	中文（zh-Hans）
+admin_err_theme_activate	启用主题失败
+admin_err_restore	恢复失败
+admin_err_select_file	请选择要上传的文件。
+admin_err_filename	生成文件名失败
+admin_err_delete	删除失败
+admin_err_status_update	更新状态失败。
+admin_err_token	生成令牌失败。
+admin_err_export	导出失败
+admin_err_compact	压缩分析数据失败
+admin_err_prune_audit	清理审计日志失败
+admin_err_2fa_start	启动 2FA 失败
+admin_err_2fa_confirm	确认 2FA 失败
+admin_err_message_update	更新消息失败
+admin_ui_locale_label	语言
+docs_admin_eyebrow	文档
+docs_admin_title	文档管理
+docs_admin_view	查看文档
+docs_admin_site	站点管理
+docs_admin_new	新建文档页面
+docs_admin_edit	编辑文档页面 #
+docs_admin_version_line	版本系列
+docs_admin_summary	摘要
+docs_admin_body	正文（Markdown）
+docs_admin_order	排序
+docs_admin_source_path	源文件路径
+docs_admin_updated_for_release	更新所用版本
+docs_admin_meta_title	元标题
+docs_admin_meta_description	元描述
+docs_admin_pages	页面
+docs_admin_set_status	设置状态
+docs_admin_status_archived	已归档
+docs_admin_page_title	文档管理
+docs_admin_err_fields	文档字段无效
+docs_admin_err_order	排序无效
+docs_admin_err_not_found	未找到文档页面
+docs_admin_err_id	ID 无效
+docs_admin_err_publish_fields	发布字段无效
+docs_admin_err_publish_validation	发布校验无效
+docs_admin_err_login	需要登录
+admin_err_invalid_id	ID 无效
+admin_err_login_required	需要登录

@@ -65,7 +65,10 @@ without `legacy-fallback`) through `seed-lang.com/tools/seed-lang-import.sd`
 home/theme CSS, install/releases/showcase/community/privacy/blog pages with
 localized bodies, all four locales (`en`/`pt-BR`/`es`/`zh-Hans`) for
 theme/home/pages/docs, `/docs` + `/docs/0.x/:slug`, legacy 301 redirects,
-sitemap docs/pages/translations, robots/feed and admin auth redirect. See
+sitemap docs/pages/translations, robots/feed and admin auth redirect. The
+SeedPress smoke gate checks admin UI translation in `en`, `pt-BR`, `es` and
+`zh-Hans` (dashboard, settings, analytics, themes, page form and validation
+errors, including the `zh-Hans` admin locale selector). See
 `seed-apps/seed-lang.com/docs/SPECS.md`.
 
 `tools/s3-endpoint-test.sd` is the optional real S3-compatible endpoint gate

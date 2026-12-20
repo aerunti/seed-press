@@ -9,6 +9,11 @@
   var editor = document.getElementById('wysiwyg');
   var toolbar = document.getElementById('editor-toolbar');
   if (!textarea || !editor) return;
+  var msgUrl = editor.getAttribute('data-msg-url') || 'Invalid URL. Use https://, http://, /, # or mailto:.';
+  var msgMedia = editor.getAttribute('data-msg-media') || 'Invalid URL. Use https://, http://, / or /media/....';
+  var msgLink = editor.getAttribute('data-msg-link') || 'Link URL (https://..., /page or mailto:...)';
+  var msgImage = editor.getAttribute('data-msg-image') || 'Image URL (use /media/... or https://...)';
+  var msgAlt = editor.getAttribute('data-msg-alt') || 'Image alternative text (alt):';
 
   function safeUrl(url) {
     if (typeof url !== 'string') return false;
@@ -334,23 +339,23 @@
       var arg = button.getAttribute('data-arg') || null;
       editor.focus();
       if (command === 'link') {
-        var url = window.prompt('URL do link (https://..., /pagina ou mailto:...)');
+        var url = window.prompt(msgLink);
         if (url === null) return;
         if (!safeUrl(url)) {
           var ed = document.getElementById('wysiwyg');
-          window.alert((ed && ed.getAttribute('data-msg-url')) || 'Invalid URL. Use https://, http://, /, # or mailto:.');
+          window.alert(msgUrl);
           return;
         }
         document.execCommand('createLink', false, url.trim());
       } else if (command === 'image') {
-        var imgUrl = window.prompt('URL da imagem (use /media/... ou https://...)');
+        var imgUrl = window.prompt(msgImage);
         if (imgUrl === null) return;
         if (!safeUrl(imgUrl)) {
           var ed = document.getElementById('wysiwyg');
-          window.alert((ed && ed.getAttribute('data-msg-media')) || 'Invalid URL. Use https://, http://, / or /media/....');
+          window.alert(msgMedia);
           return;
         }
-        var imgAlt = window.prompt('Texto alternativo (alt) da imagem:') || '';
+        var imgAlt = window.prompt(msgAlt) || '';
         document.execCommand('insertHTML', false, '<img src="' + imgUrl.trim().replace(/"/g, '&quot;') + '" alt="' + imgAlt.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;') + '">');
       } else if (command === 'formatBlock') {
         document.execCommand('formatBlock', false, arg);

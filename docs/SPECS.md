@@ -365,9 +365,10 @@ Implemented deviations/details from the target above:
   unprefixed paths includes the sanitized `Accept-Language` tag; cookie/query
   requests bypass cache. Smoke verifies English default, pt-BR/es content+UI,
   Accept-Language detection and cache/prune.
-- Default locale/admin selects support `en`/`pt-BR`/`es`; admin UI catalog
-  `es.tsv` covers all keys and `admin_locale=es` is selectable (settings render
-  + validation); comment/contact form minimum fill time raised to 2 s.
+- Default locale/admin selects support `en`/`pt-BR`/`es` (later `zh-Hans`);
+  admin UI catalog `es.tsv` covers all keys and `admin_locale=es` is
+  selectable (settings render + validation); comment/contact form minimum fill
+  time raised to 2 s.
 
 ### Third locale `es` (implemented 2026-12-17)
 

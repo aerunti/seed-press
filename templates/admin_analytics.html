@@ -23,41 +23,41 @@
     <div class="surface stat-card"><span class="muted small">{{t_admin_ui_014}}</span><strong>{{metric_errors}}</strong></div>
   </div>
   <div class="stats-grid" style="margin-top:1rem">
-    <div class="surface stat-card"><span class="muted small">Views · {{range_label}}</span><strong>{{metric_range_views}}</strong></div>
-    <div class="surface stat-card"><span class="muted small">Erros · {{range_label}}</span><strong>{{metric_range_errors}}</strong></div>
-    <div class="surface stat-card"><span class="muted small">Visitantes/dia somados · {{range_label}}</span><strong>{{metric_range_visitors}}</strong></div>
+    <div class="surface stat-card"><span class="muted small">{{t_admin_ui_views}} · {{range_label}}</span><strong>{{metric_range_views}}</strong></div>
+    <div class="surface stat-card"><span class="muted small">{{t_admin_ui_errors}} · {{range_label}}</span><strong>{{metric_range_errors}}</strong></div>
+    <div class="surface stat-card"><span class="muted small">{{t_admin_ui_visitors_per_day}} · {{range_label}}</span><strong>{{metric_range_visitors}}</strong></div>
   </div>
   <div class="split" style="margin-top:1.2rem">
     <div class="surface panel">
       <div class="section-head"><h2>{{t_admin_ui_015}}</h2></div>
       <ul class="admin-list">
-        {{#each path}}<li><div><code>{{path.path}}</code></div><span class="badge">{{path.views}} views</span></li>{{/each}}
+        {{#each path}}<li><div><code>{{path.path}}</code></div><span class="badge">{{path.views}} {{t_admin_ui_views}}</span></li>{{/each}}
       </ul>
     </div>
     <div class="surface panel">
-      <div class="section-head"><h2>Por dia · {{range_label}}</h2></div>
+      <div class="section-head"><h2>{{t_admin_ui_per_day}} · {{range_label}}</h2></div>
       <ul class="admin-list">
-        {{#each day}}<li><div><code>dia {{day.day}}</code></div><span class="muted small">{{day.views}} views · {{day.errors}} erros · {{day.visitors}} visitantes</span></li>{{/each}}
+        {{#each day}}<li><div><code>{{t_admin_ui_day}} {{day.day}}</code></div><span class="muted small">{{day.views}} {{t_admin_ui_views}} · {{day.errors}} {{t_admin_ui_errors}} · {{day.visitors}} {{t_admin_ui_visitors}}</span></li>{{/each}}
       </ul>
     </div>
   </div>
   <div class="split" style="margin-top:1.2rem">
     <div class="surface panel">
-      <div class="section-head"><h2>Origens (UTM source / referrer/direto) · {{range_label}}</h2></div>
+      <div class="section-head"><h2>{{t_admin_ui_sources}} · {{range_label}}</h2></div>
       <ul class="admin-list">
-        {{#each source}}<li><div><code>{{source.name}}</code></div><span class="badge">{{source.views}} views</span></li>{{/each}}
+        {{#each source}}<li><div><code>{{source.name}}</code></div><span class="badge">{{source.views}} {{t_admin_ui_views}}</span></li>{{/each}}
       </ul>
     </div>
     <div class="surface panel">
-      <div class="section-head"><h2>Referrers · {{range_label}}</h2></div>
+      <div class="section-head"><h2>{{t_admin_ui_referrers}} · {{range_label}}</h2></div>
       <ul class="admin-list">
-        {{#each referrer}}<li><div><code>{{referrer.name}}</code></div><span class="badge">{{referrer.views}} views</span></li>{{/each}}
+        {{#each referrer}}<li><div><code>{{referrer.name}}</code></div><span class="badge">{{referrer.views}} {{t_admin_ui_views}}</span></li>{{/each}}
       </ul>
     </div>
     <div class="surface panel">
-      <div class="section-head"><h2>Campanhas (UTM campaign) · {{range_label}}</h2></div>
+      <div class="section-head"><h2>{{t_admin_ui_campaigns}} · {{range_label}}</h2></div>
       <ul class="admin-list">
-        {{#each campaign}}<li><div><code>{{campaign.name}}</code></div><span class="badge">{{campaign.views}} views</span></li>{{/each}}
+        {{#each campaign}}<li><div><code>{{campaign.name}}</code></div><span class="badge">{{campaign.views}} {{t_admin_ui_views}}</span></li>{{/each}}
       </ul>
     </div>
   </div>

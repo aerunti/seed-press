@@ -1817,11 +1817,11 @@ fn cms_public_home(conn: int, context: WebRequestContext) -> CmsReply {
   cms_set_ctx(ref keys, ref values, "og_url", canonical);
   let content = "";
   if !cms_render_template(conn, "home.html", keys, values, ref content) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar a página inicial");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_page"));
   }
   let html = "";
   if !cms_layout_render(conn, content, keys, values, ref html) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_layout"));
   }
   return cms_reply(200, "OK", "text/html; charset=utf-8", html);
 }
@@ -1862,11 +1862,11 @@ fn cms_public_blog(conn: int, context: WebRequestContext) -> CmsReply {
   cms_set_ctx(ref keys, ref values, "og_url", canonical);
   let content = "";
   if !cms_render_template(conn, "blog.html", keys, values, ref content) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o blog");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_page"));
   }
   let html = "";
   if !cms_layout_render(conn, content, keys, values, ref html) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_layout"));
   }
   return cms_reply(200, "OK", "text/html; charset=utf-8", html);
 }
@@ -1902,11 +1902,11 @@ pub fn cms_public_document_reply(conn: int, context: WebRequestContext,
   let full_body = body_html + cms_jsonld_page(title, canonical, page_meta_desc);
   let content = "";
   if !cms_render_body_template(conn, "page.html", keys, values, full_body, ref content) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar a página");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_page"));
   }
   let html = "";
   if !cms_layout_render(conn, content, keys, values, ref html) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_layout"));
   }
   return cms_reply(200, "OK", "text/html; charset=utf-8", html);
 }
@@ -2009,11 +2009,11 @@ fn cms_public_page(conn: int, context: WebRequestContext, slug: string) -> CmsRe
   let body_html = cms_markdown_html(body) + cms_jsonld_page(title, canonical, meta_desc);
   let content = "";
   if !cms_render_body_template(conn, "page.html", keys, values, body_html, ref content) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar a página");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_page"));
   }
   let html = "";
   if !cms_layout_render(conn, content, keys, values, ref html) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_layout"));
   }
   return cms_reply(200, "OK", "text/html; charset=utf-8", html);
 }
@@ -2344,11 +2344,11 @@ fn cms_public_post(conn: int, context: WebRequestContext, slug: string) -> CmsRe
   let body_html = cms_markdown_html(body) + cms_jsonld_article(title, canonical, meta_desc);
   let content = "";
   if !cms_render_body_template(conn, "post.html", keys, values, body_html, ref content) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o artigo");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_page"));
   }
   let html = "";
   if !cms_layout_render(conn, content, keys, values, ref html) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_layout"));
   }
   let reply = cms_reply(200, "OK", "text/html; charset=utf-8", html);
   if len(comment_cookie_name) > 0 {
@@ -2425,11 +2425,11 @@ fn cms_public_search(conn: int, context: WebRequestContext) -> CmsReply {
   if count > 0 { cms_set_ctx(ref keys, ref values, "has_results", "1"); }
   let content = "";
   if !cms_render_template(conn, "search.html", keys, values, ref content) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar a busca");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_page"));
   }
   let html = "";
   if !cms_layout_render(conn, content, keys, values, ref html) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_layout"));
   }
   return cms_reply(200, "OK", "text/html; charset=utf-8", html);
 }
@@ -2509,11 +2509,11 @@ fn cms_public_taxonomy(conn: int, kind: string, slug: string,
   cms_set_ctx(ref keys, ref values, "og_url", canonical);
   let content = "";
   if !cms_render_template(conn, "archive.html", keys, values, ref content) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o arquivo");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_page"));
   }
   let html = "";
   if !cms_layout_render(conn, content, keys, values, ref html) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_layout"));
   }
   return cms_reply(200, "OK", "text/html; charset=utf-8", html);
 }
@@ -2659,12 +2659,12 @@ fn cms_public_privacy(conn: int, context: WebRequestContext) -> CmsReply {
   let content = "";
   if !cms_render_body_template(conn, "privacy.html", keys, values, body_html, ref content) {
     return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8",
-        "Falha ao renderizar a privacidade");
+        cms_admin_t(conn, "admin_err_render_page"));
   }
   let html = "";
   if !cms_layout_render(conn, content, keys, values, ref html) {
     return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8",
-        "Falha ao renderizar o layout");
+        cms_admin_t(conn, "admin_err_render_layout"));
   }
   return cms_reply(200, "OK", "text/html; charset=utf-8", html);
 }
@@ -2852,11 +2852,11 @@ fn cms_public_forgot(conn: int, context: WebRequestContext) -> CmsReply {
   cms_set_ctx(ref keys, ref values, "og_title", cms_get_value(keys, values, "meta_title"));
   let content = "";
   if !cms_render_template(conn, "forgot_password.html", keys, values, ref content) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_page"));
   }
   let html = "";
   if !cms_layout_render(conn, content, keys, values, ref html) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_layout"));
   }
   return cms_reply(200, "OK", "text/html; charset=utf-8", html);
 }
@@ -2907,11 +2907,11 @@ fn cms_public_forgot_submit(conn: int, context: WebRequestContext) -> CmsReply {
   cms_set_ctx(ref keys, ref values, "og_title", cms_get_value(keys, values, "meta_title"));
   let content = "";
   if !cms_render_template(conn, "forgot_password.html", keys, values, ref content) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_page"));
   }
   let html = "";
   if !cms_layout_render(conn, content, keys, values, ref html) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_layout"));
   }
   return cms_reply(200, "OK", "text/html; charset=utf-8", html);
 }
@@ -2931,17 +2931,17 @@ fn cms_public_reset(conn: int, context: WebRequestContext) -> CmsReply {
   }
   cms_set_ctx(ref keys, ref values, "token", token);
   cms_set_ctx(ref keys, ref values, "error", "");
-  cms_set_ctx(ref keys, ref values, "meta_title", "Redefinir senha");
-  cms_set_ctx(ref keys, ref values, "og_title", "Redefinir senha");
+  cms_set_ctx(ref keys, ref values, "meta_title", cms_get_value(keys, values, "t_reset_title"));
+  cms_set_ctx(ref keys, ref values, "og_title", cms_get_value(keys, values, "t_reset_title"));
   let content = "";
   if !cms_render_template(conn, "reset_password.html", keys, values, ref content) {
     return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8",
-        "Falha ao renderizar");
+        cms_admin_t(conn, "admin_err_render_page"));
   }
   let html = "";
   if !cms_layout_render(conn, content, keys, values, ref html) {
     return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8",
-        "Falha ao renderizar o layout");
+        cms_admin_t(conn, "admin_err_render_layout"));
   }
   return cms_reply(200, "OK", "text/html; charset=utf-8", html);
 }
@@ -2968,15 +2968,15 @@ fn cms_public_reset_submit(conn: int, context: WebRequestContext) -> CmsReply {
     }
     cms_set_ctx(ref keys, ref values, "token", token);
     cms_set_ctx(ref keys, ref values, "error", cms_get_value(keys, values, "t_reset_error"));
-    cms_set_ctx(ref keys, ref values, "meta_title", "Redefinir senha");
-    cms_set_ctx(ref keys, ref values, "og_title", "Redefinir senha");
+    cms_set_ctx(ref keys, ref values, "meta_title", cms_get_value(keys, values, "t_reset_title"));
+    cms_set_ctx(ref keys, ref values, "og_title", cms_get_value(keys, values, "t_reset_title"));
     let content = "";
     if !cms_render_template(conn, "reset_password.html", keys, values, ref content) {
-      return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar");
+      return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_page"));
     }
     let html = "";
     if !cms_layout_render(conn, content, keys, values, ref html) {
-      return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
+      return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_layout"));
     }
     return cms_reply(422, "Unprocessable Entity", "text/html; charset=utf-8", html);
   }
@@ -3039,12 +3039,12 @@ pub fn cms_login_page(conn: int, csrf: string, oidc_enabled: bool,
   let content = "";
   if !cms_render_template(conn, "login.html", keys, values, ref content) {
     return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8",
-        "Falha ao renderizar o login");
+        cms_admin_t(conn, "admin_err_render_page"));
   }
   let html = "";
   if !cms_layout_render(conn, content, keys, values, ref html) {
     return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8",
-        "Falha ao renderizar o layout");
+        cms_admin_t(conn, "admin_err_render_layout"));
   }
   return cms_reply(200, "OK", "text/html; charset=utf-8", html);
 }
@@ -3294,12 +3294,12 @@ fn cms_admin_dashboard(conn: int, csrf: string) -> CmsReply {
   let content = "";
   if !cms_render_template(conn, "admin_dashboard.html", keys, values, ref content) {
     return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8",
-        "Falha ao renderizar o admin");
+        cms_admin_t(conn, "admin_err_render_page"));
   }
   let html = "";
   if !cms_layout_render(conn, content, keys, values, ref html) {
     return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8",
-        "Falha ao renderizar o layout");
+        cms_admin_t(conn, "admin_err_render_layout"));
   }
   return cms_reply(200, "OK", "text/html; charset=utf-8", html);
 }
@@ -3402,15 +3402,15 @@ fn cms_admin_form(conn: int, kind: string, id: int, locale: string, csrf: string
       }
     }
   }
-  let form_title = "Nova página";
+  let form_title = cms_get_value(keys, values, "t_admin_ui_form_page_new");
   let form_action = "/admin/pages";
   if kind == "post" {
-    form_title = "Novo artigo";
+    form_title = cms_get_value(keys, values, "t_admin_ui_form_post_new");
     form_action = "/admin/posts";
   }
   if id > 0 {
-    if kind == "post" { form_title = "Editar artigo"; }
-    else { form_title = "Editar página"; }
+    if kind == "post" { form_title = cms_get_value(keys, values, "t_admin_ui_form_post_edit"); }
+    else { form_title = cms_get_value(keys, values, "t_admin_ui_form_page_edit"); }
     if locale != default_locale { form_title = form_title + " (" + locale + ")"; }
   }
   push(ref keys, "form_title"); push(ref values, form_title);
@@ -3429,9 +3429,11 @@ fn cms_admin_form(conn: int, kind: string, id: int, locale: string, csrf: string
   push(ref keys, "locale_pt_url"); push(ref values, base_edit + "pt-BR");
   push(ref keys, "locale_en_url"); push(ref values, base_edit + "en");
   push(ref keys, "locale_es_url"); push(ref values, base_edit + "es");
+  push(ref keys, "locale_zh_url"); push(ref values, base_edit + "zh-Hans");
   push(ref keys, "locale_pt_active"); if locale == "pt-BR" { push(ref values, "1"); } else { push(ref values, "0"); }
   push(ref keys, "locale_en_active"); if locale == "en" { push(ref values, "1"); } else { push(ref values, "0"); }
   push(ref keys, "locale_es_active"); if locale == "es" { push(ref values, "1"); } else { push(ref values, "0"); }
+  push(ref keys, "locale_zh_active"); if locale == "zh-Hans" { push(ref values, "1"); } else { push(ref values, "0"); }
   cms_set_ctx(ref keys, ref values, "meta_title", meta_title);
   cms_set_ctx(ref keys, ref values, "meta_description", meta_description);
   cms_set_ctx(ref keys, ref values, "og_image", og_image);
@@ -3457,7 +3459,7 @@ fn cms_admin_form(conn: int, kind: string, id: int, locale: string, csrf: string
   let html = "";
   if !cms_layout_render(conn, content, keys, values, ref html) {
     return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8",
-        "Falha ao renderizar o layout");
+        cms_admin_t(conn, "admin_err_render_layout"));
   }
   let status = 200; let reason = "OK";
   if len(error_text) > 0 { status = 422; reason = "Unprocessable Entity"; }
@@ -3679,12 +3681,12 @@ fn cms_admin_themes_marketplace(conn: int, csrf: string,
   if !cms_render_template(conn, "admin_themes_marketplace.html", keys, values,
       ref content) {
     return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8",
-        "Falha ao renderizar");
+        cms_admin_t(conn, "admin_err_render_page"));
   }
   let html = "";
   if !cms_layout_render(conn, content, keys, values, ref html) {
     return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8",
-        "Falha ao renderizar o layout");
+        cms_admin_t(conn, "admin_err_render_layout"));
   }
   let status = 200; let reason = "OK";
   if len(err_text) > 0 { status = 422; reason = "Unprocessable Entity"; }
@@ -3704,9 +3706,9 @@ fn cms_admin_themes(conn: int, csrf: string, error_text: string) -> CmsReply {
   // built-in/default entry
   let p0 = "theme_" + str(index);
   push(ref keys, p0 + ".slug"); push(ref values, "default");
-  push(ref keys, p0 + ".name"); push(ref values, "SeedPress padrão");
+  push(ref keys, p0 + ".name"); push(ref values, cms_get_value(keys, values, "t_admin_ui_theme_default_name"));
   push(ref keys, p0 + ".version"); push(ref values, "1.0.0");
-  push(ref keys, p0 + ".description"); push(ref values, "Templates base em templates/.");
+  push(ref keys, p0 + ".description"); push(ref values, cms_get_value(keys, values, "t_admin_ui_theme_default_desc"));
   push(ref keys, p0 + ".active");
   if active == "default" { push(ref values, "1"); } else { push(ref values, "0"); }
   index = index + 1;
@@ -3743,17 +3745,17 @@ fn cms_admin_themes(conn: int, csrf: string, error_text: string) -> CmsReply {
     }
     Result.Err(error) => { }
   }
-  cms_set_ctx(ref keys, ref values, "meta_title", "Temas — " + cms_get_value(keys, values, "site_name"));
+  cms_set_ctx(ref keys, ref values, "meta_title", cms_get_value(keys, values, "t_admin_ui_042") + " — " + cms_get_value(keys, values, "site_name"));
   cms_set_ctx(ref keys, ref values, "og_title", cms_get_value(keys, values, "meta_title"));
   cms_set_ctx(ref keys, ref values, "csrf", csrf);
   cms_set_ctx(ref keys, ref values, "error", error_text);
   let content = "";
   if !cms_render_template(conn, "admin_themes.html", keys, values, ref content) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_page"));
   }
   let html = "";
   if !cms_layout_render(conn, content, keys, values, ref html) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_layout"));
   }
   let status = 200; let reason = "OK";
   if len(error_text) > 0 { status = 422; reason = "Unprocessable Entity"; }
@@ -4002,7 +4004,7 @@ fn cms_admin_themes_save(context: WebRequestContext, conn: int,
     if !exists { return cms_admin_themes(conn, csrf, cms_admin_t(conn, "admin_err_053")); }
   }
   if !cms_setting_set(conn, "theme_slug", slug) {
-    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Falha ao ativar tema");
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_theme_activate"));
   }
   let _a = cms_audit(conn, context.user_id, "theme.activate", "theme", 0, slug);
   return cms_redirect("/admin/themes");
@@ -4063,15 +4065,19 @@ fn cms_admin_settings(conn: int, csrf: string, error_text: string) -> CmsReply {
   cms_set_ctx(ref keys, ref values, "admin_locale_pt_selected", "0");
   cms_set_ctx(ref keys, ref values, "admin_locale_en_selected", "0");
   cms_set_ctx(ref keys, ref values, "admin_locale_es_selected", "0");
+  cms_set_ctx(ref keys, ref values, "admin_locale_zh_selected", "0");
   if aloc == "en" { cms_set_ctx(ref keys, ref values, "admin_locale_en_selected", "1"); }
   else if aloc == "es" { cms_set_ctx(ref keys, ref values, "admin_locale_es_selected", "1"); }
+  else if aloc == "zh-Hans" { cms_set_ctx(ref keys, ref values, "admin_locale_zh_selected", "1"); }
   else { cms_set_ctx(ref keys, ref values, "admin_locale_pt_selected", "1"); }
   let dloc = cms_get_value(keys, values, "default_locale");
   cms_set_ctx(ref keys, ref values, "locale_pt_selected", "0");
   cms_set_ctx(ref keys, ref values, "locale_en_selected", "0");
   cms_set_ctx(ref keys, ref values, "locale_es_selected", "0");
+  cms_set_ctx(ref keys, ref values, "locale_zh_selected", "0");
   if dloc == "en" { cms_set_ctx(ref keys, ref values, "locale_en_selected", "1"); }
   else if dloc == "es" { cms_set_ctx(ref keys, ref values, "locale_es_selected", "1"); }
+  else if dloc == "zh-Hans" { cms_set_ctx(ref keys, ref values, "locale_zh_selected", "1"); }
   else { cms_set_ctx(ref keys, ref values, "locale_pt_selected", "1"); }
   let content = "";
   if !cms_render_template(conn, "admin_settings.html", keys, values, ref content) {
@@ -4081,7 +4087,7 @@ fn cms_admin_settings(conn: int, csrf: string, error_text: string) -> CmsReply {
   let html = "";
   if !cms_layout_render(conn, content, keys, values, ref html) {
     return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8",
-        "Falha ao renderizar o layout");
+        cms_admin_t(conn, "admin_err_render_layout"));
   }
   let status = 200; let reason = "OK";
   if len(error_text) > 0 { status = 422; reason = "Unprocessable Entity"; }
@@ -4941,20 +4947,21 @@ fn cms_admin_preview(conn: int, context: WebRequestContext) -> CmsReply {
   if len(mtitle) == 0 { mtitle = title + " — " + site_name; }
   cms_set_ctx(ref keys, ref values, "title", title);
   cms_set_ctx(ref keys, ref values, "excerpt", excerpt);
-  cms_set_ctx(ref keys, ref values, "meta_title", "Pré-visualização: " + mtitle);
-  cms_set_ctx(ref keys, ref values, "og_title", "Pré-visualização: " + mtitle);
+  let preview_label = cms_admin_t(conn, "admin_ui_093");
+  cms_set_ctx(ref keys, ref values, "meta_title", preview_label + ": " + mtitle);
+  cms_set_ctx(ref keys, ref values, "og_title", preview_label + ": " + mtitle);
   cms_set_ctx(ref keys, ref values, "meta_description", mdesc);
   cms_set_ctx(ref keys, ref values, "og_description", mdesc);
   cms_set_ctx(ref keys, ref values, "og_image", ogimage);
   let body_html = cms_markdown_html(body);
   let content = "";
   if !cms_render_body_template(conn, template, keys, values, body_html, ref content) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_page"));
   }
-  content = "<div class=\"alert\">Pré-visualização administrativa — este conteúdo pode não estar publicado.</div>" + content;
+  content = "<div class=\"alert\">" + cms_admin_t(conn, "admin_ui_preview_banner") + "</div>" + content;
   let html = "";
   if !cms_layout_render(conn, content, keys, values, ref html) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_layout"));
   }
   return cms_reply(200, "OK", "text/html; charset=utf-8", html);
 }
@@ -4997,16 +5004,16 @@ fn cms_admin_revisions(conn: int, context: WebRequestContext, csrf: string) -> C
   cms_set_ctx(ref keys, ref values, "content_type", kind);
   cms_set_ctx(ref keys, ref values, "content_id", str(id));
   cms_set_ctx(ref keys, ref values, "back_url", "/admin/" + kind + "s/edit?id=" + str(id));
-  cms_set_ctx(ref keys, ref values, "meta_title", "Revisões — " + cms_get_value(keys, values, "site_name"));
+  cms_set_ctx(ref keys, ref values, "meta_title", cms_get_value(keys, values, "t_admin_ui_094") + " — " + cms_get_value(keys, values, "site_name"));
   cms_set_ctx(ref keys, ref values, "og_title", cms_get_value(keys, values, "meta_title"));
   push(ref keys, "csrf"); push(ref values, csrf);
   let content = "";
   if !cms_render_template(conn, "admin_revisions.html", keys, values, ref content) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_page"));
   }
   let html = "";
   if !cms_layout_render(conn, content, keys, values, ref html) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_layout"));
   }
   return cms_reply(200, "OK", "text/html; charset=utf-8", html);
 }
@@ -5071,7 +5078,7 @@ fn cms_admin_revision_restore(context: WebRequestContext, conn: int,
     let u = pgf_run(conn,
         "UPDATE seedpress_posts SET title = $1, excerpt = $2, body = $3, updated_by = $4, updated_at = $5 WHERE id = $6 AND tenant_id = seedpress_tenant_id()",
         up);
-    if !db_result_ok(ref u) { return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Falha ao restaurar"); }
+    if !db_result_ok(ref u) { return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_restore")); }
   } else {
     let cp = List[DbValue](); push(ref cp, db_int(content_id));
     current = pgf_run(conn,
@@ -5094,7 +5101,7 @@ fn cms_admin_revision_restore(context: WebRequestContext, conn: int,
     let u = pgf_run(conn,
         "UPDATE seedpress_pages SET title = $1, body = $2, updated_by = $3, updated_at = $4 WHERE id = $5 AND tenant_id = seedpress_tenant_id()",
         up);
-    if !db_result_ok(ref u) { return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Falha ao restaurar"); }
+    if !db_result_ok(ref u) { return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_restore")); }
   }
   let _a = cms_audit(conn, context.user_id, "revision.restore", kind, content_id, str(rev_id));
   return cms_redirect("/admin/" + kind + "s/edit?id=" + str(content_id));
@@ -5212,17 +5219,17 @@ fn cms_admin_media(conn: int, csrf: string, error_text: string) -> CmsReply {
     push(ref values, "![" + alt + "](/media/" + stored + ")");
     i = i + 1;
   }
-  cms_set_ctx(ref keys, ref values, "meta_title", "Mídia — " + cms_get_value(keys, values, "site_name"));
+  cms_set_ctx(ref keys, ref values, "meta_title", cms_get_value(keys, values, "t_admin_ui_037") + " — " + cms_get_value(keys, values, "site_name"));
   cms_set_ctx(ref keys, ref values, "og_title", cms_get_value(keys, values, "meta_title"));
   push(ref keys, "csrf"); push(ref values, csrf);
   push(ref keys, "error"); push(ref values, error_text);
   let content = "";
   if !cms_render_template(conn, "admin_media.html", keys, values, ref content) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_page"));
   }
   let html = "";
   if !cms_layout_render(conn, content, keys, values, ref html) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_layout"));
   }
   let status = 200; let reason = "OK";
   if len(error_text) > 0 { status = 422; reason = "Unprocessable Entity"; }
@@ -5235,7 +5242,7 @@ fn cms_admin_media_upload(context: WebRequestContext, conn: int,
   let submitted = ""; let filename = ""; let hex = ""; let alt = "";
   if !cms_required_field(form, "csrf", ref submitted) ||
      !cms_required_field(form, "filedata", ref hex) {
-    return cms_admin_media(conn, csrf, "Selecione um arquivo para enviar.");
+    return cms_admin_media(conn, csrf, cms_admin_t(conn, "admin_err_select_file"));
   }
   if !cms_optional_field(form, "filename", ref filename) ||
      !cms_optional_field(form, "alt", ref alt) {
@@ -5284,7 +5291,7 @@ fn cms_admin_media_upload(context: WebRequestContext, conn: int,
   let token = "";
   match web_auth_token_new() {
     Result.Ok(value) => { token = value; }
-    Result.Err(error) => { return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao gerar nome"); }
+    Result.Err(error) => { return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_filename")); }
   }
   let stored = "m" + token[0..24] + "." + ext;
   let out = buffer(bytes_count);
@@ -5411,17 +5418,17 @@ fn cms_admin_taxonomies(conn: int, csrf: string, error_text: string) -> CmsReply
     push(ref keys, prefix + ".slug"); push(ref values, db_as_text(db_result_value(ref tags, i, 2)));
     i = i + 1;
   }
-  cms_set_ctx(ref keys, ref values, "meta_title", "Taxonomias — " + cms_get_value(keys, values, "site_name"));
+  cms_set_ctx(ref keys, ref values, "meta_title", cms_get_value(keys, values, "t_admin_ui_038") + " — " + cms_get_value(keys, values, "site_name"));
   cms_set_ctx(ref keys, ref values, "og_title", cms_get_value(keys, values, "meta_title"));
   push(ref keys, "csrf"); push(ref values, csrf);
   push(ref keys, "error"); push(ref values, error_text);
   let content = "";
   if !cms_render_template(conn, "admin_taxonomies.html", keys, values, ref content) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_page"));
   }
   let html = "";
   if !cms_layout_render(conn, content, keys, values, ref html) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_layout"));
   }
   let status = 200; let reason = "OK";
   if len(error_text) > 0 { status = 422; reason = "Unprocessable Entity"; }
@@ -5469,7 +5476,7 @@ fn cms_admin_taxonomies_save(context: WebRequestContext, conn: int,
     let _m = pgf_run(conn, sql1, p);
     let d = pgf_run(conn, sql2, p);
     if !db_result_ok(ref d) {
-      return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Falha ao excluir");
+      return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_delete"));
     }
     let _a = cms_audit(conn, context.user_id, kind + ".delete", kind, id, "");
     return cms_redirect("/admin/taxonomies");
@@ -5531,17 +5538,17 @@ fn cms_admin_menus(conn: int, csrf: string, error_text: string) -> CmsReply {
     push(ref keys, prefix + ".position"); push(ref values, str(db_as_int(db_result_value(ref items, i, 3))));
     i = i + 1;
   }
-  cms_set_ctx(ref keys, ref values, "meta_title", "Menu — " + cms_get_value(keys, values, "site_name"));
+  cms_set_ctx(ref keys, ref values, "meta_title", cms_get_value(keys, values, "t_admin_ui_menu_nav") + " — " + cms_get_value(keys, values, "site_name"));
   cms_set_ctx(ref keys, ref values, "og_title", cms_get_value(keys, values, "meta_title"));
   push(ref keys, "csrf"); push(ref values, csrf);
   push(ref keys, "error"); push(ref values, error_text);
   let content = "";
   if !cms_render_template(conn, "admin_menus.html", keys, values, ref content) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_page"));
   }
   let html = "";
   if !cms_layout_render(conn, content, keys, values, ref html) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_layout"));
   }
   let status = 200; let reason = "OK";
   if len(error_text) > 0 { status = 422; reason = "Unprocessable Entity"; }
@@ -5573,7 +5580,7 @@ fn cms_admin_menus_save(context: WebRequestContext, conn: int,
     }
     let p = List[DbValue](); push(ref p, db_int(id));
     let d = pgf_run(conn, "DELETE FROM seedpress_menu_items WHERE id = $1 AND tenant_id = seedpress_tenant_id() RETURNING id", p);
-    if !db_result_ok(ref d) { return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Falha ao excluir"); }
+    if !db_result_ok(ref d) { return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_delete")); }
     let _a = cms_audit(conn, context.user_id, "menu.delete", "menu", id, "");
     return cms_redirect("/admin/menus");
   }
@@ -5664,12 +5671,15 @@ fn cms_admin_users_page(conn: int, csrf: string, error_text: string,
     push(ref keys, prefix + ".email"); push(ref values, db_as_text(db_result_value(ref users, i, 1)));
     push(ref keys, prefix + ".name"); push(ref values, db_as_text(db_result_value(ref users, i, 2)));
     push(ref keys, prefix + ".active"); push(ref values, str(db_as_int(db_result_value(ref users, i, 3))));
-    push(ref keys, prefix + ".role"); push(ref values, role);
+    let role_label = role;
+    if role == "admin" { role_label = cms_get_value(keys, values, "t_admin_ui_role_admin"); }
+    else if role == "editor" { role_label = cms_get_value(keys, values, "t_admin_ui_role_editor"); }
+    push(ref keys, prefix + ".role"); push(ref values, role_label);
     push(ref keys, prefix + ".admin_selected"); if role == "admin" { push(ref values, "1"); } else { push(ref values, "0"); }
     push(ref keys, prefix + ".editor_selected"); if role == "editor" { push(ref values, "1"); } else { push(ref values, "0"); }
     i = i + 1;
   }
-  cms_set_ctx(ref keys, ref values, "meta_title", "Usuários — " + cms_get_value(keys, values, "site_name"));
+  cms_set_ctx(ref keys, ref values, "meta_title", cms_get_value(keys, values, "t_admin_ui_039") + " — " + cms_get_value(keys, values, "site_name"));
   cms_set_ctx(ref keys, ref values, "og_title", cms_get_value(keys, values, "meta_title"));
   push(ref keys, "csrf"); push(ref values, csrf);
   push(ref keys, "error"); push(ref values, error_text);
@@ -5681,11 +5691,11 @@ fn cms_admin_users_page(conn: int, csrf: string, error_text: string,
   if len(reset_link) > 0 { cms_set_ctx(ref keys, ref values, "has_reset_link", "1"); }
   let content = "";
   if !cms_render_template(conn, "admin_users.html", keys, values, ref content) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_page"));
   }
   let html = "";
   if !cms_layout_render(conn, content, keys, values, ref html) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_layout"));
   }
   let status = 200; let reason = "OK";
   if len(error_text) > 0 { status = 422; reason = "Unprocessable Entity"; }
@@ -5714,7 +5724,7 @@ fn cms_admin_users_save(context: WebRequestContext, conn: int,
        !cms_required_field(form, "display_name", ref name) ||
        !cms_required_field(form, "role", ref role) ||
        !cms_required_field(form, "password", ref password) {
-      return cms_admin_users_page(conn, csrf, "Preencha todos os campos.", "", "");
+      return cms_admin_users_page(conn, csrf, cms_admin_t(conn, "admin_err_007"), "", "");
     }
     if (role != "admin" && role != "editor") ||
        !web_auth_postgres_libpq_email_valid(email) || len(name) == 0 || len(name) > 200 ||
@@ -5758,7 +5768,7 @@ fn cms_admin_users_save(context: WebRequestContext, conn: int,
     let _d = pgf_run(conn, "DELETE FROM seedweb_user_roles WHERE user_id = $1", p);
     match web_auth_postgres_libpq_user_assign_role(conn, id, role, now) {
       Result.Ok(done) => { }
-      Result.Err(error) => { let _r = pgf_exec(conn, "ROLLBACK"); return cms_admin_users_page(conn, csrf, "Falha ao alterar papel.", "", ""); }
+      Result.Err(error) => { let _r = pgf_exec(conn, "ROLLBACK"); return cms_admin_users_page(conn, csrf, cms_admin_t(conn, "admin_err_role_update"), "", ""); }
     }
     let _c = pgf_exec(conn, "COMMIT");
     let _a = cms_audit(conn, context.user_id, "user.role", "user", id, role);
@@ -5783,7 +5793,7 @@ fn cms_admin_users_save(context: WebRequestContext, conn: int,
     }
     match web_auth_postgres_libpq_user_set_active(conn, id, active, now) {
       Result.Ok(done) => { }
-      Result.Err(error) => { return cms_admin_users_page(conn, csrf, "Falha ao alterar status.", "", ""); }
+      Result.Err(error) => { return cms_admin_users_page(conn, csrf, cms_admin_t(conn, "admin_err_status_update"), "", ""); }
     }
     let _a = cms_audit(conn, context.user_id, "user.status", "user", id, active_raw);
     return cms_redirect("/admin/users");
@@ -5813,7 +5823,7 @@ fn cms_admin_users_save(context: WebRequestContext, conn: int,
     let token = "";
     match web_auth_token_new() {
       Result.Ok(value) => { token = value; }
-      Result.Err(error) => { return cms_admin_users_page(conn, csrf, "Falha ao gerar token.", "", ""); }
+      Result.Err(error) => { return cms_admin_users_page(conn, csrf, cms_admin_t(conn, "admin_err_token"), "", ""); }
     }
     let p = List[DbValue]();
     push(ref p, db_int(id)); push(ref p, db_text(cms_sha256_hex(token)));
@@ -6553,7 +6563,7 @@ fn cms_admin_import_page(conn: int, csrf: string, error_text: string,
   if !cms_base_admin_context(conn, ref keys, ref values) {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_009"));
   }
-  cms_set_ctx(ref keys, ref values, "meta_title", "Importar conteúdo — " + cms_get_value(keys, values, "site_name"));
+  cms_set_ctx(ref keys, ref values, "meta_title", cms_get_value(keys, values, "t_admin_ui_051") + " — " + cms_get_value(keys, values, "site_name"));
   cms_set_ctx(ref keys, ref values, "og_title", cms_get_value(keys, values, "meta_title"));
   push(ref keys, "csrf"); push(ref values, csrf);
   push(ref keys, "error"); push(ref values, error_text);
@@ -6574,11 +6584,11 @@ fn cms_admin_import_page(conn: int, csrf: string, error_text: string,
   else { cms_set_ctx(ref keys, ref values, "format_auto_selected", "1"); }
   let body = "";
   if !cms_render_template(conn, "admin_import.html", keys, values, ref body) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_page"));
   }
   let html = "";
   if !cms_layout_render(conn, body, keys, values, ref html) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_layout"));
   }
   let status = 200; let reason = "OK";
   if len(error_text) > 0 { status = 422; reason = "Unprocessable Entity"; }
@@ -6668,7 +6678,7 @@ fn cms_admin_export(conn: int) -> CmsReply {
       "SELECT id, slug, title, body, published, meta_title, meta_description, og_image, created_at, updated_at, COALESCE(deleted_at, 0) FROM seedpress_pages WHERE tenant_id = seedpress_tenant_id() ORDER BY id ASC",
       params);
   if !db_result_ok(ref pages) {
-    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Falha ao exportar");
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_export"));
   }
   let i = 0;
   while i < db_result_row_count(ref pages) {
@@ -6691,7 +6701,7 @@ fn cms_admin_export(conn: int) -> CmsReply {
       "SELECT id, slug, title, excerpt, body, published, meta_title, meta_description, og_image, created_at, updated_at FROM seedpress_posts WHERE tenant_id = seedpress_tenant_id() ORDER BY id ASC",
       params);
   if !db_result_ok(ref posts) {
-    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Falha ao exportar");
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_export"));
   }
   i = 0;
   while i < db_result_row_count(ref posts) {
@@ -7465,17 +7475,17 @@ fn cms_admin_analytics(conn: int, context: WebRequestContext, csrf: string,
     push(ref values, str(analytics_path_views(ref stats, i)));
     i = i + 1;
   }
-  cms_set_ctx(ref keys, ref values, "meta_title", "Analytics — " + cms_get_value(keys, values, "site_name"));
+  cms_set_ctx(ref keys, ref values, "meta_title", cms_get_value(keys, values, "t_admin_ui_analytics_nav") + " — " + cms_get_value(keys, values, "site_name"));
   cms_set_ctx(ref keys, ref values, "og_title", cms_get_value(keys, values, "meta_title"));
   cms_set_ctx(ref keys, ref values, "csrf", csrf);
   cms_set_ctx(ref keys, ref values, "error", error_text);
   let content = "";
   if !cms_render_template(conn, "admin_analytics.html", keys, values, ref content) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_page"));
   }
   let html = "";
   if !cms_layout_render(conn, content, keys, values, ref html) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_layout"));
   }
   let status = 200; let reason = "OK";
   if len(error_text) > 0 { status = 422; reason = "Unprocessable Entity"; }
@@ -7517,7 +7527,7 @@ fn cms_admin_analytics_save(context: WebRequestContext, conn: int,
   let cutoff = today - days + 1;
   let rc = analytics_rollup(ref stats, cutoff);
   if rc != 0 {
-    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Falha ao compactar analytics");
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_compact"));
   }
   let _rc = cms_refs_compact(cutoff, tenant_id);
   let _a = cms_audit(conn, context.user_id, "analytics.compact", "setting", 0, str(days));
@@ -7646,7 +7656,10 @@ fn cms_admin_comments(conn: int, csrf: string, error_text: string) -> CmsReply {
     push(ref keys, prefix + ".name"); push(ref values, db_as_text(db_result_value(ref rows, i, 1)));
     push(ref keys, prefix + ".email"); push(ref values, db_as_text(db_result_value(ref rows, i, 2)));
     push(ref keys, prefix + ".body"); push(ref values, db_as_text(db_result_value(ref rows, i, 3)));
-    push(ref keys, prefix + ".status"); push(ref values, db_as_text(db_result_value(ref rows, i, 4)));
+    let cst = db_as_text(db_result_value(ref rows, i, 4));
+    if cst == "approved" { cst = cms_get_value(keys, values, "t_admin_comments_approved_note"); }
+    else if cst == "pending" { cst = cms_get_value(keys, values, "t_admin_comments_pending_note"); }
+    push(ref keys, prefix + ".status"); push(ref values, cst);
     push(ref keys, prefix + ".created"); push(ref values, db_as_text(db_result_value(ref rows, i, 5)));
     push(ref keys, prefix + ".post_slug"); push(ref values, db_as_text(db_result_value(ref rows, i, 6)));
     push(ref keys, prefix + ".post_id"); push(ref values, str(db_as_int(db_result_value(ref rows, i, 7))));
@@ -7656,15 +7669,18 @@ fn cms_admin_comments(conn: int, csrf: string, error_text: string) -> CmsReply {
   cms_set_ctx(ref keys, ref values, "og_title", cms_get_value(keys, values, "meta_title"));
   cms_set_ctx(ref keys, ref values, "csrf", csrf);
   cms_set_ctx(ref keys, ref values, "error", error_text);
-  cms_set_ctx(ref keys, ref values, "comments_enabled_label",
-      cms_setting_get(conn, "comments_enabled", "0"));
+  if cms_setting_get(conn, "comments_enabled", "0") == "1" {
+    cms_set_ctx(ref keys, ref values, "comments_enabled_label", cms_get_value(keys, values, "t_admin_ui_toggle_on"));
+  } else {
+    cms_set_ctx(ref keys, ref values, "comments_enabled_label", cms_get_value(keys, values, "t_admin_ui_toggle_off"));
+  }
   let content = "";
   if !cms_render_template(conn, "admin_comments.html", keys, values, ref content) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_page"));
   }
   let html = "";
   if !cms_layout_render(conn, content, keys, values, ref html) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_layout"));
   }
   return cms_reply(200, "OK", "text/html; charset=utf-8", html);
 }
@@ -7739,18 +7755,18 @@ fn cms_admin_audit(conn: int, csrf: string, error_text: string) -> CmsReply {
     push(ref keys, prefix + ".author"); push(ref values, db_as_text(db_result_value(ref result, i, 6)));
     i = i + 1;
   }
-  cms_set_ctx(ref keys, ref values, "meta_title", "Auditoria — " + cms_get_value(keys, values, "site_name"));
+  cms_set_ctx(ref keys, ref values, "meta_title", cms_get_value(keys, values, "t_admin_ui_041") + " — " + cms_get_value(keys, values, "site_name"));
   cms_set_ctx(ref keys, ref values, "og_title", cms_get_value(keys, values, "meta_title"));
   cms_set_ctx(ref keys, ref values, "csrf", csrf);
   cms_set_ctx(ref keys, ref values, "error", error_text);
   cms_set_ctx(ref keys, ref values, "audit_retention_days", str(cms_audit_retention(conn)));
   let content = "";
   if !cms_render_template(conn, "admin_audit.html", keys, values, ref content) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_page"));
   }
   let html = "";
   if !cms_layout_render(conn, content, keys, values, ref html) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_layout"));
   }
   let status = 200; let reason = "OK";
   if len(error_text) > 0 { status = 422; reason = "Unprocessable Entity"; }
@@ -7791,7 +7807,7 @@ fn cms_admin_audit_save(context: WebRequestContext, conn: int,
   match platform_audit_prune(conn, tid, cutoff, ref removed) {
     Result.Ok(done) => { }
     Result.Err(error) => {
-      return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Falha ao podar auditoria");
+      return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_prune_audit"));
     }
   }
   let _a = cms_audit(conn, context.user_id, "audit.prune", "setting", 0, str(days));
@@ -8095,11 +8111,11 @@ pub fn cms_login_2fa_page(conn: int, token: string, error_code: string) -> CmsRe
   cms_set_ctx(ref keys, ref values, "error", error_text);
   let content = "";
   if !cms_render_template(conn, "login_2fa.html", keys, values, ref content) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_page"));
   }
   let html = "";
   if !cms_layout_render(conn, content, keys, values, ref html) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_layout"));
   }
   return cms_reply(200, "OK", "text/html; charset=utf-8", html);
 }
@@ -8134,7 +8150,7 @@ fn cms_admin_security_codes(context: WebRequestContext, conn: int,
   if at > 0 { label = email[0..at] + "%40" + email[at + 1..len(email)]; }
   let otpauth = "otpauth://totp/SeedPress:" + label + "?secret=" + secret +
       "&issuer=SeedPress&digits=6&period=30";
-  cms_set_ctx(ref keys, ref values, "meta_title", "Segurança — " + cms_get_value(keys, values, "site_name"));
+  cms_set_ctx(ref keys, ref values, "meta_title", cms_get_value(keys, values, "t_admin_ui_023") + " — " + cms_get_value(keys, values, "site_name"));
   cms_set_ctx(ref keys, ref values, "og_title", cms_get_value(keys, values, "meta_title"));
   cms_set_ctx(ref keys, ref values, "csrf", csrf);
   cms_set_ctx(ref keys, ref values, "error", error_text);
@@ -8158,11 +8174,11 @@ fn cms_admin_security_codes(context: WebRequestContext, conn: int,
   }
   let content = "";
   if !cms_render_template(conn, "admin_security.html", keys, values, ref content) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_page"));
   }
   let html = "";
   if !cms_layout_render(conn, content, keys, values, ref html) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_layout"));
   }
   let status = 200; let reason = "OK";
   if len(error_text) > 0 { status = 422; reason = "Unprocessable Entity"; }
@@ -8200,7 +8216,7 @@ fn cms_admin_security_save(context: WebRequestContext, conn: int,
         "INSERT INTO seedpress_user_totp (user_id, secret, confirmed, created_at, confirmed_at) VALUES ($1, $2, 0, $3, NULL) ON CONFLICT (user_id) DO UPDATE SET secret = EXCLUDED.secret, confirmed = 0, created_at = EXCLUDED.created_at, confirmed_at = NULL",
         p);
     if !db_result_ok(ref r) {
-      return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Falha ao iniciar 2FA");
+      return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_2fa_start"));
     }
     let _a = cms_audit(conn, uid, "totp.begin", "user", uid, "");
     return cms_redirect("/admin/security");
@@ -8231,7 +8247,7 @@ fn cms_admin_security_save(context: WebRequestContext, conn: int,
     let u = pgf_run(conn,
         "UPDATE seedpress_user_totp SET confirmed = 1, confirmed_at = $2 WHERE user_id = $1", up);
     if !db_result_ok(ref u) {
-      return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Falha ao confirmar 2FA");
+      return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_2fa_confirm"));
     }
     let codes = List[string]();
     let _g = cms_recovery_generate(conn, uid, ref codes);
@@ -8308,11 +8324,11 @@ pub fn cms_contact_page(conn: int, context: WebRequestContext, csrf: string,
   }
   let content = "";
   if !cms_render_template(conn, "contact.html", keys, values, ref content) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_page"));
   }
   let html = "";
   if !cms_layout_render(conn, content, keys, values, ref html) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_layout"));
   }
   let status = 200; let reason = "OK";
   if len(error_code) > 0 { status = 422; reason = "Unprocessable Entity"; }
@@ -8403,23 +8419,26 @@ fn cms_admin_messages(conn: int, csrf: string, error_text: string) -> CmsReply {
     push(ref values, db_as_text(db_result_value(ref rows, i, 3)));
     push(ref keys, prefix + ".body");
     push(ref values, db_as_text(db_result_value(ref rows, i, 4)));
+    let mst = db_as_text(db_result_value(ref rows, i, 5));
+    if mst == "read" { mst = cms_get_value(keys, values, "t_admin_msg_status_read"); }
+    else if mst == "new" { mst = cms_get_value(keys, values, "t_admin_msg_status_new"); }
     push(ref keys, prefix + ".status");
-    push(ref values, db_as_text(db_result_value(ref rows, i, 5)));
+    push(ref values, mst);
     push(ref keys, prefix + ".created");
     push(ref values, db_as_text(db_result_value(ref rows, i, 6)));
     i = i + 1;
   }
-  cms_set_ctx(ref keys, ref values, "meta_title", "Mensagens — " + cms_get_value(keys, values, "site_name"));
+  cms_set_ctx(ref keys, ref values, "meta_title", cms_get_value(keys, values, "t_admin_ui_040") + " — " + cms_get_value(keys, values, "site_name"));
   cms_set_ctx(ref keys, ref values, "og_title", cms_get_value(keys, values, "meta_title"));
   cms_set_ctx(ref keys, ref values, "csrf", csrf);
   cms_set_ctx(ref keys, ref values, "error", error_text);
   let content = "";
   if !cms_render_template(conn, "admin_messages.html", keys, values, ref content) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_page"));
   }
   let html = "";
   if !cms_layout_render(conn, content, keys, values, ref html) {
-    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_layout"));
   }
   let status = 200; let reason = "OK";
   if len(error_text) > 0 { status = 422; reason = "Unprocessable Entity"; }
@@ -8461,7 +8480,7 @@ fn cms_admin_messages_save(context: WebRequestContext, conn: int,
     return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_005"));
   }
   if !db_result_ok(ref r) {
-    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Falha ao atualizar mensagem");
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_message_update"));
   }
   return cms_redirect("/admin/messages");
 }
@@ -8703,7 +8722,7 @@ pub fn cms_handle(handler: string, context: WebRequestContext, conn: int,
   }
   if !signed_in {
     return cms_reply(401, "Unauthorized", "text/plain; charset=utf-8",
-        "Login required");
+        cms_admin_t(conn, "admin_err_login_required"));
   }
   if handler == "cms.shared.page" {
     return cms_shared_page(conn, context, active_tenant_id);
@@ -8715,7 +8734,7 @@ pub fn cms_handle(handler: string, context: WebRequestContext, conn: int,
   if handler == "cms.admin.page.edit" {
     let id = 0;
     if !cms_query_id(context, ref id) {
-      return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "id inválido");
+      return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_invalid_id"));
     }
     return cms_admin_form(conn, "page", id, cms_query_locale(conn, context), csrf, "");
   }
@@ -8725,7 +8744,7 @@ pub fn cms_handle(handler: string, context: WebRequestContext, conn: int,
   if handler == "cms.admin.post.edit" {
     let id = 0;
     if !cms_query_id(context, ref id) {
-      return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", "id inválido");
+      return cms_reply(400, "Bad Request", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_invalid_id"));
     }
     return cms_admin_form(conn, "post", id, cms_query_locale(conn, context), csrf, "");
   }

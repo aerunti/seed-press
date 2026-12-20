@@ -10,6 +10,7 @@
       <a class="btn {{#if locale_pt_active}}ghost{{/if}}" href="{{locale_pt_url}}">PT-BR</a>
       <a class="btn {{#if locale_en_active}}ghost{{/if}}" href="{{locale_en_url}}">EN</a>
       <a class="btn {{#if locale_es_active}}ghost{{/if}}" href="{{locale_es_url}}">ES</a>
+      <a class="btn {{#if locale_zh_active}}ghost{{/if}}" href="{{locale_zh_url}}">ZH-HANS</a>
       <a class="btn ghost" href="/admin/preview?type=page&id={{record_id}}&locale={{edit_locale}}" target="_blank" rel="noopener">{{t_admin_ui_093}}</a>
       <a class="btn ghost" href="/admin/revisions?type=page&id={{record_id}}">{{t_admin_ui_094}}</a>
     </div>
@@ -19,7 +20,7 @@
       <input type="hidden" name="id" value="{{record_id}}">
       <input type="hidden" name="locale" value="{{edit_locale}}">
       {{#if is_default_locale}}
-      <label>Slug <small>{{t_admin_ui_095}}</small><input name="slug" value="{{slug}}" maxlength="80" pattern="[a-z0-9-]+" required></label>
+      <label>{{t_admin_ui_slug}} <small>{{t_admin_ui_095}}</small><input name="slug" value="{{slug}}" maxlength="80" pattern="[a-z0-9-]+" required></label>
       {{else}}
       <input type="hidden" name="slug" value="{{slug}}">
       <p class="alert">{{t_admin_ui_096}} <strong>{{edit_locale}}</strong>{{t_admin_ui_097}}</p>
@@ -47,14 +48,14 @@
           <button type="button" data-cmd="image" title="{{t_admin_ui_126}}">{{t_admin_ui_108}}</button>
           <button type="button" data-cmd="removeFormat" title="{{t_admin_ui_127}}">{{t_admin_ui_109}}</button>
         </div>
-        <div id="wysiwyg" class="editor-area" contenteditable="true" role="textbox" aria-multiline="true" data-placeholder="{{t_admin_ui_128}}" data-msg-url="{{t_admin_editor_url}}" data-msg-media="{{t_admin_editor_media}}"></div>
+        <div id="wysiwyg" class="editor-area" contenteditable="true" role="textbox" aria-multiline="true" data-placeholder="{{t_admin_ui_128}}" data-msg-url="{{t_admin_editor_url}}" data-msg-media="{{t_admin_editor_media}}" data-msg-link="{{t_admin_editor_link_prompt}}" data-msg-image="{{t_admin_editor_image_prompt}}" data-msg-alt="{{t_admin_editor_alt_prompt}}"></div>
         <textarea id="body-input" name="body" hidden>{{body}}</textarea>
       </div>
       <script src="/admin-editor.js" defer></script>
       <div class="field-label">{{t_admin_ui_110}} <small>{{t_admin_ui_111}}</small></div>
       <label>{{t_admin_ui_112}} <input name="meta_title" value="{{meta_title}}" maxlength="200"></label>
       <label>{{t_admin_ui_113}} <input name="meta_description" value="{{meta_description}}" maxlength="500"></label>
-      {{#if is_default_locale}}<label>{{t_admin_ui_114}} <input name="og_image" value="{{og_image}}" maxlength="1000" placeholder="/media/... ou https://..."></label>{{/if}}
+      {{#if is_default_locale}}<label>{{t_admin_ui_114}} <input name="og_image" value="{{og_image}}" maxlength="1000" placeholder="/media/... / https://..."></label>{{/if}}
       <div class="form-actions"><button class="btn" type="submit">{{t_admin_ui_115}}</button><a class="btn ghost" href="{{back_url}}">{{t_admin_ui_116}}</a></div>
     </form>
     {{#if record_id}}{{#if is_default_locale}}

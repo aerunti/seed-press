@@ -4,13 +4,13 @@
     <div>
       <p class="eyebrow">{{t_admin_ui_064}}</p>
       <h1>{{t_admin_ui_037}}</h1>
-      <p class="muted">{{t_admin_ui_065}} <code>/media/arquivo</code>.</p>
+      <p class="muted">{{t_admin_ui_065}} <code>/media/...</code>.</p>
     </div>
   </div>
   {{#if error}}<p class="alert error">{{error}}</p>{{/if}}
   <div class="surface form-card">
     <h2>{{t_admin_ui_066}}</h2>
-    <form id="media-upload-form" method="post" action="/admin/media">
+    <form id="media-upload-form" method="post" action="/admin/media" data-msg-select="{{t_admin_ui_select_file}}" data-msg-too-large="{{t_admin_err_004}}" data-msg-sending="{{t_admin_ui_uploading}}" data-msg-read-failed="{{t_admin_ui_read_failed}}">
       <input type="hidden" name="csrf" value="{{csrf}}">
       <input type="hidden" id="media-filedata" name="filedata" value="">
       <input type="hidden" id="media-filename" name="filename" value="">
@@ -25,7 +25,7 @@
     {{#each media}}<article class="surface panel media-card">
       <div class="media-preview"><img src="{{media.url}}" alt="{{media.alt}}" loading="lazy"></div>
       <p class="item-title">{{media.filename}}</p>
-      <code>{{media.mime}} · {{media.bytes}} bytes</code>
+      <code>{{media.mime}} · {{media.bytes}} {{t_admin_ui_bytes_unit}}</code>
       <p class="muted small">{{media.markdown}}</p>
       <form method="post" action="/admin/media/alt" class="inline-form">
         <input type="hidden" name="csrf" value="{{csrf}}">

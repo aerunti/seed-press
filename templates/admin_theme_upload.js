@@ -6,16 +6,17 @@
   var dataInput = document.getElementById('theme-filedata');
   var status = document.getElementById('theme-upload-status');
   if (!form || !fileInput || !dataInput) return;
+  function msg(name, fallback) { return form.getAttribute('data-msg-' + name) || fallback; }
   var submitting = false;
   form.addEventListener('submit', function (event) {
     if (submitting) return;
     event.preventDefault();
     var file = fileInput.files && fileInput.files[0];
-    if (!file) { if (status) status.textContent = 'Selecione um arquivo ZIP.'; return; }
-    if (file.size > 262144) { if (status) status.textContent = 'Arquivo muito grande (máximo 256 KB).'; return; }
-    if (status) status.textContent = 'Enviando...';
+    if (!file) { if (status) status.textContent = msg('select', 'Select a ZIP file.'); return; }
+    if (file.size > 262144) { if (status) status.textContent = msg('too-large', 'File too large (maximum 256 KB).'); return; }
+    if (status) status.textContent = msg('sending', 'Uploading...');
     var reader = new FileReader();
-    reader.onerror = function () { if (status) status.textContent = 'Falha ao ler o arquivo.'; };
+    reader.onerror = function () { if (status) status.textContent = msg('read-failed', 'Failed to read the file.'); };
     reader.onload = function () {
       var bytes = new Uint8Array(reader.result);
       var hex = '';

@@ -92,33 +92,33 @@ login_2fa_invalid	Código inválido ou sessão expirada.
 login_2fa_back	← Voltar ao login
 admin_ui_001	← Voltar ao painel
 admin_ui_002	Estatísticas
-admin_ui_003	Analytics interno
-admin_ui_004	Coleta server-side sem cookies de terceiros. Visitantes são um hash diário anônimo (sem IP bruto); admin, login, health, assets e bots conhecidos são ignorados.
+admin_ui_003	Análises internas
+admin_ui_004	Coleta no servidor sem cookies de terceiros. Visitantes são identificados por um hash diário anônimo (sem IP bruto); áreas administrativas, login, health, assets e bots conhecidos são ignorados.
 admin_ui_005	Período:
 admin_ui_006	7 dias
 admin_ui_007	30 dias
 admin_ui_008	Tudo
 admin_ui_009	Exportar JSON
 admin_ui_010	Exportar CSV
-admin_ui_011	Views totais (histórico)
-admin_ui_012	Views hoje
+admin_ui_011	Visualizações totais (histórico)
+admin_ui_012	Visualizações hoje
 admin_ui_013	Visitantes hoje
 admin_ui_014	Erros históricos
 admin_ui_015	Páginas mais vistas (histórico)
-admin_ui_016	Retenção do log bruto
-admin_ui_017	Os resumos diários são mantidos no histórico; a compactação remove do log bruto apenas os eventos mais antigos que a retenção. Configure também um cron/systemd timer com
+admin_ui_016	Retenção do registro bruto
+admin_ui_017	Os resumos diários são mantidos no histórico; a compactação remove apenas eventos do registro bruto mais antigos que a retenção. Configure também um temporizador cron/systemd com
 admin_ui_018	Dias de retenção (1..365)
 admin_ui_019	Salvar retenção
-admin_ui_020	Compactar log bruto agora
+admin_ui_020	Compactar registro bruto agora
 admin_ui_021	Arquivo local:
 admin_ui_022	); integração externa opcional ainda não configurada.
 admin_ui_023	Segurança
-admin_ui_024	Log de auditoria
+admin_ui_024	Registro de auditoria
 admin_ui_025	Últimas 100 ações administrativas registradas (sem senhas ou segredos).
 admin_ui_026	Retenção da auditoria
-admin_ui_027	Ações mais antigas que o número de dias configurado podem ser removidas manualmente (o log não guarda senhas ou segredos).
+admin_ui_027	Ações mais antigas que o número de dias configurado podem ser removidas manualmente (o registro não guarda senhas ou segredos).
 admin_ui_028	Dias de retenção (1..3650)
-admin_ui_029	Podar ações antigas agora
+admin_ui_029	Remover ações antigas agora
 admin_ui_030	Administração
 admin_ui_031	Painel SeedPress
 admin_ui_032	Ver site
@@ -141,9 +141,9 @@ admin_ui_048	Restaurar
 admin_ui_049	artigo
 admin_ui_050	Conteúdo
 admin_ui_051	Importar conteúdo
-admin_ui_052	Importe o JSON exportado pelo SeedPress, um arquivo WordPress WXR (posts, páginas, categorias e tags) ou Markdown com front matter opcional (`title`, `slug`, `type`, `status`, `excerpt`, `meta_title`, `meta_description`, `date`, `categories`, `tags`). O conteúdo passa por validação, é convertido para Markdown seguro e não baixa mídia externa.
+admin_ui_052	Importe o JSON exportado pelo SeedPress, um arquivo WordPress WXR (artigos, páginas, categorias e tags) ou Markdown com front matter opcional (`title`, `slug`, `type`, `status`, `excerpt`, `meta_title`, `meta_description`, `date`, `categories`, `tags`). O conteúdo passa por validação, é convertido para Markdown seguro e não baixa mídia externa.
 admin_ui_053	Relatório
-admin_ui_054	Fluxo em duas etapas: envie primeiro sem marcar "Confirmar importação" para ver a simulação (dry-run); depois marque a confirmação e envie novamente para gravar. Itens com o mesmo slug são atualizados.
+admin_ui_054	Fluxo em duas etapas: envie primeiro sem marcar "Confirmar importação" para ver o relatório de simulação; depois marque a confirmação e envie novamente para gravar. Itens com o mesmo slug são atualizados.
 admin_ui_055	Formato
 admin_ui_056	Detectar automaticamente
 admin_ui_057	JSON (exportação SeedPress)
@@ -249,7 +249,7 @@ admin_ui_156	Aparência
 admin_ui_157	Configurações do site
 admin_ui_158	Altere a identidade visual e os textos principais. As mudanças aparecem em todas as páginas públicas.
 admin_ui_159	Nome do site
-admin_ui_160	Assinatura
+admin_ui_160	Slogan
 admin_ui_161	URL do site
 admin_ui_162	ex.: https://www.exemplo.com (sem barra final)
 admin_ui_163	Cor do tema (#RRGGBB)
@@ -259,9 +259,9 @@ admin_ui_166	Serifada
 admin_ui_167	Monoespaçada
 admin_ui_168	Idioma padrão
 admin_ui_169	Português (pt-BR)
-admin_ui_170	English (en)
+admin_ui_170	Inglês (en)
 admin_ui_171	Idiomas suportados
-admin_ui_172	separados por vírgula; disponíveis: pt-BR,en
+admin_ui_172	separados por vírgula; disponíveis: pt-BR, en, es, zh-Hans
 admin_ui_173	Idioma do painel administrativo
 admin_ui_174	URL do logo
 admin_ui_175	opcional; use /media/... após enviar em Mídia
@@ -272,10 +272,10 @@ admin_ui_179	Título do destaque
 admin_ui_180	Texto do destaque
 admin_ui_181	Rodapé
 admin_ui_182	Título do blog
-admin_ui_183	Analytics externo (opcional; requer consentimento/LGPD)
+admin_ui_183	Análises externas (opcional; requer consentimento/LGPD)
 admin_ui_184	Desativado
 admin_ui_185	ID/domínio do provedor externo
-admin_ui_186	Plausible: domínio (ex.: exemplo.com); Umami: website ID
+admin_ui_186	Plausible: domínio (ex.: exemplo.com); Umami: ID do site
 admin_ui_187	Salvar configurações
 admin_ui_188	Organização
 admin_ui_189	Categorias e tags organizam os artigos do blog e geram arquivos públicos em
@@ -292,7 +292,7 @@ admin_ui_199	Temas locais
 admin_ui_200	Temas ficam em
 admin_ui_201	com
 admin_ui_202	theme.toml
-admin_ui_203	e overrides em
+admin_ui_203	e sobrescritas em
 admin_ui_204	templates/
 admin_ui_205	(layout, home, page, post, blog, style.css etc.). Tema ativo atual:
 admin_ui_206	ativo
@@ -311,7 +311,7 @@ admin_ui_218	inativo
 admin_ui_219	Salvar papel
 admin_ui_220	Revogar sessões
 admin_ui_221	Gerar link de redefinição
-admin_ui_222	Resetar 2FA
+admin_ui_222	Redefinir 2FA
 admin_status_published	publicado
 admin_status_scheduled	agendado
 admin_status_draft	rascunho
@@ -368,10 +368,10 @@ admin_err_022	Falha ao salvar mídia
 admin_err_023	Falha ao salvar retenção
 admin_err_024	Formato inválido
 admin_err_025	Formato não reconhecido (use JSON, WXR ou Markdown)
-admin_err_026	ID/domínio do analytics externo inválido
-admin_err_027	Idioma do admin inválido (pt-BR ou en)
-admin_err_028	Idiomas inválidos (use pt-BR,en; padrão deve estar na lista)
-admin_err_029	Label ou caminho inválidos (use /caminho)
+admin_err_026	ID/domínio das análises externas inválido
+admin_err_027	Idioma do admin inválido (use pt-BR, en, es ou zh-Hans)
+admin_err_028	Idiomas inválidos (use pt-BR, en, es, zh-Hans; o padrão deve estar na lista)
+admin_err_029	Rótulo ou caminho inválidos (use /caminho)
 admin_err_030	Link de redefinição gerado (válido por 30 minutos, uso único). Copie e envie ao usuário; ele não será mostrado novamente.
 admin_err_031	Locale inválido
 admin_err_032	Mídia não encontrada
@@ -387,7 +387,7 @@ admin_err_041	Não é possível remover o último admin ativo.
 admin_err_042	Papel inválido.
 admin_err_043	Parâmetros inválidos
 admin_err_044	Posição inválida
-admin_err_045	Provedor de analytics externo inválido (off, plausible, umami)
+admin_err_045	Provedor de análises externas inválido (off, plausible, umami)
 admin_err_046	Publicação inválida
 admin_err_047	Retenção inválida (use 1..365 dias)
 admin_err_048	Retenção inválida (use 1..3650 dias)
@@ -403,7 +403,7 @@ admin_err_057	Use /admin/security com um código atual para alterar seu próprio
 admin_err_058	Usuário criado, mas falhou atribuir papel.
 admin_err_059	Usuário não encontrado.
 admin_err_060	Valor inválido para comentários (0 ou 1)
-admin_err_061	id inválido
+admin_err_061	ID inválido
 admin_err_062	Nenhum 2FA pendente
 admin_err_notify	E-mail de notificação de comentários inválido
 admin_ui_ga4	GA4 (Google Analytics 4)
@@ -413,10 +413,10 @@ admin_err_theme_path	Caminho ou arquivo não permitido no tema
 admin_err_theme_exists	Já existe um tema com este slug
 admin_err_theme_manifest	Manifesto theme.toml inválido
 lang_es	ES
-admin_ui_es	Español (es)
+admin_ui_es	Espanhol (es)
 admin_ui_lang_es	Espanhol (es)
 admin_ui_plugins_enabled	Plugins locais habilitados
-admin_ui_plugins_hint	Nomes de plugins compilados separados por vírgula (sample)
+admin_ui_plugins_hint	Nomes de plugins compilados separados por vírgula (ex.: sample)
 admin_err_plugins	Configuração de plugins inválida
 footer_privacy	Privacidade
 footer_rss	RSS
@@ -430,18 +430,117 @@ admin_ui_privacy_hint	Deixe vazio para usar o aviso padrão traduzido
 admin_ui_cookie_notice	Aviso de cookies
 admin_ui_cookie_notice_text	Texto do aviso de cookies
 admin_ui_cookie_notice_hint	Deixe vazio para usar o padrão traduzido
-admin_ui_toggle_off	Off
-admin_ui_toggle_on	On
+admin_ui_toggle_off	Desligado
+admin_ui_toggle_on	Ligado
 admin_err_privacy	Configuração de privacidade ou aviso de cookies inválida
-admin_ui_theme_registry_url	URL do registro do marketplace de temas
-admin_ui_theme_registry_hint	URL JSON HTTPS do registro (vazio desativa o marketplace; http só para 127.0.0.1/localhost)
+admin_ui_theme_registry_url	URL do registro do catálogo de temas
+admin_ui_theme_registry_hint	URL JSON HTTPS do registro (vazio desativa o catálogo; http apenas para 127.0.0.1/localhost)
 admin_err_theme_registry	Não foi possível carregar o registro de temas
-admin_err_theme_registry_url	URL do registro de temas inválida (use https, ou http só em loopback)
-admin_ui_marketplace_open	Marketplace de temas
-admin_ui_marketplace_title	Marketplace de temas
+admin_err_theme_registry_url	URL do registro de temas inválida (use https, ou http apenas em loopback)
+admin_ui_marketplace_open	Catálogo de temas
+admin_ui_marketplace_title	Catálogo de temas
 admin_ui_marketplace_intro	Temas publicados no repositório seedpress-themes (enviados por pull request). Registro:
 admin_ui_marketplace_repo	Repositório
 admin_ui_marketplace_back	Voltar para temas
 admin_ui_marketplace_install	Instalar
 admin_ui_marketplace_empty	Nenhum tema publicado ainda. Envie um tema via pull request no repositório seedpress-themes.
-admin_ui_marketplace_disabled	A URL do registro do marketplace de temas não está configurada.
+admin_ui_marketplace_disabled	A URL do registro do catálogo de temas não está configurada.
+admin_editor_alt_prompt	Texto alternativo da imagem (alt):
+admin_editor_image_prompt	URL da imagem (use /media/... ou https://...)
+admin_editor_link_prompt	URL do link (https://..., /page ou mailto:...)
+admin_err_render_layout	Falha ao renderizar o layout
+admin_err_render_page	Falha ao renderizar a página
+admin_err_role_update	Falha ao alterar o papel.
+admin_msg_status_new	Nova
+admin_msg_status_read	Lida
+admin_ui_activate	Ativar
+admin_ui_analytics_nav	Análises
+admin_ui_articles_unit	artigos
+admin_ui_bytes_unit	bytes
+admin_ui_campaigns	Campanhas (campanha UTM)
+admin_ui_comment_moderation_secret	Segredo de moderação de comentários (opcional; HMAC-SHA256)
+admin_ui_comment_moderation_url	URL de moderação de comentários (opcional; retorna JSON {"action":"approve|spam|pending"})
+admin_ui_comment_notify_email	E-mail para notificar novos comentários (opcional)
+admin_ui_contact_notify_email	E-mail para notificar mensagens de contato (opcional)
+admin_ui_day	dia
+admin_ui_deactivate	Desativar
+admin_ui_errors	Erros
+admin_ui_file_too_large_256	Arquivo muito grande (máximo 256 KB).
+admin_ui_form_page_edit	Editar página
+admin_ui_form_page_new	Nova página
+admin_ui_form_post_edit	Editar artigo
+admin_ui_form_post_new	Novo artigo
+admin_ui_hook_events	Eventos de webhook
+admin_ui_hook_events_hint	separados por vírgula: contact.received,comment.pending,comment.approved
+admin_ui_hook_secret	Segredo do webhook (opcional; HMAC-SHA256)
+admin_ui_hook_url	URL do webhook (opcional; http/https)
+admin_ui_media_files_unit	arquivos de mídia
+admin_ui_menu_nav	Menu
+admin_ui_pages_unit	páginas
+admin_ui_per_day	Por dia
+admin_ui_preview_banner	Pré-visualização administrativa — este conteúdo pode não estar publicado.
+admin_ui_read_failed	Falha ao ler o arquivo.
+admin_ui_referrers	Referenciadores
+admin_ui_role_admin	Administrador
+admin_ui_role_editor	Editor
+admin_ui_role_label	papel:
+admin_ui_select_file	Selecione um arquivo.
+admin_ui_select_zip	Selecione um arquivo ZIP.
+admin_ui_slug	Slug
+admin_ui_sources	Origens (origem UTM / referenciador / direto)
+admin_ui_tags	Tags
+admin_ui_theme_default_desc	Templates base em templates/.
+admin_ui_theme_default_name	Padrão do SeedPress
+admin_ui_theme_slug	Slug do tema
+admin_ui_theme_slug_hint	apenas minúsculas, números e hífen; não pode já existir
+admin_ui_theme_upload_help	O ZIP deve conter theme.toml (name, version, description) e, opcionalmente, arquivos da lista permitida em templates/ (layout, home, page, post, blog, archive, search, login, forgot_password, reset_password, contact, login_2fa, style.css, admin_editor.js, admin_media.js, favicon.svg). Caminhos fora da lista permitida, compressão, duplicatas e zip bombs são rejeitados.
+admin_ui_theme_upload_submit	Enviar tema
+admin_ui_theme_upload_title	Enviar tema (ZIP sem compressão, até 256 KB)
+admin_ui_theme_zip_file	Arquivo ZIP
+admin_ui_totp_enabled_info	A 2FA está ativada nesta conta. O login exige um código de 6 dígitos (ou um código de recuperação) após a senha. Códigos de recuperação restantes:
+admin_ui_uploading	Enviando...
+admin_ui_views	Visualizações
+admin_ui_visitors	visitantes
+admin_ui_visitors_per_day	Soma dos visitantes diários
+admin_ui_zh_hans	Chinês (zh-Hans)
+admin_err_theme_activate	Falha ao ativar o tema
+admin_err_restore	Falha ao restaurar
+admin_err_select_file	Selecione um arquivo para enviar.
+admin_err_filename	Falha ao gerar o nome do arquivo
+admin_err_delete	Falha ao excluir
+admin_err_status_update	Falha ao atualizar o status.
+admin_err_token	Falha ao gerar o token.
+admin_err_export	Falha ao exportar
+admin_err_compact	Falha ao compactar as análises
+admin_err_prune_audit	Falha ao remover registros antigos de auditoria
+admin_err_2fa_start	Falha ao iniciar a 2FA
+admin_err_2fa_confirm	Falha ao confirmar a 2FA
+admin_err_message_update	Falha ao atualizar a mensagem
+admin_ui_locale_label	Idioma
+docs_admin_eyebrow	Documentação
+docs_admin_title	Administração da documentação
+docs_admin_view	Ver documentação
+docs_admin_site	Administração do site
+docs_admin_new	Nova página de documentação
+docs_admin_edit	Editar página de documentação #
+docs_admin_version_line	Linha de versão
+docs_admin_summary	Resumo
+docs_admin_body	Corpo (Markdown)
+docs_admin_order	Ordem
+docs_admin_source_path	Caminho da fonte
+docs_admin_updated_for_release	Atualizado para a versão
+docs_admin_meta_title	Título meta
+docs_admin_meta_description	Descrição meta
+docs_admin_pages	Páginas
+docs_admin_set_status	Definir status
+docs_admin_status_archived	arquivado
+docs_admin_page_title	Admin — documentação
+docs_admin_err_fields	Campos de documentação inválidos
+docs_admin_err_order	Ordem inválida
+docs_admin_err_not_found	Página de documentação não encontrada
+docs_admin_err_id	ID inválido
+docs_admin_err_publish_fields	Campos de publicação inválidos
+docs_admin_err_publish_validation	Validação de publicação inválida
+docs_admin_err_login	Login necessário
+admin_err_invalid_id	ID inválido
+admin_err_login_required	Login necessário

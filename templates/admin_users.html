@@ -17,7 +17,7 @@
       <input type="hidden" name="action" value="create">
       <label>{{t_admin_ui_213}} <input name="email" type="email" maxlength="320" required></label>
       <label>{{t_admin_ui_192}} <input name="display_name" maxlength="200" required></label>
-      <label>{{t_admin_ui_214}} <select name="role"><option value="editor">Editor</option><option value="admin">{{t_admin_ui_215}}</option></select></label>
+      <label>{{t_admin_ui_214}} <select name="role"><option value="editor">{{t_admin_ui_role_editor}}</option><option value="admin">{{t_admin_ui_role_admin}}</option></select></label>
       <label>{{t_admin_ui_216}} <small>{{t_admin_ui_217}}</small><input name="password" type="password" minlength="12" maxlength="1024" autocomplete="new-password" required></label>
       <div class="form-actions"><button class="btn" type="submit">{{t_admin_ui_212}}</button></div>
     </form>
@@ -25,10 +25,10 @@
   <div class="surface panel" style="margin-top:1.2rem">
     <div class="section-head"><h2>{{t_admin_ui_039}}</h2></div>
     <ul class="admin-list">
-      {{#each user}}<li><div><span class="item-title">{{user.name}}</span><code>{{user.email}} · papel: {{user.role}}</code>{{#if user.active}}<span class="badge">{{t_admin_ui_206}}</span>{{else}}<span class="badge draft">{{t_admin_ui_218}}</span>{{/if}}</div>
+      {{#each user}}<li><div><span class="item-title">{{user.name}}</span><code>{{user.email}} · {{t_admin_ui_role_label}} {{user.role}}</code>{{#if user.active}}<span class="badge">{{t_admin_ui_206}}</span>{{else}}<span class="badge draft">{{t_admin_ui_218}}</span>{{/if}}</div>
         <div class="user-actions">
-          <form method="post" action="/admin/users"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="action" value="role"><input type="hidden" name="id" value="{{user.id}}"><select name="role" aria-label="{{t_admin_ui_214}}"><option value="editor" {{#if user.editor_selected}}selected{{/if}}>Editor</option><option value="admin" {{#if user.admin_selected}}selected{{/if}}>Admin</option></select><button class="btn ghost" type="submit">{{t_admin_ui_219}}</button></form>
-          <form method="post" action="/admin/users"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="action" value="status"><input type="hidden" name="id" value="{{user.id}}"><input type="hidden" name="active" value="{{#if user.active}}0{{else}}1{{/if}}"><button class="btn ghost" type="submit">{{#if user.active}}Desativar{{else}}Ativar{{/if}}</button></form>
+          <form method="post" action="/admin/users"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="action" value="role"><input type="hidden" name="id" value="{{user.id}}"><select name="role" aria-label="{{t_admin_ui_214}}"><option value="editor" {{#if user.editor_selected}}selected{{/if}}>{{t_admin_ui_role_editor}}</option><option value="admin" {{#if user.admin_selected}}selected{{/if}}>{{t_admin_ui_role_admin}}</option></select><button class="btn ghost" type="submit">{{t_admin_ui_219}}</button></form>
+          <form method="post" action="/admin/users"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="action" value="status"><input type="hidden" name="id" value="{{user.id}}"><input type="hidden" name="active" value="{{#if user.active}}0{{else}}1{{/if}}"><button class="btn ghost" type="submit">{{#if user.active}}{{t_admin_ui_deactivate}}{{else}}{{t_admin_ui_activate}}{{/if}}</button></form>
           <form method="post" action="/admin/users"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="action" value="sessions"><input type="hidden" name="id" value="{{user.id}}"><button class="btn ghost" type="submit">{{t_admin_ui_220}}</button></form>
           <form method="post" action="/admin/users"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="action" value="reset_link"><input type="hidden" name="id" value="{{user.id}}"><button class="btn ghost" type="submit">{{t_admin_ui_221}}</button></form>
           <form method="post" action="/admin/users"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="action" value="reset_2fa"><input type="hidden" name="id" value="{{user.id}}"><button class="btn ghost danger" type="submit">{{t_admin_ui_222}}</button></form>

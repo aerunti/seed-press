@@ -16,7 +16,7 @@
   {{/if}}
   {{#if totp_enabled}}
   <div class="surface panel">
-    <p class="alert">2FA está ativado nesta conta. Para entrar, será pedido o código de 6 dígitos (ou um código de recuperação) após a senha. Códigos de recuperação restantes: {{recovery_remaining}}.</p>
+    <p class="alert">{{t_admin_ui_totp_enabled_info}} {{recovery_remaining}}.</p>
     <form method="post" action="/admin/security" style="margin-bottom:.8rem">
       <input type="hidden" name="csrf" value="{{csrf}}">
       <input type="hidden" name="action" value="regenerate">

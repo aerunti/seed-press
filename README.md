@@ -121,11 +121,13 @@ x86-64, PostgreSQL, loopback HTTP behind a TLS reverse proxy.
   cookie notice banner (`cookie_notice_enabled`/`cookie_notice_text`, local
   `/cookie-notice.js`, client-side preference cookie).
 - **i18n**: English is the default original language (`default_locale=en`,
-  `admin_locale=en`); catalogs `i18n/{en,pt-BR,es,zh-Hans}.tsv` cover the four
-  locales, selectable in `/admin/settings`; `zh-Hans` admin keys currently fall
-  back to English defaults. Prefixed routes `/pt-br/...`, `/es/...`,
-  `/zh-hans/...` and `/en/...` pin a language; unprefixed routes auto-detect
-  from `Accept-Language` (or `seedpress_lang` cookie) and fall back to English.
+  `admin_locale=en`); catalogs `i18n/{en,pt-BR,es,zh-Hans}.tsv` cover public
+  and admin UI for all four locales, selectable in `/admin/settings`. Admin
+  templates and editor/upload scripts take their labels and prompts from the
+  catalogs; locale editing supports `en`, `pt-BR`, `es` and `zh-Hans`.
+  Prefixed routes `/pt-br/...`, `/es/...`, `/zh-hans/...` and `/en/...` pin a
+  language; unprefixed routes auto-detect from `Accept-Language` (or
+  `seedpress_lang` cookie) and fall back to English.
   (default locale stays unprefixed), content translation tables
   (`seedpress_page_translations`, `seedpress_post_translations`), locale
   editing links in the admin content form, localized lists/archives/search and
@@ -394,10 +396,10 @@ while running need an admin action or restart).
   shared page that is invalidated on admin mutations/restart; template edits
   while running are not auto-detected without one. Production-scale validation,
   external security audit and release policy gates remain roadmap items.
-- Public UI/content and theme catalogs are available in en, pt-BR, es and
-  zh-Hans; admin UI strings follow the locale TSV catalogs (zh-Hans admin keys
-  fall back to English defaults). Locale route prefixes are registered for
-  `/en`, `/pt-br`, `/es` and `/zh-hans`.
+- Public UI/content, admin UI and theme catalogs are available in en, pt-BR,
+  es and zh-Hans. Locale route prefixes are registered for `/en`, `/pt-br`,
+  `/es` and `/zh-hans`, and `/admin/settings` offers all four locales for the
+  default and admin UI.
 - Generic `library` and `lms` modules are implemented at MVP scope; limitations
   are listed in [`docs/LIBRARY-LMS-PLAN.md`](docs/LIBRARY-LMS-PLAN.md)
   (server-side checksum re-verification of very large objects and S3

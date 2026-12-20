@@ -93,7 +93,7 @@ login_2fa_back	← Back to login
 admin_ui_001	← Back to dashboard
 admin_ui_002	Statistics
 admin_ui_003	Internal analytics
-admin_ui_004	Server-side collection without third-party cookies. Visitors are an anonymous daily hash (no raw IP); admin, login, health, assets and known bots are ignored.
+admin_ui_004	Server-side collection without third-party cookies. Visitors are identified by an anonymous daily hash (no raw IP); admin, login, health, assets and known bots are ignored.
 admin_ui_005	Period:
 admin_ui_006	7 days
 admin_ui_007	30 days
@@ -104,21 +104,21 @@ admin_ui_011	Views total (history)
 admin_ui_012	Views today
 admin_ui_013	Visitors today
 admin_ui_014	Historical errors
-admin_ui_015	Pages more vistas (history)
-admin_ui_016	Retention of log raw
+admin_ui_015	Most viewed pages (history)
+admin_ui_016	Raw log retention
 admin_ui_017	Daily summaries are kept in history; compaction removes only raw-log events older than retention. Also configure a cron/systemd timer with
 admin_ui_018	Days of retention (1..365)
 admin_ui_019	Save retention
-admin_ui_020	Compact log raw now
-admin_ui_021	File place:
-admin_ui_022	); integration external optional still not configured.
+admin_ui_020	Compact raw log now
+admin_ui_021	Local file:
+admin_ui_022	); optional external integration not configured yet.
 admin_ui_023	Security
 admin_ui_024	Audit log
-admin_ui_025	Last 100 actions administrative recorded (without passwords or secrets).
-admin_ui_026	Retention of audit
-admin_ui_027	Actions more old than the number of days configured can be removed manually (the log not stores passwords or secrets).
+admin_ui_025	Last 100 administrative actions recorded (without passwords or secrets).
+admin_ui_026	Audit retention
+admin_ui_027	Actions older than the configured number of days can be removed manually (the log does not store passwords or secrets).
 admin_ui_028	Days of retention (1..3650)
-admin_ui_029	Prune actions old now
+admin_ui_029	Prune old actions now
 admin_ui_030	Administration
 admin_ui_031	SeedPress Dashboard
 admin_ui_032	View site
@@ -144,53 +144,53 @@ admin_ui_051	Import content
 admin_ui_052	Import the JSON exported by SeedPress, a WordPress WXR file (posts, pages, categories and tags) or Markdown with optional front matter (`title`, `slug`, `type`, `status`, `excerpt`, `meta_title`, `meta_description`, `date`, `categories`, `tags`). Content is validated, converted to safe Markdown and does not download external media.
 admin_ui_053	Report
 admin_ui_054	Two-step flow: first submit without checking "Confirm import" to see the dry-run report; then check confirmation and submit again to write. Items with the same slug are updated.
-admin_ui_055	Formato
+admin_ui_055	Format
 admin_ui_056	Detect automatically
-admin_ui_057	JSON (export SeedPress)
+admin_ui_057	JSON (SeedPress export)
 admin_ui_058	WordPress WXR (.xml)
 admin_ui_059	Markdown (article)
 admin_ui_060	Markdown (page)
 admin_ui_061	max 500 KB
-admin_ui_062	Confirm import (write on database)
+admin_ui_062	Confirm import (write to database)
 admin_ui_063	Send
 admin_ui_064	Library
 admin_ui_065	Upload images (PNG, JPEG, GIF, WebP) or PDFs up to 500 KB. Files are served at
 admin_ui_066	Upload file
 admin_ui_067	File
-admin_ui_068	Text alternativo (alt)
+admin_ui_068	Alternative text (alt)
 admin_ui_069	Save alt
 admin_ui_070	Delete
 admin_ui_071	Open
-admin_ui_072	Description of image
-admin_ui_073	Text alternativo
+admin_ui_072	Image description
+admin_ui_073	Alternative text
 admin_ui_074	Navigation
 admin_ui_075	Main menu
-admin_ui_076	Items shown on header of site. If the list is empty, the menu uses the pages published.
+admin_ui_076	Items shown in the site header. If the list is empty, the menu uses the published pages.
 admin_ui_077	Add item
 admin_ui_078	Label
 admin_ui_079	Path
-admin_ui_080	ex.: /pages/sobre or /blog
+admin_ui_080	e.g.: /pages/sobre or /blog
 admin_ui_081	Position
 admin_ui_082	Add
-admin_ui_083	Items atuais
+admin_ui_083	Current items
 admin_ui_084	Save
 admin_ui_085	Communication
 admin_ui_086	Contact messages
-admin_ui_087	Messages received pelo form public at
-admin_ui_088	. Check as read or remove after handle.
+admin_ui_087	Messages received through the public form at
+admin_ui_088	. Mark as read or remove after handling.
 admin_ui_089	Mark read
 admin_ui_090	Unread
 admin_ui_091	Page
 admin_ui_092	Language:
 admin_ui_093	Preview
 admin_ui_094	Revisions
-admin_ui_095	only lowercase, numbers and hyphen
-admin_ui_096	Editando translation to
-admin_ui_097	. The slug and publication are defined on the default content.
+admin_ui_095	lowercase letters, numbers and hyphens
+admin_ui_096	Editing translation to
+admin_ui_097	. The slug and publication status are defined on the default content.
 admin_ui_098	Title
 admin_ui_099	Published on site
 admin_ui_100	Schedule publication
-admin_ui_101	optional; deixe empty to publish immediately
+admin_ui_101	optional; leave empty to publish immediately
 admin_ui_102	visual editor — text is saved as Markdown in the database
 admin_ui_103	Paragraph
 admin_ui_104	• List
@@ -200,10 +200,10 @@ admin_ui_107	Link
 admin_ui_108	Image
 admin_ui_109	Clear
 admin_ui_110	SEO and sharing
-admin_ui_111	optional; the title/description default uses the content and the settings
-admin_ui_112	Title SEO
-admin_ui_113	Description SEO
-admin_ui_114	Image Open Graph (URL)
+admin_ui_111	optional; the default title and description use the content and settings
+admin_ui_112	SEO title
+admin_ui_113	SEO description
+admin_ui_114	Open Graph image (URL)
 admin_ui_115	Save page
 admin_ui_116	Cancel
 admin_ui_117	Move to trash
@@ -219,88 +219,88 @@ admin_ui_126	Insert image by URL
 admin_ui_127	Clear formatting
 admin_ui_128	Write your content here...
 admin_ui_129	Article
-admin_ui_130	. The slug, publication, image and taxonomies are defined on the default content.
+admin_ui_130	. The slug, publication status, image and taxonomies are defined on the default content.
 admin_ui_131	Excerpt
-admin_ui_132	Image destacada
+admin_ui_132	Featured image
 admin_ui_133	None
 admin_ui_134	Categories
-admin_ui_135	separated by comma; created automatically if new
-admin_ui_136	separated by comma
+admin_ui_135	separated by commas; created automatically if new
+admin_ui_136	separated by commas
 admin_ui_137	Published on site
 admin_ui_138	Save article
 admin_ui_139	← Back to edit
 admin_ui_140	History
-admin_ui_141	Each save stores a previous copy. Restoring creates a new revision with the current content before applying the chosen one.
+admin_ui_141	Each save stores a copy of the previous version. Restoring creates a new revision with the current content before applying the chosen one.
 admin_ui_142	Two-factor authentication (TOTP)
-admin_ui_143	Protect your account with a app authenticator (Google Authenticator, Aegis, 1Password, etc.).
-admin_ui_144	Save these recovery codes in a safe place. Each can be used only once and they will not be shown again.
+admin_ui_143	Protect your account with an authenticator app (Google Authenticator, Aegis, 1Password, etc.).
+admin_ui_144	Save these recovery codes in a safe place. Each can be used only once and will not be shown again.
 admin_ui_145	Current TOTP code to generate new recovery codes
 admin_ui_146	Generate new codes
-admin_ui_147	Code current to disable
+admin_ui_147	Current code to disable
 admin_ui_148	Disable 2FA
-admin_ui_149	Add this key secret on your app authenticator and confirm with the code generated.
-admin_ui_150	Key secret:
-admin_ui_151	URI otpauth:
-admin_ui_152	Code of 6 digits
+admin_ui_149	Add this secret key to your authenticator app and confirm with the generated code.
+admin_ui_150	Secret key:
+admin_ui_151	otpauth URI:
+admin_ui_152	6-digit code
 admin_ui_153	Confirm and enable
 admin_ui_154	2FA is not enabled.
 admin_ui_155	Set up 2FA
 admin_ui_156	Appearance
 admin_ui_157	Site settings
-admin_ui_158	Altere the identity visual and the textos main. The changes appear at all the pages public.
-admin_ui_159	Name of site
+admin_ui_158	Change the visual identity and main texts. Changes appear on all public pages.
+admin_ui_159	Site name
 admin_ui_160	Tagline
-admin_ui_161	URL of site
-admin_ui_162	ex.: https://www.example.with (without barra final)
-admin_ui_163	Color of theme (#RRGGBB)
+admin_ui_161	Site URL
+admin_ui_162	e.g.: https://www.example.com (without trailing slash)
+admin_ui_163	Theme color (#RRGGBB)
 admin_ui_164	Font
 admin_ui_165	System
 admin_ui_166	Serif
 admin_ui_167	Monospace
-admin_ui_168	Language default
+admin_ui_168	Default language
 admin_ui_169	Portuguese (pt-BR)
 admin_ui_170	English (en)
-admin_ui_171	Languages supported
-admin_ui_172	separated by comma; available: pt-BR,en
-admin_ui_173	Language of dashboard administrativo
-admin_ui_174	URL of logo
-admin_ui_175	optional; use /media/... after upload at Media
-admin_ui_176	URL of favicon
+admin_ui_171	Supported languages
+admin_ui_172	separated by commas; available: pt-BR, en, es, zh-Hans
+admin_ui_173	Admin dashboard language
+admin_ui_174	Logo URL
+admin_ui_175	optional; use /media/... after uploading in Media
+admin_ui_176	Favicon URL
 admin_ui_177	optional; default /favicon.svg
-admin_ui_178	Image social default (URL)
-admin_ui_179	Title of hero
-admin_ui_180	Text of hero
+admin_ui_178	Default social image (URL)
+admin_ui_179	Hero title
+admin_ui_180	Hero text
 admin_ui_181	Footer
-admin_ui_182	Title of blog
-admin_ui_183	Analytics external (optional; requer consentimento/LGPD)
+admin_ui_182	Blog title
+admin_ui_183	External analytics (optional; requires consent/LGPD)
 admin_ui_184	Disabled
-admin_ui_185	ID/domain of provider external
-admin_ui_186	Plausible: domain (ex.: example.with); Umami: website ID
+admin_ui_185	External provider ID/domain
+admin_ui_186	Plausible: domain (e.g.: example.com); Umami: website ID
 admin_ui_187	Save settings
 admin_ui_188	Organization
 admin_ui_189	Categories and tags organize blog posts and generate public archives at
 admin_ui_190	and
-admin_ui_191	New categoria
+admin_ui_191	New category
 admin_ui_192	Name
-admin_ui_193	optional; derivado of name
+admin_ui_193	optional; derived from name
 admin_ui_194	Description
-admin_ui_195	Criar categoria
+admin_ui_195	Create category
 admin_ui_196	New tag
-admin_ui_197	Criar tag
-admin_ui_198	not used at tags
+admin_ui_197	Create tag
+admin_ui_198	not used for tags
 admin_ui_199	Local themes
-admin_ui_200	Themes ficam at
+admin_ui_200	Themes live at
 admin_ui_201	with
 admin_ui_202	theme.toml
-admin_ui_203	and overrides at
+admin_ui_203	and overrides in
 admin_ui_204	templates/
-admin_ui_205	(layout, home, page, post, blog, style.css etc.). Theme active current:
+admin_ui_205	(layout, home, page, post, blog, style.css, etc.). Current active theme:
 admin_ui_206	active
 admin_ui_207	Activate
 admin_ui_208	Access
 admin_ui_209	Users and roles
-admin_ui_210	Administradores manage content, settings and users. Editores manage only content.
-admin_ui_211	Link of reset:
+admin_ui_210	Administrators manage content, settings and users. Editors manage only content.
+admin_ui_211	Reset link:
 admin_ui_212	Create user
 admin_ui_213	Email
 admin_ui_214	Role
@@ -369,8 +369,8 @@ admin_err_023	Failed to save retention
 admin_err_024	Invalid format
 admin_err_025	Unrecognized format (use JSON, WXR or Markdown)
 admin_err_026	Invalid external analytics ID/domain
-admin_err_027	Invalid admin language (pt-BR or en)
-admin_err_028	Invalid languages (use pt-BR,en; default must be listed)
+admin_err_027	Invalid admin language (use pt-BR, en, es or zh-Hans)
+admin_err_028	Invalid languages (use pt-BR, en, es, zh-Hans; default must be listed)
 admin_err_029	Invalid label or path (use /path)
 admin_err_030	Reset link generated (valid for 30 minutes, single use). Copy and send it to the user; it will not be shown again.
 admin_err_031	Invalid locale
@@ -403,7 +403,7 @@ admin_err_057	Use /admin/security with a current code to change your own 2FA.
 admin_err_058	User created, but role assignment failed.
 admin_err_059	User not found.
 admin_err_060	Invalid value for comments (0 or 1)
-admin_err_061	invalid id
+admin_err_061	Invalid ID
 admin_err_062	No pending 2FA
 admin_err_notify	Invalid comment notification email
 admin_ui_ga4	GA4 (Google Analytics 4)
@@ -416,7 +416,7 @@ lang_es	ES
 admin_ui_es	Spanish (es)
 admin_ui_lang_es	Spanish (es)
 admin_ui_plugins_enabled	Local plugins enabled
-admin_ui_plugins_hint	Comma-separated compiled-in plugin names (sample)
+admin_ui_plugins_hint	Comma-separated compiled-in plugin names (e.g. sample)
 admin_err_plugins	Invalid plugins configuration
 footer_privacy	Privacy
 footer_rss	RSS
@@ -445,3 +445,102 @@ admin_ui_marketplace_back	Back to themes
 admin_ui_marketplace_install	Install
 admin_ui_marketplace_empty	No themes published yet. Submit a theme via pull request in the seedpress-themes repository.
 admin_ui_marketplace_disabled	Theme marketplace registry URL is not configured.
+admin_editor_alt_prompt	Image alternative text (alt):
+admin_editor_image_prompt	Image URL (use /media/... or https://...)
+admin_editor_link_prompt	Link URL (https://..., /page or mailto:...)
+admin_err_render_layout	Failed to render layout
+admin_err_render_page	Failed to render page
+admin_err_role_update	Failed to change role.
+admin_msg_status_new	New
+admin_msg_status_read	Read
+admin_ui_activate	Activate
+admin_ui_analytics_nav	Analytics
+admin_ui_articles_unit	articles
+admin_ui_bytes_unit	bytes
+admin_ui_campaigns	Campaigns (UTM campaign)
+admin_ui_comment_moderation_secret	Comment moderation secret (optional; HMAC-SHA256)
+admin_ui_comment_moderation_url	Comment moderation URL (optional; returns JSON {"action":"approve|spam|pending"})
+admin_ui_comment_notify_email	Email to notify new comments (optional)
+admin_ui_contact_notify_email	Email to notify contact messages (optional)
+admin_ui_day	day
+admin_ui_deactivate	Deactivate
+admin_ui_errors	Errors
+admin_ui_file_too_large_256	File too large (maximum 256 KB).
+admin_ui_form_page_edit	Edit page
+admin_ui_form_page_new	New page
+admin_ui_form_post_edit	Edit article
+admin_ui_form_post_new	New article
+admin_ui_hook_events	Webhook events
+admin_ui_hook_events_hint	comma-separated: contact.received,comment.pending,comment.approved
+admin_ui_hook_secret	Webhook secret (optional; HMAC-SHA256)
+admin_ui_hook_url	Webhook URL (optional; http/https)
+admin_ui_media_files_unit	media files
+admin_ui_menu_nav	Menu
+admin_ui_pages_unit	pages
+admin_ui_per_day	Per day
+admin_ui_preview_banner	Administrative preview — this content may not be published.
+admin_ui_read_failed	Failed to read the file.
+admin_ui_referrers	Referrers
+admin_ui_role_admin	Admin
+admin_ui_role_editor	Editor
+admin_ui_role_label	role:
+admin_ui_select_file	Select a file.
+admin_ui_select_zip	Select a ZIP file.
+admin_ui_slug	Slug
+admin_ui_sources	Sources (UTM source / referrer / direct)
+admin_ui_tags	Tags
+admin_ui_theme_default_desc	Base templates in templates/.
+admin_ui_theme_default_name	SeedPress default
+admin_ui_theme_slug	Theme slug
+admin_ui_theme_slug_hint	lowercase letters, numbers and hyphen; must not already exist
+admin_ui_theme_upload_help	The ZIP must contain theme.toml (name, version, description) and optionally allowlisted files under templates/ (layout, home, page, post, blog, archive, search, login, forgot_password, reset_password, contact, login_2fa, style.css, admin_editor.js, admin_media.js, favicon.svg). Paths outside the allowlist, compression, duplicates and zip bombs are rejected.
+admin_ui_theme_upload_submit	Upload theme
+admin_ui_theme_upload_title	Upload theme (uncompressed ZIP, up to 256 KB)
+admin_ui_theme_zip_file	ZIP file
+admin_ui_totp_enabled_info	2FA is enabled on this account. Signing in requires a 6-digit code (or a recovery code) after the password. Remaining recovery codes:
+admin_ui_uploading	Uploading...
+admin_ui_views	Views
+admin_ui_visitors	visitors
+admin_ui_visitors_per_day	Sum of daily visitors
+admin_ui_zh_hans	Chinese (zh-Hans)
+admin_err_theme_activate	Failed to activate theme
+admin_err_restore	Failed to restore
+admin_err_select_file	Select a file to upload.
+admin_err_filename	Failed to generate filename
+admin_err_delete	Failed to delete
+admin_err_status_update	Failed to update status.
+admin_err_token	Failed to generate token.
+admin_err_export	Failed to export
+admin_err_compact	Failed to compact analytics
+admin_err_prune_audit	Failed to prune audit log
+admin_err_2fa_start	Failed to start 2FA
+admin_err_2fa_confirm	Failed to confirm 2FA
+admin_err_message_update	Failed to update message
+admin_ui_locale_label	Locale
+docs_admin_eyebrow	Documentation
+docs_admin_title	Documentation admin
+docs_admin_view	View docs
+docs_admin_site	Site admin
+docs_admin_new	New documentation page
+docs_admin_edit	Edit documentation page #
+docs_admin_version_line	Version line
+docs_admin_summary	Summary
+docs_admin_body	Body (Markdown)
+docs_admin_order	Order
+docs_admin_source_path	Source path
+docs_admin_updated_for_release	Updated for release
+docs_admin_meta_title	Meta title
+docs_admin_meta_description	Meta description
+docs_admin_pages	Pages
+docs_admin_set_status	Set status
+docs_admin_status_archived	archived
+docs_admin_page_title	Admin docs
+docs_admin_err_fields	Invalid documentation fields
+docs_admin_err_order	Invalid order
+docs_admin_err_not_found	Documentation page not found
+docs_admin_err_id	Invalid id
+docs_admin_err_publish_fields	Invalid publish fields
+docs_admin_err_publish_validation	Invalid publish validation
+docs_admin_err_login	Login required
+admin_err_invalid_id	Invalid id
+admin_err_login_required	Login required

@@ -406,13 +406,15 @@ pub fn docs_publish_page(conn: int, page_id: int, status: string,
 
 fn docs_admin_page(conn: int, csrf: string, edit_id: int,
     message: string) -> ContentReply {
-  let inner = "<section class=\"surface\"><p class=\"eyebrow\">Documentation</p>" +
-      "<h1>Documentation admin</h1>";
+  let inner = "<section class=\"surface\"><p class=\"eyebrow\">" +
+      html_escape(cms_admin_t(conn, "docs_admin_eyebrow")) + "</p>" +
+      "<h1>" + html_escape(cms_admin_t(conn, "docs_admin_title")) + "</h1>";
   if len(message) > 0 {
     inner = inner + "<p class=\"alert error\">" + html_escape(message) + "</p>";
   }
-  inner = inner + "<p class=\"muted\"><a href=\"/docs\">View docs</a> · " +
-      "<a href=\"/admin\">Site admin</a></p>";
+  inner = inner + "<p class=\"muted\"><a href=\"/docs\">" +
+      html_escape(cms_admin_t(conn, "docs_admin_view")) + "</a> · " +
+      "<a href=\"/admin\">" + html_escape(cms_admin_t(conn, "docs_admin_site")) + "</a></p>";
   let edit = false;
   let id = 0; let ev = "0.x"; let el = "en"; let eslug = ""; let etitle = "";
   let esummary = ""; let ebody = ""; let eorder = 0; let esource = "";
@@ -440,8 +442,8 @@ fn docs_admin_page(conn: int, csrf: string, edit_id: int,
     }
   }
   let action = "/admin/docs/save";
-  let form_title = "New documentation page";
-  if edit { form_title = "Edit documentation page #" + str(id); }
+  let form_title = cms_admin_t(conn, "docs_admin_new");
+  if edit { form_title = cms_admin_t(conn, "docs_admin_edit") + str(id); }
   let sel_0x = ""; let sel_1x = "";
   if ev == "0.x" { sel_0x = " selected"; } else { sel_1x = " selected"; }
   let sel_en = ""; let sel_pt = ""; let sel_es = ""; let sel_zh = "";
@@ -453,38 +455,38 @@ fn docs_admin_page(conn: int, csrf: string, edit_id: int,
       "</h2><form method=\"post\" action=\"" + action + "\">" +
       "<input type=\"hidden\" name=\"csrf\" value=\"" + html_escape(csrf) + "\">" +
       "<input type=\"hidden\" name=\"id\" value=\"" + str(id) + "\">" +
-      "<label>Version line <select name=\"version_line\">" +
+      "<label>" + html_escape(cms_admin_t(conn, "docs_admin_version_line")) + " <select name=\"version_line\">" +
       "<option value=\"0.x\"" + sel_0x + ">0.x</option>" +
       "<option value=\"1.x\"" + sel_1x + ">1.x</option></select></label>" +
-      "<label>Locale <select name=\"locale\">" +
+      "<label>" + html_escape(cms_admin_t(conn, "admin_ui_locale_label")) + " <select name=\"locale\">" +
       "<option value=\"en\"" + sel_en + ">en</option>" +
       "<option value=\"pt-BR\"" + sel_pt + ">pt-BR</option>" +
       "<option value=\"es\"" + sel_es + ">es</option>" +
       "<option value=\"zh-Hans\"" + sel_zh + ">zh-Hans</option></select></label>" +
-      "<label>Slug <input name=\"slug\" value=\"" + html_escape(eslug) +
+      "<label>" + html_escape(cms_admin_t(conn, "admin_ui_slug")) + " <input name=\"slug\" value=\"" + html_escape(eslug) +
       "\" maxlength=\"80\" required></label>" +
-      "<label>Title <input name=\"title\" value=\"" + html_escape(etitle) +
+      "<label>" + html_escape(cms_admin_t(conn, "admin_ui_098")) + " <input name=\"title\" value=\"" + html_escape(etitle) +
       "\" maxlength=\"200\" required></label>" +
-      "<label>Summary <input name=\"summary\" value=\"" + html_escape(esummary) +
+      "<label>" + html_escape(cms_admin_t(conn, "docs_admin_summary")) + " <input name=\"summary\" value=\"" + html_escape(esummary) +
       "\" maxlength=\"500\"></label>" +
-      "<label>Body (Markdown) <textarea name=\"body\" required>" +
+      "<label>" + html_escape(cms_admin_t(conn, "docs_admin_body")) + " <textarea name=\"body\" required>" +
       html_escape(ebody) + "</textarea></label>" +
-      "<label>Order <input name=\"order_index\" type=\"number\" value=\"" +
+      "<label>" + html_escape(cms_admin_t(conn, "docs_admin_order")) + " <input name=\"order_index\" type=\"number\" value=\"" +
       str(eorder) + "\"></label>" +
-      "<label>Source path <input name=\"source_path\" value=\"" +
+      "<label>" + html_escape(cms_admin_t(conn, "docs_admin_source_path")) + " <input name=\"source_path\" value=\"" +
       html_escape(esource) + "\" maxlength=\"300\"></label>" +
-      "<label>Updated for release <input name=\"updated_for_release\" value=\"" +
+      "<label>" + html_escape(cms_admin_t(conn, "docs_admin_updated_for_release")) + " <input name=\"updated_for_release\" value=\"" +
       html_escape(erelease) + "\" maxlength=\"80\"></label>" +
-      "<label>Meta title <input name=\"meta_title\" value=\"" +
+      "<label>" + html_escape(cms_admin_t(conn, "docs_admin_meta_title")) + " <input name=\"meta_title\" value=\"" +
       html_escape(emeta) + "\" maxlength=\"200\"></label>" +
-      "<label>Meta description <input name=\"meta_description\" value=\"" +
+      "<label>" + html_escape(cms_admin_t(conn, "docs_admin_meta_description")) + " <input name=\"meta_description\" value=\"" +
       html_escape(edesc) + "\" maxlength=\"300\"></label>" +
-      "<button class=\"btn\" type=\"submit\">Save</button></form></div>";
+      "<button class=\"btn\" type=\"submit\">" + html_escape(cms_admin_t(conn, "admin_ui_084")) + "</button></form></div>";
   let params = List[DbValue]();
   let rows = pgf_run(conn,
       "SELECT id, version_line, locale, slug, title, status FROM seedpress_docs_pages WHERE tenant_id = seedpress_tenant_id() ORDER BY version_line ASC, locale ASC, order_index ASC, id ASC LIMIT 200",
       params);
-  inner = inner + "<div class=\"card\"><h2>Pages</h2><ul>";
+  inner = inner + "<div class=\"card\"><h2>" + html_escape(cms_admin_t(conn, "docs_admin_pages")) + "</h2><ul>";
   if db_result_ok(ref rows) {
     let i = 0;
     while i < db_result_row_count(ref rows) {
@@ -501,14 +503,14 @@ fn docs_admin_page(conn: int, csrf: string, edit_id: int,
           "<form method=\"post\" action=\"/admin/docs/publish\" style=\"display:inline\">" +
           "<input type=\"hidden\" name=\"csrf\" value=\"" + html_escape(csrf) + "\">" +
           "<input type=\"hidden\" name=\"id\" value=\"" + str(rid) + "\">" +
-          "<select name=\"status\"><option value=\"published\">published</option>" +
-          "<option value=\"draft\">draft</option><option value=\"archived\">archived</option></select>" +
-          "<button class=\"btn ghost\" type=\"submit\">Set status</button></form></li>";
+          "<select name=\"status\"><option value=\"published\">" + html_escape(cms_admin_t(conn, "admin_status_published")) + "</option>" +
+          "<option value=\"draft\">" + html_escape(cms_admin_t(conn, "admin_status_draft")) + "</option><option value=\"archived\">" + html_escape(cms_admin_t(conn, "docs_admin_status_archived")) + "</option></select>" +
+          "<button class=\"btn ghost\" type=\"submit\">" + html_escape(cms_admin_t(conn, "docs_admin_set_status")) + "</button></form></li>";
       i = i + 1;
     }
   }
   inner = inner + "</ul></div></section>";
-  return content_html(200, "OK", content_page("Admin docs", inner));
+  return content_html(200, "OK", content_page(cms_admin_t(conn, "docs_admin_page_title"), inner));
 }
 
 fn docs_admin_save(context: WebRequestContext, conn: int,
@@ -535,15 +537,15 @@ fn docs_admin_save(context: WebRequestContext, conn: int,
      !content_optional_field(form, "updated_for_release", ref release) ||
      !content_optional_field(form, "meta_title", ref meta_title) ||
      !content_optional_field(form, "meta_description", ref meta_desc) {
-    return docs_admin_page(conn, csrf, 0, "Invalid documentation fields");
+    return docs_admin_page(conn, csrf, 0, cms_admin_t(conn, "docs_admin_err_fields"));
   }
   let id = 0;
   if !content_parse_id(raw_id, ref id) {
-    return content_text(422, "Unprocessable Entity", "Invalid id");
+    return content_text(422, "Unprocessable Entity", cms_admin_t(conn, "docs_admin_err_id"));
   }
   let order = 0;
   if len(raw_order) > 0 && (!content_parse_int(raw_order, ref order) || order < 0) {
-    return docs_admin_page(conn, csrf, id, "Invalid order");
+    return docs_admin_page(conn, csrf, id, cms_admin_t(conn, "docs_admin_err_order"));
   }
   let status = "draft";
   if id > 0 {
@@ -553,7 +555,7 @@ fn docs_admin_save(context: WebRequestContext, conn: int,
         "SELECT status FROM seedpress_docs_pages WHERE tenant_id = seedpress_tenant_id() AND id = $1 LIMIT 1",
         p);
     if !db_result_ok(ref existing) || db_result_row_count(ref existing) != 1 {
-      return docs_admin_page(conn, csrf, 0, "Documentation page not found");
+      return docs_admin_page(conn, csrf, 0, cms_admin_t(conn, "docs_admin_err_not_found"));
     }
     status = db_as_text(db_result_value(ref existing, 0, 0));
   }
@@ -579,12 +581,12 @@ fn docs_admin_publish(context: WebRequestContext, conn: int,
   }
   if !content_required_field(form, "id", ref raw_id) ||
      !content_required_field(form, "status", ref status) {
-    return content_text(422, "Unprocessable Entity", "Invalid publish fields");
+    return content_text(422, "Unprocessable Entity", cms_admin_t(conn, "docs_admin_err_publish_fields"));
   }
   let id = 0;
   if !content_parse_id(raw_id, ref id) || id <= 0 ||
      (status != "published" && status != "draft" && status != "archived") {
-    return content_text(422, "Unprocessable Entity", "Invalid publish validation");
+    return content_text(422, "Unprocessable Entity", cms_admin_t(conn, "docs_admin_err_publish_validation"));
   }
   let err = "";
   if !docs_publish_page(conn, id, status, user_id, ref err) {
@@ -619,7 +621,7 @@ pub fn docs_handle(handler: string, context: WebRequestContext, conn: int,
     return docs_public_page(conn, context, version, slug);
   }
   if !signed_in {
-    return content_text(403, "Forbidden", "Login required");
+    return content_text(403, "Forbidden", cms_admin_t(conn, "docs_admin_err_login"));
   }
   if handler == "docs.admin" {
     let edit_id = 0;

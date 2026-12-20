@@ -1339,7 +1339,7 @@ fn main() {
 
   expect_get("200", G_BASE + "/admin/users", admin_jar, "GET admin users");
   expect_get("200", G_BASE + "/admin/audit", admin_jar, "GET admin audit");
-  expect_body("Log de auditoria", "audit page missing");
+  expect_body("Registro de auditoria", "audit page missing");
   let f_audret = List[string]();
   pf(ref f_audret, "csrf", csrf);
   pf(ref f_audret, "action", "save_retention");
@@ -2080,12 +2080,53 @@ fn main() {
     fail("admin dashboard es not translated");
   }
   expect_get("200", G_BASE + "/admin/settings", admin_jar, "admin ES settings");
-  expect_body("Configuración del sitio", "admin settings es not translated");
+  expect_body("Ajustes del sitio", "admin settings es not translated");
   expect_post("422", G_BASE + "/admin/audit", f_aud_bad0, admin_jar, "",
       "invalid audit retention ES");
-  if !text_contains(lower_ascii(file_text(body_path())), "retención inválida") {
+  if !text_contains(lower_ascii(file_text(body_path())), "retención no válida") {
     fail("admin validation error es not translated");
   }
+
+  let extra_zh = List[string]();
+  expect_status(settings_post(admin_jar, csrf, "ga4", "G-SMOKE123", "zh-Hans",
+      "", extra_zh), "303", "save zh-Hans settings");
+  expect_eq(sql("select value from seedpress_settings where key='admin_locale'"),
+      "zh-Hans", "admin_locale zh-Hans not saved");
+  expect_get("200", G_BASE + "/admin", admin_jar, "admin zh-Hans dashboard");
+  body = file_text(body_path());
+  if !text_contains(body, "SeedPress 控制台") ||
+     !text_contains(body, "+ 新建页面") ||
+     !text_contains(body, "页面") {
+    fail("admin dashboard zh-Hans not translated");
+  }
+  expect_get("200", G_BASE + "/admin/settings", admin_jar,
+      "admin zh-Hans settings");
+  body = file_text(body_path());
+  if !text_contains(body, "站点设置") ||
+     !text_contains(body, "新评论通知邮箱") ||
+     !text_contains(body, "value=\"zh-Hans\" selected") {
+    fail("admin settings zh-Hans not translated or zh-Hans option missing");
+  }
+  expect_get("200", G_BASE + "/admin/analytics", admin_jar,
+      "admin zh-Hans analytics");
+  expect_body("站内分析", "admin analytics zh-Hans not translated");
+  expect_get("200", G_BASE + "/admin/themes", admin_jar,
+      "admin zh-Hans themes");
+  expect_body("上传主题（未压缩 ZIP，最大 256 KB）",
+      "admin themes zh-Hans upload form not translated");
+  expect_get("200", G_BASE + "/admin/pages/new", admin_jar,
+      "admin zh-Hans page form");
+  body = file_text(body_path());
+  if !text_contains(body, "新建页面") || !text_contains(body, "保存页面") {
+    fail("admin page form zh-Hans not translated");
+  }
+  expect_post("422", G_BASE + "/admin/audit", f_aud_bad0, admin_jar, "",
+      "invalid audit retention zh-Hans");
+  if !text_contains(file_text(body_path()), "保留期无效") {
+    fail("admin validation error zh-Hans not translated");
+  }
+  expect_status(settings_post(admin_jar, csrf, "ga4", "G-SMOKE123", "en",
+      "", extra_zh), "303", "restore admin en after zh-Hans");
 
   // ---- third locale es: public UI, routes and content translation -----------
   expect_get("200", G_BASE + "/es", "", "GET /es");
@@ -2097,7 +2138,7 @@ fn main() {
     fail("es home locale missing");
   }
   expect_get("200", G_BASE + "/es/blog", "", "GET /es/blog");
-  expect_body("Artículos y novedades", "es blog locale missing");
+  expect_body("Ideas, noticias y contenido", "es blog locale missing");
   expect_get("200", G_BASE + "/es/contact", "", "GET /es/contact");
   expect_body("Hable con el equipo", "es contact locale missing");
   eq_id = sql("select id from seedpress_pages where slug='equipe-renomeada'");
