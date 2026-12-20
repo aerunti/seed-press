@@ -48,6 +48,19 @@ Implemented and verified (tools/content-test.sd, plus platform-test/smoke):
   `/admin/platform/module`; bootstrap grants the new read/write/publish/admin
   permissions; `src/main.sd` registers modules/migrations and dispatches
   content/library/lms handlers.
+- **Multipart uploads (large files)**: content migration v2 adds
+  `seedpress_content_uploads` and `seedpress_content_upload_parts` (FORCE RLS,
+  sessions with S3 upload id/part size 8 MiB/status/expiry, per-part ETag/
+  bytes/sha) and permission `content.upload` (admin/editor). Generic routes:
+  `POST /admin/content/uploads/init|part-url|part-complete|complete|abort`,
+  `GET /admin/content/uploads/:key` (status/resume JSON). Clients PUT parts
+  directly to presigned S3 UploadPart URLs; completion validates contiguous
+  part numbers/ETags, calls `CompleteMultipartUpload`, verifies HEAD and
+  registers the asset; abort calls `AbortMultipartUpload`. Module attachment
+  routes `POST /admin/library/asset/attach` and `/admin/lms/asset/attach`
+  attach a completed asset. The vendored S3 package exposes multipart control
+  helpers after upstream `seed-libs` commit `af04d1e` (seed.lock/VENDORED
+  updated).
 - **Review agent helper**: `tools/content-review.sd` provides
   `list CONNINFO [TENANT]`, `packet CONNINFO TYPE ID LOCALE [TENANT] [OUT]`
   and `record CONNINFO TYPE ID LOCALE VERDICT_JSON [TENANT]`; it computes the
@@ -57,7 +70,8 @@ Implemented and verified (tools/content-test.sd, plus platform-test/smoke):
   call is intentionally external/pluggable.
 - **Tests/docs**: `tests/content_test.sd` + `tools/content-test.sd` (disposable
   PostgreSQL with non-superuser role + loopback fake S3 + real SeedPress HTTP
-  server check; cover S3 presigned GET/PUT, asset upload/complete, review gate
+  server check; cover S3 presigned GET/PUT, multipart init/part URLs/complete/
+  abort/attach, asset upload/complete, review gate
   reject/approve, public pages, download metric, course/lesson/quiz, S3 lesson
   asset, enrollment/progress, quiz score, PDF certificate in S3 +
   verify/revoke, tenant RLS isolation, HTTP public routes/content-asset
@@ -67,13 +81,15 @@ Implemented and verified (tools/content-test.sd, plus platform-test/smoke):
 
 Known MVP limitations to finish in F0/F1/F2 follow-ups:
 
-- Admin uploads support bounded hex form (small files) **and** direct-to-S3
+- Admin uploads support bounded hex forms (small files), direct-to-S3
   presigned PUT + completion (`/admin/library/asset/presign|complete`,
-  `/admin/lms/asset/presign|complete`): server issues a short-lived SigV4 PUT
-  URL, verifies the object exists via S3 HEAD, and stores client-provided
-  size/SHA-256; multipart upload, server-side checksum re-verification for
-  large objects and media transcoding/HLS remain follow-ups. Presigned GET
-  serving works.
+  `/admin/lms/asset/presign|complete`) and **multipart** sessions
+  (`/admin/content/uploads/*` + module attach routes) with 8 MiB parts,
+  presigned UploadPart URLs, complete/abort/status/resume metadata. Server-side
+  checksum re-verification of very large objects and media transcoding/HLS
+  remain follow-ups (S3 part ETags + HEAD + client-declared size/SHA are
+  stored; S3 lifecycle should abort incomplete multipart uploads). Presigned
+  GET serving works.
 - The LLM API/client call itself is not bundled; `tools/content-review.sd`
   exposes the list/packet/record queue contract for an external reviewer agent
   runner (prompt/SLA in `docs/REVIEWER-AGENT-PROMPT.md`), while admin review

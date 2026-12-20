@@ -584,7 +584,8 @@ and updating this document.
   course/learner/version/date/status/PDF link. Verify CSRF/RBAC on admin
   mutations and tenant RLS (FORCE RLS + explicit predicates) on all content
   tables; `tools/content-test.sd` covers the flow with a non-superuser role.
-- Residual: no AV/malware scan, no media transcoding/HLS/DASH/multipart
-  resumable upload, no server-side checksum verification of large uploads, no
-  per-resource/enrollment asset authorization, no human review UI queue beyond
-  admin review form/table; external security audit gate remains open.
+- Residual: no AV/malware scan, no media transcoding/HLS/DASH, no server-side
+  checksum verification of large uploads, no automated expired-session cleanup
+  job yet (24h expiry + S3 lifecycle expected), no per-resource/enrollment
+  asset authorization, no human review UI queue beyond admin review form/table;
+  external security audit gate remains open.

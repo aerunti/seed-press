@@ -208,20 +208,23 @@ prerequisite for the `seed-lang.com` portal:
 - **`content` core** (`src/modules/content.sd`): S3-only content assets
   (`seedpress_content_assets`, presigned GET redirect `/content-asset/:key`),
   editorial review records (`seedpress_content_reviews`), locales
-  `en`/`pt-BR`/`es`/`zh-Hans` and version lines `0.x`/`1.x`.
+  `en`/`pt-BR`/`es`/`zh-Hans`, version lines `0.x`/`1.x` and multipart upload
+  sessions (`seedpress_content_uploads`/`_upload_parts`,
+  `/admin/content/uploads/init|part-url|part-complete|complete|abort` and
+  status/resume). Permission `content.upload` (admin/editor).
 - **`library`** (`src/modules/library.sd`, optional per tenant): catalog,
   item/chapter reader, PDF/EPUB/other S3 assets, downloads metric, locales,
   version lines and review-gated publication; `/library`, item/read/chapter/
   download pages and `/admin/library` with item/chapter/asset/review/publish
-  routes. Large files use presigned PUT (`/admin/library/asset/presign` then
-  `/admin/library/asset/complete`). Seed Book/SeedPress Book are ordinary
-  `book` items.
+  routes. Large files use presigned PUT + complete or the generic multipart
+  session endpoints then `/admin/library/asset/attach`. Seed Book/SeedPress
+  Book are ordinary `book` items.
 - **`lms`** (`src/modules/lms.sd`, optional per tenant): text-first courses and
   lessons (`body_markdown` required), optional S3 media, single-choice quizzes,
   enrollment/progress and **free verifiable certificates** (public code,
   revocable, PDF in S3); `/learn`, course/lesson/dashboard, quiz submit,
-  `/certificates/:code` and `/admin/lms` authoring/routes (presigned PUT
-  upload for large media via `/admin/lms/asset/presign` + `complete`); no
+  `/certificates/:code` and `/admin/lms` authoring/routes (presigned PUT +
+  complete or generic multipart uploads then `/admin/lms/asset/attach`); no
   cohorts/classes or playground.
 
 Review agent helper: `seed tools/content-review.sd list CONNINFO [TENANT]`,
@@ -327,7 +330,7 @@ seed tools/smoke-test.sd             # full functional/security flow
 seed tools/platform-test.sd          # tenancy/modules/grants isolation matrix
 seed tools/dns-test.sd               # real dns-auth + DNS module + quotas
 # analytics-compact accepts an optional tenant: build/seedpress analytics-compact 30 2
-seed tools/content-test.sd           # content/library/LMS MVP + fake S3 + RLS + HTTP + review tool
+seed tools/content-test.sd           # content/library/LMS + multipart S3 + RLS + HTTP + review tool
 seed tools/s3-media-test.sd          # real MinIO + S3 media/backup integration
 seed tools/load-test.sd 32 250 /     # 32 clients x 250 requests against /
 seed tools/backup-drill.sd           # disposable PostgreSQL backup/restore
@@ -387,10 +390,10 @@ while running need an admin action or restart).
   route wiring.
 - Generic `library` and `lms` modules are implemented at MVP scope; limitations
   are listed in [`docs/LIBRARY-LMS-PLAN.md`](docs/LIBRARY-LMS-PLAN.md)
-  (multipart/server-side re-verification for very large uploads, external LLM
-  API runner is pluggable via the content-review tool, no
-  learning paths/cohorts/playground, minimal certificate PDF, no editions
-  table/AV scan).
+  (server-side checksum re-verification of very large objects and S3
+  lifecycle cleanup recommendation, external LLM API runner is pluggable via
+  the content-review tool, no learning paths/cohorts/playground, minimal
+  certificate PDF, no editions table/AV scan).
 
 ## Documentation
 

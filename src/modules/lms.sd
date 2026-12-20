@@ -65,6 +65,8 @@ pub fn lms_module_register(ref registry: WebModuleRegistry) -> bool {
      !web_framework_registry_route_add(ref registry, "lms", "POST",
       "/admin/lms/asset/complete", "lms.asset.complete", "lms.admin") ||
      !web_framework_registry_route_add(ref registry, "lms", "POST",
+      "/admin/lms/asset/attach", "lms.asset.attach", "lms.admin") ||
+     !web_framework_registry_route_add(ref registry, "lms", "POST",
       "/admin/lms/review", "lms.review.save", "lms.admin") ||
      !web_framework_registry_route_add(ref registry, "lms", "POST",
       "/admin/lms/publish", "lms.publish", "lms.admin") ||
@@ -148,7 +150,8 @@ pub fn lms_handler_known(handler: string) -> bool {
       handler == "lms.section.save" || handler == "lms.lesson.save" ||
       handler == "lms.quiz.save" || handler == "lms.question.save" ||
       handler == "lms.asset.upload" || handler == "lms.asset.presign" ||
-      handler == "lms.asset.complete" || handler == "lms.review.save" ||
+      handler == "lms.asset.complete" || handler == "lms.asset.attach" ||
+      handler == "lms.review.save" ||
       handler == "lms.publish" || handler == "lms.certificate.revoke";
 }
 
@@ -1895,6 +1898,59 @@ fn lms_admin_asset_complete(context: WebRequestContext, conn: int,
   return content_redirect("/admin/lms");
 }
 
+fn lms_admin_asset_attach(context: WebRequestContext, conn: int,
+    have_csrf: bool, csrf: string, csrf_hash: string, user_id: int) -> ContentReply {
+  let form = context.request.body;
+  let submitted = ""; let raw_lesson = ""; let role = ""; let language = "";
+  let asset_key = "";
+  if !content_post_csrf(context, have_csrf, csrf, csrf_hash, ref submitted) {
+    return content_text(403, "Forbidden", "Invalid request");
+  }
+  if !content_required_field(form, "lesson_id", ref raw_lesson) ||
+     !content_required_field(form, "role", ref role) ||
+     !content_optional_field(form, "language", ref language) ||
+     !content_required_field(form, "asset_key", ref asset_key) {
+    return lms_admin_fail(conn, csrf, "Invalid attach fields");
+  }
+  let lesson_id = 0;
+  if !content_parse_id(raw_lesson, ref lesson_id) || lesson_id <= 0 ||
+     !content_key_valid(asset_key) ||
+     (len(language) > 0 && !content_locale_valid(language)) ||
+     !(role == "video" || role == "audio" || role == "subtitle" ||
+       role == "transcript" || role == "attachment" || role == "image") {
+    return lms_admin_fail(conn, csrf, "Invalid attach validation");
+  }
+  let tid = content_current_tenant_id(conn);
+  let lp = List[DbValue]();
+  push(ref lp, db_int(lesson_id));
+  let lesson_ok = pgf_run(conn,
+      "SELECT id FROM seedpress_lms_lessons WHERE id = $1 AND tenant_id = seedpress_tenant_id() LIMIT 1",
+      lp);
+  if !db_result_ok(ref lesson_ok) || db_result_row_count(ref lesson_ok) != 1 {
+    return lms_admin_fail(conn, csrf, "Lesson not found");
+  }
+  let asset_id = 0; let mime = ""; let visibility = ""; let s3_key = "";
+  let kind = "";
+  if !content_asset_lookup(conn, tid, asset_key, ref asset_id, ref mime,
+      ref visibility, ref s3_key, ref kind) {
+    return lms_admin_fail(conn, csrf, "Asset not found");
+  }
+  let now = time_now_seconds();
+  let params = List[DbValue]();
+  push(ref params, db_int(lesson_id)); push(ref params, db_int(asset_id));
+  push(ref params, db_text(role)); push(ref params, db_text(language));
+  push(ref params, db_int(now));
+  let r = pgf_run(conn,
+      "INSERT INTO seedpress_lms_lesson_assets (tenant_id, lesson_id, asset_id, role, language, order_index, created_at) VALUES (seedpress_tenant_id(), $1, $2, $3, $4, 0, $5)",
+      params);
+  if !db_result_ok(ref r) {
+    return lms_admin_fail(conn, csrf, "Could not attach asset");
+  }
+  let _audit = platform_audit(conn, user_id, tid, tid, "lms.asset.attach",
+      "lms_lesson", lesson_id, role + ":" + asset_key);
+  return content_redirect("/admin/lms");
+}
+
 fn lms_admin_cert_revoke(context: WebRequestContext, conn: int,
     have_csrf: bool, csrf: string, csrf_hash: string, user_id: int) -> ContentReply {
   let submitted = ""; let code = "";
@@ -1987,6 +2043,9 @@ pub fn lms_handle(handler: string, context: WebRequestContext, conn: int,
   }
   if handler == "lms.asset.complete" {
     return lms_admin_asset_complete(context, conn, have_csrf, csrf, csrf_hash, user_id);
+  }
+  if handler == "lms.asset.attach" {
+    return lms_admin_asset_attach(context, conn, have_csrf, csrf, csrf_hash, user_id);
   }
   if handler == "lms.review.save" {
     return lms_admin_review_save(context, conn, have_csrf, csrf, csrf_hash, user_id);

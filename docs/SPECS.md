@@ -909,16 +909,20 @@ dynamic requests remains pending.
 
 ## 17. Generic library and LMS modules (implemented MVP, 2026-12-20)
 
-Status: F0 content foundation + generic `library` and `lms` MVP implemented;
-F3 content pipeline and F4 portal remain pending. Full plan/limitations:
+Status: F0 content foundation (including multipart uploads) + generic
+`library` and `lms` MVP implemented; F3 content pipeline and F4 portal remain
+pending. Full plan/limitations:
 `docs/LIBRARY-LMS-PLAN.md`; reviewer prompt/SLA:
 `docs/REVIEWER-AGENT-PROMPT.md`. First consumers: `seed-lang.com`
 (`../seed-lang.com/docs/PRD.md`) and `seed-course`.
 
 - **Modules/dependencies:** core `content` (depends on `platform`, always
-  active) owns shared `seedpress_content_assets` + `seedpress_content_reviews`
-  (FORCE RLS, explicit tenant predicates) and route `GET /content-asset/:key`
-  (`content.asset`, presigned S3 redirect with visibility check). Optional
+  active) owns `seedpress_content_assets`, `seedpress_content_reviews`,
+  `seedpress_content_uploads`, `seedpress_content_upload_parts` (FORCE RLS,
+  explicit tenant predicates), permission `content.upload`, route
+  `GET /content-asset/:key` (presigned S3 redirect with visibility check) and
+  multipart control routes `POST /admin/content/uploads/init|part-url|part-complete|complete|abort`,
+  `GET /admin/content/uploads/:key`. Optional
   tenant modules `library` and `lms` depend on `platform`, `identity`,
   `content`; platform allowlist/dependency checks and `/admin/platform/module`
   include both; bootstrap grants their permissions.
@@ -927,12 +931,15 @@ F3 content pipeline and F4 portal remain pending. Full plan/limitations:
   creator; `content_asset_store` requires `SEEDPRESS_MEDIA_STORAGE=s3` and
   valid S3 config (fail closed), validates metadata/hex data, writes via
   `s3_put`, inserts metadata, cleans up on failure; presigned GET redirect uses
-  SigV4 query signing (short TTL). Admin uploads support bounded hex form
-  uploads plus direct-to-S3 presigned PUT with completion
-  (`/admin/library/asset/presign|complete`, `/admin/lms/asset/presign|complete`):
-  server issues SigV4 PUT URL, checks S3 HEAD and stores client size/SHA-256;
-  multipart upload, server-side large-object checksum verification and media
-  transcoding remain follow-ups.
+  SigV4 query signing (short TTL). Admin uploads support bounded hex forms,
+  direct-to-S3 presigned PUT + completion and multipart sessions (migration
+  `content-upload-sessions` v2; 8 MiB part size; presigned UploadPart URLs;
+  contiguous part ETag validation; `CompleteMultipartUpload`; abort; status
+  JSON for resume). Attach routes `/admin/library/asset/attach` and
+  `/admin/lms/asset/attach` link a completed asset. Server-side
+  checksum re-verification of very large objects, S3 lifecycle policy and
+  media transcoding remain follow-ups; the vendored S3 copy exposes multipart
+  control helpers from upstream seed-libs `af04d1e`.
 - **Editorial review gate:** `seedpress_content_reviews` stores content
   type/id, locale, content hash, prompt/model, gates JSON, verdict, findings,
   needs_human, summary, duration, reviewed_at/by. `content_review_approved`
@@ -948,7 +955,7 @@ F3 content pipeline and F4 portal remain pending. Full plan/limitations:
   `library.read/manage/publish`; public `/library`, `/library/:slug`,
   `/library/:slug/read`, `/library/:slug/chapter/:chapter`,
   `/library/:slug/download/:asset`; admin `/admin/library`,
-  `/admin/library/item|chapter|asset|asset/presign|asset/complete|review|publish`; locales
+  `/admin/library/item|chapter|asset|asset/presign|asset/complete|asset/attach|review|publish`; locales
   en/pt-BR/es/zh-Hans (fallback en), version lines `0.x`/`1.x`. Seed
   Book/SeedPress Book are ordinary book items. No separate editions table yet.
 - **`lms`:** tables `seedpress_lms_courses`, `_course_locales`, `_sections`,
@@ -958,7 +965,7 @@ F3 content pipeline and F4 portal remain pending. Full plan/limitations:
   `lms.read/learn/author/admin`; public/learner `/learn`, `/learn/:course`,
   `/learn/:course/:lesson`, POST enroll/complete/quiz submit,
   `/learn/dashboard`, `/certificates/:code`; admin `/admin/lms`,
-  `/admin/lms/course|section|lesson|quiz|question|asset|asset/presign|asset/complete|review|publish|certificate/revoke`.
+  `/admin/lms/course|section|lesson|quiz|question|asset|asset/presign|asset/complete|asset/attach|review|publish|certificate/revoke`.
   Lessons require non-empty Markdown text before publish; quizzes are
   single-choice with recorded attempts/passing score; completion requires all
   published lessons complete and all published quizzes passed; certificates
@@ -968,7 +975,8 @@ F3 content pipeline and F4 portal remain pending. Full plan/limitations:
 - **Gates:** `tools/content-test.sd` + `tests/content_test.sd` (disposable
   PostgreSQL with non-superuser role, fake loopback S3, FORCE RLS tenant
   isolation, review gate reject/approve, library/LMS public/admin flows, S3
-  asset/presigned GET+PUT/complete, certificate PDF verify/revoke,
+  asset/presigned GET+PUT/complete, multipart init/part-url/part-complete/
+  complete/status/abort/attach, certificate PDF verify/revoke,
   `tools/content-review.sd` list/packet/record, and real SeedPress HTTP server
   checks for public routes/content-asset redirect/certificate/disabled-module
   404); `tools/platform-test.sd` and `tools/smoke-test.sd` remain green. No

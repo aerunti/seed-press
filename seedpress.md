@@ -45,8 +45,10 @@ and `docs/REVIEWER-AGENT-PROMPT.md`.
 - Generic content modules (MVP implemented 2026-12-20; plan/limitations in
   `docs/LIBRARY-LMS-PLAN.md`, prompt in `docs/REVIEWER-AGENT-PROMPT.md`):
   core `src/modules/content.sd` (S3-only assets `seedpress_content_assets`,
-  `seedpress_content_reviews`, presigned `/content-asset/:key`, locales
-  en/pt-BR/es/zh-Hans, version lines 0.x/1.x), optional `src/modules/library.sd`
+  `seedpress_content_reviews`, upload sessions/parts + `/admin/content/uploads/*`
+  multipart presigned flow, permission `content.upload`, presigned
+  `/content-asset/:key`, locales en/pt-BR/es/zh-Hans, version lines 0.x/1.x),
+  optional `src/modules/library.sd`
   (items/locales/chapters/assets/downloads, public `/library*`, admin
   `/admin/library*`, review-gated publish) and optional `src/modules/lms.sd`
   (text-first courses/sections/lessons, S3 media, single-choice quizzes,

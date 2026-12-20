@@ -245,7 +245,7 @@
     },
     "s3": {
       "files": {
-        "src/s3.sd": "cbb6e2f60a632a7035b1aeac806518ba4fdca4c1cdb6a8b9aeb926e3ed51751c",
+        "src/s3.sd": "86adb08294e03b96c360b760bd93e49df123477985e45eec2a6e987d9a988403",
         "tests/minio_interop.sd": "146d965ca3eeb4f3491d5c0324d84260ef910c80073e87d4ea47e8f061e80f6b",
         "tests/s3_test.sd": "95d7e99be7ccd193b51549606c13ae22d7efbc7e16989d0f327f3068785afd47"
       },

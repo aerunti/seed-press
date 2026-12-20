@@ -123,6 +123,7 @@
 | `seedpress_tenant_rate_limits` | atomic fixed-minute request counter per tenant |
 | `seedpress_tenant_invitations` | hashed single-use invite tokens, e-mail/role/kind, expiry, accepted/revoked timestamps |
 | `seedpress_platform_limits` | global limits such as `max_tenants` (default 100) |
+| `seedpress_content_uploads` / `seedpress_content_upload_parts` | multipart upload sessions (asset key/s3 key/upload id/part size/status/expiry/bytes/sha/creator) and recorded part numbers/ETags/bytes/sha (FORCE RLS) |
 | `seedpress_content_assets` | tenant-scoped S3-only content assets: asset_key, s3_key, MIME, bytes, sha256, kind, language, visibility, alt, license, creator |
 | `seedpress_content_reviews` | editorial review runs: content type/id, locale, content_hash, prompt/model, gates, verdict, confidence, findings, needs_human, duration, reviewer |
 | `seedpress_library_items`, `_item_locales`, `_chapters`, `_item_assets`, `_downloads` | library items (book/pdf/guide/...), locale metadata, Markdown chapters, attached S3 assets, download metrics (FORCE RLS) |
@@ -161,11 +162,13 @@
 | `POST /blog/:slug/comments` (and `/en/...`, `/pt-br/...`) | public comment submit (handled in `main.sd` with `cms_comment_store`) | public (CSRF cookie) |
 | `GET/POST /reset-password` | one-time token reset | public (capability token) |
 | `GET /library*`, `/library/:slug/read`, `/library/:slug/chapter/:chapter`, `/library/:slug/download/:asset` | library public catalog/item/read/chapter/download | none |
+| `POST /admin/content/uploads/init|part-url|part-complete|complete|abort`, `GET /admin/content/uploads/:key` | generic multipart upload control/status | `content.upload` |
+| `POST /admin/library/asset/attach`, `/admin/lms/asset/attach` | attach completed asset to library item / lesson | `library.manage` / `lms.admin` |
 | `GET /content-asset/:key` | presigned S3 asset redirect (public/authenticated/private visibility check) | none (handler checks visibility) |
-| `GET /admin/library`, `POST /admin/library/item|chapter|asset|asset/presign|asset/complete|review|publish` | library admin/author/upload/review/publish | `library.manage` / `library.publish` |
+| `GET /admin/library`, `POST /admin/library/item|chapter|asset|asset/presign|asset/complete|asset/attach|review|publish` | library admin/author/upload/review/publish | `library.manage` / `library.publish` |
 | `GET /learn`, `/learn/:course`, `/learn/:course/:lesson`, `/learn/dashboard`, `/certificates/:code` | LMS catalog/course/lesson/dashboard/certificate verify | none / `lms.learn` / none |
 | `POST /learn/:course/enroll`, `/learn/:course/complete/:lesson`, `/learn/:course/quiz/:quiz` | LMS enrollment/progress/quiz | `lms.learn` |
-| `GET /admin/lms`, `POST /admin/lms/course|section|lesson|quiz|question|asset|asset/presign|asset/complete|review|publish|certificate/revoke` | LMS admin/author/upload/review/publish/revoke | `lms.admin` |
+| `GET /admin/lms`, `POST /admin/lms/course|section|lesson|quiz|question|asset|asset/presign|asset/complete|asset/attach|review|publish|certificate/revoke` | LMS admin/author/upload/review/publish/revoke | `lms.admin` |
 | `GET /health/live`, `/health/ready` | operations | none |
 | `GET /admin` | dashboard | `cms.read` |
 | `GET/POST /admin/pages*`, `/admin/posts*` (incl. delete/restore, preview, revisions) | content lifecycle | `cms.write` |

@@ -92,17 +92,48 @@ fn fake_file(dir: string, target: string) -> string {
   return dir + "/" + safe + ".obj";
 }
 
+fn fake_s3_reply_h(ref socket: file, status: string, content_type: string,
+    body: string, extra_headers: string) {
+  let resp = "HTTP/1.1 " + status + "\r\nContent-Type: " + content_type +
+      "\r\nContent-Length: " + str(len(body)) + "\r\n" + extra_headers +
+      "Connection: close\r\n\r\n" + body;
+  let _w = http_write_all(ref socket, resp);
+}
+
 fn fake_s3_reply(ref socket: file, status: string, content_type: string,
     body: string) {
-  let resp = "HTTP/1.1 " + status + "\r\nContent-Type: " + content_type +
-      "\r\nContent-Length: " + str(len(body)) +
-      "\r\nConnection: close\r\n\r\n" + body;
-  let _w = http_write_all(ref socket, resp);
+  fake_s3_reply_h(ref socket, status, content_type, body, "");
+}
+
+fn fake_query_value(target: string, name: string) -> string {
+  let qpos = text_find(target, "?");
+  if qpos < 0 { return ""; }
+  let query = target[qpos + 1..len(target)];
+  let marker = name + "=";
+  let parts = text_split_all(query, "&");
+  let i = 0;
+  while i < len(parts) {
+    let part = get(ref parts, i);
+    if text_starts_with(part, marker) {
+      return part[len(marker)..len(part)];
+    }
+    i = i + 1;
+  }
+  return "";
+}
+
+fn fake_pad5(n: int) -> string {
+  let s = str(n);
+  while len(s) < 5 { s = "0" + s; }
+  return s;
 }
 
 fn fake_s3_serve(port: int, dir: string) -> int {
   let addr = buffer(4);
   addr[0] = 127; addr[3] = 1;
+  let mp_root = dir + "/mp";
+  let _mk = fs_mkdir(mp_root);
+  let seq = 0;
   match net_listen(addr, port) {
     Result.Err(e) => { print("fake-s3 listen failed: " + e); return 1; }
     Result.Ok(listener) => {
@@ -117,11 +148,70 @@ fn fake_s3_serve(port: int, dir: string) -> int {
               close(socket);
               continue;
             }
-            if req.method == "PUT" {
+            let upload_id = fake_query_value(req.target, "uploadId");
+            let part_num = fake_query_value(req.target, "partNumber");
+            if req.method == "POST" && text_contains(req.target, "uploads=") {
+              seq = seq + 1;
+              let uid = "u" + str(pid()) + "_" + str(clock_monotonic_ms()) + "_" + str(seq);
+              let _mkd = fs_mkdir(mp_root + "/" + uid);
+              let xml = "<InitiateMultipartUploadResult><UploadId>" + uid +
+                  "</UploadId></InitiateMultipartUploadResult>";
+              fake_s3_reply(ref socket, "200 OK", "application/xml", xml);
+            } else if req.method == "POST" && len(upload_id) > 0 {
+              let partdir = mp_root + "/" + upload_id;
+              let combined = "";
+              let n = 1;
+              let keep = true;
+              while keep && n <= 10000 {
+                let ppath = partdir + "/p" + fake_pad5(n);
+                if fs_is_file(ppath) {
+                  match try_read_file(ppath) {
+                    Result.Ok(v) => { combined = combined + v; }
+                    Result.Err(e) => { keep = false; }
+                  }
+                  n = n + 1;
+                } else {
+                  keep = false;
+                }
+              }
+              if len(combined) == 0 {
+                fake_s3_reply(ref socket, "400 Bad Request", "application/xml",
+                    "<Error><Code>InvalidPart</Code></Error>");
+              } else {
+                let _wf = write_file(path, bytes(combined));
+                let xml = "<CompleteMultipartUploadResult><ETag>\"final\"</ETag></CompleteMultipartUploadResult>";
+                fake_s3_reply(ref socket, "200 OK", "application/xml", xml);
+              }
+            } else if req.method == "PUT" && len(upload_id) > 0 && len(part_num) > 0 {
+              let partdir = mp_root + "/" + upload_id;
+              if !fs_is_dir(partdir) { let _mkd = fs_mkdir(partdir); }
+              let pn = int(part_num);
+              let ppath = partdir + "/p" + fake_pad5(pn);
+              let _wf = write_file(ppath, bytes(req.body));
+              let etag = "\"etag-" + upload_id + "-" + str(pn) + "\"";
+              fake_s3_reply_h(ref socket, "200 OK", "application/xml", "",
+                  "ETag: " + etag + "\r\n");
+            } else if req.method == "PUT" {
               let _w = write_file(path, bytes(req.body));
-              fake_s3_reply(ref socket, "200 OK", "application/xml", "");
+              fake_s3_reply_h(ref socket, "200 OK", "application/xml", "",
+                  "ETag: \"single\"\r\n");
             } else if req.method == "DELETE" {
-              let _rm = fs_remove(path);
+              if len(upload_id) > 0 {
+                let partdir = mp_root + "/" + upload_id;
+                match fs_list(partdir) {
+                  Result.Ok(names) => {
+                    let di = 0;
+                    while di < len(names) {
+                      let _rmf = fs_remove(partdir + "/" + get(ref names, di));
+                      di = di + 1;
+                    }
+                  }
+                  Result.Err(e) => { }
+                }
+                let _rmd = fs_remove(partdir);
+              } else {
+                let _rm = fs_remove(path);
+              }
               fake_s3_reply(ref socket, "204 No Content", "application/xml", "");
             } else if req.method == "HEAD" {
               if fs_is_file(path) {
@@ -181,6 +271,62 @@ fn json_string_field(body: string, name: string) -> string {
   let end = text_find(body[start..len(body)], "\"");
   if end < 0 { return ""; }
   return body[start..start + end];
+}
+
+fn http_put_etag(url: string, data: string, ref etag: string) -> bool {
+  etag = "";
+  if !text_starts_with(url, "http://") { return false; }
+  let rest = url[7..len(url)];
+  let slash = text_find(rest, "/");
+  if slash < 0 { return false; }
+  let hostport = rest[0..slash];
+  let target = rest[slash..len(rest)];
+  let port = 80;
+  let colon = text_find(hostport, ":");
+  if colon >= 0 {
+    match text_to_int(hostport[colon + 1..len(hostport)]) {
+      Option.Some(p) => { port = p; }
+      Option.None => { return false; }
+    }
+  }
+  let addr = buffer(4);
+  addr[0] = 127; addr[3] = 1;
+  match net_connect(addr, port) {
+    Result.Err(e) => { return false; }
+    Result.Ok(sock) => {
+      let req = "PUT " + target + " HTTP/1.1\r\nHost: 127.0.0.1:" +
+          str(port) + "\r\nContent-Length: " + str(len(data)) +
+          "\r\nConnection: close\r\n\r\n" + data;
+      let _w = http_write_all(ref sock, req);
+      let resp = "";
+      let idle = 0;
+      let guard = 0;
+      while guard < 2000 && idle < 100 {
+        guard = guard + 1;
+        match net_try_read(sock, 8192) {
+          Result.Ok(part) => {
+            if len(part) == 0 { break; }
+            resp = resp + part;
+            idle = 0;
+          }
+          Result.Err(e) => { idle = idle + 1; sleep_ms(5); }
+        }
+      }
+      close(sock);
+      let lines = text_lines(resp);
+      let i = 0;
+      while i < len(lines) {
+        let line = text_trim(get(ref lines, i));
+        if text_starts_with(line, "ETag:") {
+          etag = text_trim(line[5..len(line)]);
+          return len(etag) > 0;
+        }
+        i = i + 1;
+      }
+      return false;
+    }
+  }
+  return false;
 }
 
 fn main() {
@@ -252,6 +398,7 @@ fn main() {
   push(ref grants, "library.publish"); push(ref grants, "lms.read");
   push(ref grants, "lms.learn"); push(ref grants, "lms.author");
   push(ref grants, "lms.admin");
+  push(ref grants, "content.upload");
 
   // ---- library flow --------------------------------------------------------
   let pairs = List[string]();
@@ -380,6 +527,130 @@ fn main() {
       "SELECT count(*) FROM seedpress_library_item_assets WHERE item_id = " +
       str(item_id) + " AND tenant_id = seedpress_tenant_id()",
       ref lasset_count) && lasset_count == 2, "two library assets attached");
+
+  // Multipart upload session (large file path): init -> parts -> complete -> attach.
+  let multi_body = "AAAABBBB";
+  let multi_sha = text_hex_encode_string(sha256(bytes(multi_body)));
+  pairs = List[string]();
+  fp(ref pairs, "csrf", token);
+  fp(ref pairs, "mime", "text/plain");
+  fp(ref pairs, "kind", "other");
+  fp(ref pairs, "visibility", "public");
+  fp(ref pairs, "language", "en");
+  fp(ref pairs, "filename", "multi.txt");
+  fp(ref pairs, "license", "CC-BY");
+  fp(ref pairs, "alt", "Multipart file");
+  fp(ref pairs, "bytes", str(len(multi_body)));
+  fp(ref pairs, "sha256", multi_sha);
+  ctx = make_ctx("POST", "/admin/content/uploads/init", form_of(ref pairs),
+      user_id, registry, grants);
+  rep = content_handle("content.upload.init", ctx, conn, true, true, token,
+      token_hash, user_id, 1);
+  expect_status(rep, 200, "multipart init");
+  let m_key = json_string_field(rep.body, "upload_key");
+  let m_upload_id = json_string_field(rep.body, "upload_id");
+  let m_s3_key = json_string_field(rep.body, "s3_key");
+  check(len(m_key) > 0 && len(m_upload_id) > 0 && len(m_s3_key) > 0 &&
+      text_contains(rep.body, "\"part_size\":8388608"), "multipart init response");
+  let part_data = List[string]();
+  push(ref part_data, "AAAA"); push(ref part_data, "BBBB");
+  let pidx = 0;
+  while pidx < 2 {
+    let pnum = pidx + 1;
+    pairs = List[string]();
+    fp(ref pairs, "csrf", token);
+    fp(ref pairs, "upload_key", m_key);
+    fp(ref pairs, "part_number", str(pnum));
+    ctx = make_ctx("POST", "/admin/content/uploads/part-url",
+        form_of(ref pairs), user_id, registry, grants);
+    rep = content_handle("content.upload.part_url", ctx, conn, true, true,
+        token, token_hash, user_id, 1);
+    expect_status(rep, 200, "multipart part-url " + str(pnum));
+    let purl = json_string_field(rep.body, "upload_url");
+    check(text_contains(purl, "partNumber=" + str(pnum)) &&
+        text_contains(purl, "uploadId=") &&
+        text_contains(purl, "X-Amz-Signature="), "part URL signed");
+    let petag = "";
+    check(http_put_etag(purl, get(ref part_data, pidx), ref petag),
+        "presigned PUT part " + str(pnum));
+    pairs = List[string]();
+    fp(ref pairs, "csrf", token);
+    fp(ref pairs, "upload_key", m_key);
+    fp(ref pairs, "part_number", str(pnum));
+    fp(ref pairs, "etag", petag);
+    fp(ref pairs, "bytes", str(len(get(ref part_data, pidx))));
+    ctx = make_ctx("POST", "/admin/content/uploads/part-complete",
+        form_of(ref pairs), user_id, registry, grants);
+    rep = content_handle("content.upload.part_complete", ctx, conn, true,
+        true, token, token_hash, user_id, 1);
+    expect_status(rep, 200, "multipart part-complete " + str(pnum));
+    pidx = pidx + 1;
+  }
+  ctx = make_ctx("GET", "/admin/content/uploads/" + m_key, "", user_id,
+      registry, grants);
+  rep = content_handle("content.upload.status", ctx, conn, true, false, "",
+      "", user_id, 1);
+  expect_status(rep, 200, "multipart status");
+  check(text_contains(rep.body, "\"status\":\"in_progress\"") &&
+      text_contains(rep.body, "\"part_number\":2"), "status in_progress with parts");
+  pairs = List[string]();
+  fp(ref pairs, "csrf", token);
+  fp(ref pairs, "upload_key", m_key);
+  ctx = make_ctx("POST", "/admin/content/uploads/complete", form_of(ref pairs),
+      user_id, registry, grants);
+  rep = content_handle("content.upload.complete", ctx, conn, true, true, token,
+      token_hash, user_id, 1);
+  expect_status(rep, 200, "multipart complete");
+  let m_asset_key = json_string_field(rep.body, "asset_key");
+  check(m_asset_key == m_key, "multipart asset key");
+  let m_body = ""; let m_err = "";
+  check(s3_get(ref s3cfg, m_s3_key, ref m_body, ref m_err) &&
+      m_body == multi_body, "multipart object assembled in S3");
+  pairs = List[string]();
+  fp(ref pairs, "csrf", token);
+  fp(ref pairs, "item_id", str(item_id));
+  fp(ref pairs, "locale", "en");
+  fp(ref pairs, "role", "supplement");
+  fp(ref pairs, "asset_key", m_asset_key);
+  ctx = make_ctx("POST", "/admin/library/asset/attach", form_of(ref pairs),
+      user_id, registry, grants);
+  rep = library_handle("library.asset.attach", ctx, conn, true, true, token,
+      token_hash, user_id, 1);
+  expect_status(rep, 303, "library attach multipart asset");
+  check(query_int(conn,
+      "SELECT count(*) FROM seedpress_library_item_assets WHERE item_id = " +
+      str(item_id) + " AND tenant_id = seedpress_tenant_id()",
+      ref lasset_count) && lasset_count == 3, "three library assets attached");
+  // Abort an unused multipart session.
+  pairs = List[string]();
+  fp(ref pairs, "csrf", token);
+  fp(ref pairs, "mime", "text/plain");
+  fp(ref pairs, "kind", "other");
+  fp(ref pairs, "visibility", "public");
+  fp(ref pairs, "bytes", "4");
+  fp(ref pairs, "sha256", text_hex_encode_string(sha256(bytes("ABCD"))));
+  ctx = make_ctx("POST", "/admin/content/uploads/init", form_of(ref pairs),
+      user_id, registry, grants);
+  rep = content_handle("content.upload.init", ctx, conn, true, true, token,
+      token_hash, user_id, 1);
+  expect_status(rep, 200, "abort init");
+  let a_key = json_string_field(rep.body, "upload_key");
+  pairs = List[string]();
+  fp(ref pairs, "csrf", token);
+  fp(ref pairs, "upload_key", a_key);
+  ctx = make_ctx("POST", "/admin/content/uploads/abort", form_of(ref pairs),
+      user_id, registry, grants);
+  rep = content_handle("content.upload.abort", ctx, conn, true, true, token,
+      token_hash, user_id, 1);
+  expect_status(rep, 200, "multipart abort");
+  let aborted_status = "";
+  let qab_params = List[DbValue]();
+  let qab = pgf_run(conn,
+      "SELECT status FROM seedpress_content_uploads WHERE upload_key = '" +
+      a_key + "' AND tenant_id = seedpress_tenant_id() LIMIT 1",
+      qab_params);
+  check(db_result_ok(ref qab) && db_result_row_count(ref qab) == 1 &&
+      db_as_text(db_result_value(ref qab, 0, 0)) == "aborted", "upload aborted");
 
   // Publish must be blocked before an approving review exists.
   pairs = List[string]();
