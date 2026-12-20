@@ -202,8 +202,9 @@ portability and exercises Seed in more real scenarios.
   license); do not use local `MEDIA_DIR` as fallback or the CMS 500 KB upload
   path. Missing S3 config must fail closed. Dev/test uses MinIO or the fake
   loopback S3 in `tests/content_test.sd`; keep buckets private. Admin uploads
-  currently use bounded hex forms; direct presigned/multipart large upload is
-  a documented follow-up.
+  support bounded hex forms and presigned PUT + completion (object existence
+  checked with S3 HEAD; client size/SHA-256 stored; multipart/server-side
+  re-verification of very large objects is a documented follow-up).
 - Text first: every LMS lesson requires canonical Markdown text + exercise/
   quiz; video/audio/subtitles/transcripts are optional derived S3 assets.
   Seed Book/SeedPress Book are ordinary `library` books, not special modules.

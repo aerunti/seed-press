@@ -44,7 +44,8 @@ signed zone, apex NS, SOA, malformed JSON, CNAME conflict).
 disposable PostgreSQL with a non-superuser runtime role (FORCE RLS), a loopback
 fake S3 server configured through the `SEEDPRESS_S3_*` env contract, and direct
 handler/route coverage for the `content` core (asset store/lookup/presigned GET
-redirect/review gate), `library` (item/chapter/S3 asset, review-blocked and
-approved publish, public pages/download metric), `lms` (course/lesson/quiz,
-S3 lesson media, free certificate PDF in S3 with verify/revoke, enrollment,
-progress, quiz score) and cross-tenant isolation.
+redirect/review gate), `library` (item/chapter/S3 asset, presigned PUT +
+complete upload, review-blocked and approved publish, public pages/download
+metric), `lms` (course/lesson/quiz, S3 lesson media + presigned PUT/complete,
+free certificate PDF in S3 with verify/revoke, enrollment, progress, quiz
+score) and cross-tenant isolation.

@@ -160,10 +160,10 @@
 | `GET/POST /reset-password` | one-time token reset | public (capability token) |
 | `GET /library*`, `/library/:slug/read`, `/library/:slug/chapter/:chapter`, `/library/:slug/download/:asset` | library public catalog/item/read/chapter/download | none |
 | `GET /content-asset/:key` | presigned S3 asset redirect (public/authenticated/private visibility check) | none (handler checks visibility) |
-| `GET /admin/library`, `POST /admin/library/item|chapter|asset|review|publish` | library admin/author/review/publish | `library.manage` / `library.publish` |
+| `GET /admin/library`, `POST /admin/library/item|chapter|asset|asset/presign|asset/complete|review|publish` | library admin/author/upload/review/publish | `library.manage` / `library.publish` |
 | `GET /learn`, `/learn/:course`, `/learn/:course/:lesson`, `/learn/dashboard`, `/certificates/:code` | LMS catalog/course/lesson/dashboard/certificate verify | none / `lms.learn` / none |
 | `POST /learn/:course/enroll`, `/learn/:course/complete/:lesson`, `/learn/:course/quiz/:quiz` | LMS enrollment/progress/quiz | `lms.learn` |
-| `GET /admin/lms`, `POST /admin/lms/course|section|lesson|quiz|question|asset|review|publish|certificate/revoke` | LMS admin/author/review/publish/revoke | `lms.admin` |
+| `GET /admin/lms`, `POST /admin/lms/course|section|lesson|quiz|question|asset|asset/presign|asset/complete|review|publish|certificate/revoke` | LMS admin/author/upload/review/publish/revoke | `lms.admin` |
 | `GET /health/live`, `/health/ready` | operations | none |
 | `GET /admin` | dashboard | `cms.read` |
 | `GET/POST /admin/pages*`, `/admin/posts*` (incl. delete/restore, preview, revisions) | content lifecycle | `cms.write` |

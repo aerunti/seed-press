@@ -7,6 +7,7 @@ import "../src/net/src/net.sd";
 import "../src/http/src/http.sd";
 import "../src/fs/src/fs.sd";
 import "../src/text/src/text.sd";
+import "../src/crypto/src/crypto.sd";
 import "../src/s3/src/s3.sd";
 import "../src/postgres/src/postgres_ffi.sd";
 import "../src/web_auth/src/web_auth.sd";
@@ -172,6 +173,16 @@ fn expect_status(reply: ContentReply, want: int, label: string) {
   }
 }
 
+fn json_string_field(body: string, name: string) -> string {
+  let marker = "\"" + name + "\":\"";
+  let at = text_find(body, marker);
+  if at < 0 { return ""; }
+  let start = at + len(marker);
+  let end = text_find(body[start..len(body)], "\"");
+  if end < 0 { return ""; }
+  return body[start..start + end];
+}
+
 fn main() {
   let a = args();
   if len(a) != 3 {
@@ -317,6 +328,58 @@ fn main() {
       ref lvis, ref ls3, ref lkind), "asset lookup");
   check(lmime == "application/pdf" && lvis == "public" && ls3 == asset_s3_key,
       "asset lookup fields");
+
+  // Direct-to-S3 upload intent + completion (large files path).
+  pairs = List[string]();
+  fp(ref pairs, "csrf", token);
+  fp(ref pairs, "mime", "application/epub+zip");
+  ctx = make_ctx("POST", "/admin/library/asset/presign", form_of(ref pairs),
+      user_id, registry, grants);
+  rep = library_handle("library.asset.presign", ctx, conn, true, true, token,
+      token_hash, user_id, 1);
+  expect_status(rep, 200, "library asset presign");
+  let pre_key = json_string_field(rep.body, "asset_key");
+  let pre_s3 = json_string_field(rep.body, "s3_key");
+  let pre_url = json_string_field(rep.body, "upload_url");
+  check(len(pre_key) > 0 && len(pre_s3) > 0 &&
+      text_contains(pre_url, "X-Amz-Signature=") &&
+      text_contains(pre_url, "X-Amz-SignedHeaders=content-type%3Bhost"),
+      "presigned PUT URL returned");
+  let s3cfg = S3Config { endpoint: "", region: "", bucket: "", access_key: "",
+      secret_key: "", path_style: false, tls_on: 0, ca_pem: "" };
+  let s3prefix = ""; let s3cfg_err = "";
+  check(media_storage_s3_config(ref s3cfg, ref s3prefix, ref s3cfg_err),
+      "S3 config for upload");
+  let epub = "epubdata";
+  let epub_sha = text_hex_encode_string(sha256(bytes(epub)));
+  let put_err = "";
+  check(s3_put(ref s3cfg, pre_s3, bytes(epub), "application/epub+zip",
+      ref put_err), "client PUT to fake S3");
+  pairs = List[string]();
+  fp(ref pairs, "csrf", token);
+  fp(ref pairs, "item_id", str(item_id));
+  fp(ref pairs, "locale", "en");
+  fp(ref pairs, "role", "supplement");
+  fp(ref pairs, "asset_key", pre_key);
+  fp(ref pairs, "mime", "application/epub+zip");
+  fp(ref pairs, "kind", "epub");
+  fp(ref pairs, "visibility", "public");
+  fp(ref pairs, "language", "en");
+  fp(ref pairs, "filename", "book.epub");
+  fp(ref pairs, "license", "CC-BY-SA");
+  fp(ref pairs, "alt", "EPUB edition");
+  fp(ref pairs, "bytes", str(len(epub)));
+  fp(ref pairs, "sha256", epub_sha);
+  ctx = make_ctx("POST", "/admin/library/asset/complete", form_of(ref pairs),
+      user_id, registry, grants);
+  rep = library_handle("library.asset.complete", ctx, conn, true, true, token,
+      token_hash, user_id, 1);
+  expect_status(rep, 303, "library asset complete upload");
+  let lasset_count = 0;
+  check(query_int(conn,
+      "SELECT count(*) FROM seedpress_library_item_assets WHERE item_id = " +
+      str(item_id) + " AND tenant_id = seedpress_tenant_id()",
+      ref lasset_count) && lasset_count == 2, "two library assets attached");
 
   // Publish must be blocked before an approving review exists.
   pairs = List[string]();
@@ -510,6 +573,47 @@ fn main() {
       "SELECT count(*) FROM seedpress_lms_lesson_assets WHERE lesson_id = " +
       str(lesson_id) + " AND tenant_id = seedpress_tenant_id()",
       ref media_count) && media_count == 1, "lesson asset row");
+
+  // Direct-to-S3 LMS media upload intent + completion.
+  pairs = List[string]();
+  fp(ref pairs, "csrf", token);
+  fp(ref pairs, "mime", "image/png");
+  ctx = make_ctx("POST", "/admin/lms/asset/presign", form_of(ref pairs),
+      user_id, registry, grants);
+  rep = lms_handle("lms.asset.presign", ctx, conn, true, true, token,
+      token_hash, user_id, 1);
+  expect_status(rep, 200, "lms asset presign");
+  let lpre_key = json_string_field(rep.body, "asset_key");
+  let lpre_s3 = json_string_field(rep.body, "s3_key");
+  check(len(lpre_key) > 0 && len(lpre_s3) > 0, "lms presign keys");
+  let png = "PNGDATA";
+  let png_sha = text_hex_encode_string(sha256(bytes(png)));
+  let lput_err = "";
+  check(s3_put(ref s3cfg, lpre_s3, bytes(png), "image/png", ref lput_err),
+      "client PUT PNG to fake S3");
+  pairs = List[string]();
+  fp(ref pairs, "csrf", token);
+  fp(ref pairs, "lesson_id", str(lesson_id));
+  fp(ref pairs, "role", "image");
+  fp(ref pairs, "asset_key", lpre_key);
+  fp(ref pairs, "mime", "image/png");
+  fp(ref pairs, "kind", "image");
+  fp(ref pairs, "visibility", "public");
+  fp(ref pairs, "language", "en");
+  fp(ref pairs, "filename", "lesson.png");
+  fp(ref pairs, "license", "CC-BY");
+  fp(ref pairs, "alt", "Lesson image");
+  fp(ref pairs, "bytes", str(len(png)));
+  fp(ref pairs, "sha256", png_sha);
+  ctx = make_ctx("POST", "/admin/lms/asset/complete", form_of(ref pairs),
+      user_id, registry, grants);
+  rep = lms_handle("lms.asset.complete", ctx, conn, true, true, token,
+      token_hash, user_id, 1);
+  expect_status(rep, 303, "lms asset complete upload");
+  check(query_int(conn,
+      "SELECT count(*) FROM seedpress_lms_lesson_assets WHERE lesson_id = " +
+      str(lesson_id) + " AND tenant_id = seedpress_tenant_id()",
+      ref media_count) && media_count == 2, "two lesson assets attached");
 
   // Reviews and publish for course + lesson.
   pairs = List[string]();

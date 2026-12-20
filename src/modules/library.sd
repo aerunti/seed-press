@@ -46,6 +46,10 @@ pub fn library_module_register(ref registry: WebModuleRegistry) -> bool {
      !web_framework_registry_route_add(ref registry, "library", "POST",
       "/admin/library/asset", "library.asset.upload", "library.manage") ||
      !web_framework_registry_route_add(ref registry, "library", "POST",
+      "/admin/library/asset/presign", "library.asset.presign", "library.manage") ||
+     !web_framework_registry_route_add(ref registry, "library", "POST",
+      "/admin/library/asset/complete", "library.asset.complete", "library.manage") ||
+     !web_framework_registry_route_add(ref registry, "library", "POST",
       "/admin/library/review", "library.review.save", "library.publish") ||
      !web_framework_registry_route_add(ref registry, "library", "POST",
       "/admin/library/publish", "library.item.publish", "library.publish") {
@@ -104,8 +108,10 @@ pub fn library_handler_known(handler: string) -> bool {
       handler == "library.read" || handler == "library.chapter" ||
       handler == "library.download" || handler == "library.admin" ||
       handler == "library.item.save" || handler == "library.chapter.save" ||
-      handler == "library.asset.upload" || handler == "library.review.save" ||
-      handler == "library.item.publish";
+      handler == "library.asset.upload" ||
+      handler == "library.asset.presign" ||
+      handler == "library.asset.complete" ||
+      handler == "library.review.save" || handler == "library.item.publish";
 }
 
 fn library_kind_valid(kind: string) -> bool {
@@ -541,7 +547,8 @@ fn library_admin_page(conn: int, csrf: string, error: string) -> ContentReply {
       "<label>License <input name=\"license\" maxlength=\"200\"></label>" +
       "<label>Alt text <input name=\"alt\" maxlength=\"300\"></label>" +
       "<label>File hex <textarea name=\"filedata\" required></textarea></label>" +
-      "<button class=\"btn\" type=\"submit\">Upload to S3</button></form></div>";
+      "<button class=\"btn\" type=\"submit\">Upload to S3</button></form>" +
+      "<p class=\"muted\">Large files: POST /admin/library/asset/presign (csrf, mime) to get asset_key/s3_key/upload_url, PUT bytes to upload_url with the same Content-Type, then POST /admin/library/asset/complete with asset_key, bytes, sha256 and metadata.</p></div>";
   inner = inner + "<div class=\"surface\"><h2>Record review</h2>" +
       "<form method=\"post\" action=\"/admin/library/review\">" +
       "<input type=\"hidden\" name=\"csrf\" value=\"" + html_escape(csrf) + "\">" +
@@ -844,6 +851,94 @@ fn library_admin_publish(context: WebRequestContext, conn: int,
   return content_redirect("/admin/library");
 }
 
+fn library_admin_asset_presign(context: WebRequestContext, conn: int,
+    have_csrf: bool, csrf: string, csrf_hash: string, user_id: int) -> ContentReply {
+  let submitted = ""; let mime = "";
+  if !content_post_csrf(context, have_csrf, csrf, csrf_hash, ref submitted) {
+    return content_text(403, "Forbidden", "Invalid request");
+  }
+  if !content_required_field(context.request.body, "mime", ref mime) ||
+     len(mime) == 0 || len(mime) > 127 {
+    return content_text(422, "Unprocessable Entity", "Invalid mime");
+  }
+  let asset_key = ""; let s3_key = ""; let err = "";
+  if !content_asset_new_key(ref asset_key, ref s3_key, ref err) {
+    return content_text(503, "Service Unavailable", "S3 unavailable: " + err);
+  }
+  let url = "";
+  if !content_asset_presign_put(s3_key, mime, 900, ref url, ref err) {
+    return content_text(503, "Service Unavailable", "S3 presign failed: " + err);
+  }
+  let body = "{\"asset_key\":\"" + asset_key + "\",\"s3_key\":\"" +
+      s3_key + "\",\"upload_url\":\"" + url + "\",\"expires\":900}";
+  return content_reply(200, "OK", "application/json; charset=utf-8", body);
+}
+
+fn library_admin_asset_complete(context: WebRequestContext, conn: int,
+    have_csrf: bool, csrf: string, csrf_hash: string, user_id: int) -> ContentReply {
+  let form = context.request.body;
+  let submitted = ""; let raw_item = ""; let locale = ""; let role = "";
+  let asset_key = ""; let mime = ""; let kind = ""; let visibility = "";
+  let language = ""; let filename = ""; let license = ""; let alt = "";
+  let raw_bytes = ""; let sha256_hex = "";
+  if !content_post_csrf(context, have_csrf, csrf, csrf_hash, ref submitted) {
+    return content_text(403, "Forbidden", "Invalid request");
+  }
+  if !content_required_field(form, "item_id", ref raw_item) ||
+     !content_optional_field(form, "locale", ref locale) ||
+     !content_required_field(form, "role", ref role) ||
+     !content_required_field(form, "asset_key", ref asset_key) ||
+     !content_required_field(form, "mime", ref mime) ||
+     !content_required_field(form, "kind", ref kind) ||
+     !content_required_field(form, "visibility", ref visibility) ||
+     !content_optional_field(form, "language", ref language) ||
+     !content_optional_field(form, "filename", ref filename) ||
+     !content_optional_field(form, "license", ref license) ||
+     !content_optional_field(form, "alt", ref alt) ||
+     !content_required_field(form, "bytes", ref raw_bytes) ||
+     !content_required_field(form, "sha256", ref sha256_hex) {
+    return library_admin_fail(conn, csrf, "Invalid complete upload fields");
+  }
+  let item_id = 0; let bytes_count = 0;
+  let bad = false;
+  if !content_parse_id(raw_item, ref item_id) || item_id <= 0 { bad = true; }
+  if !content_key_valid(asset_key) { bad = true; }
+  if len(locale) > 0 && !content_locale_valid(locale) { bad = true; }
+  if !(role == "download" || role == "cover" || role == "chapter_image" ||
+       role == "supplement") { bad = true; }
+  if !content_parse_int(raw_bytes, ref bytes_count) || bytes_count <= 0 { bad = true; }
+  if bad { return library_admin_fail(conn, csrf, "Invalid complete upload validation"); }
+  let ip = List[DbValue]();
+  push(ref ip, db_int(item_id));
+  let item_ok = pgf_run(conn,
+      "SELECT id FROM seedpress_library_items WHERE id = $1 AND tenant_id = seedpress_tenant_id() LIMIT 1",
+      ip);
+  if !db_result_ok(ref item_ok) || db_result_row_count(ref item_ok) != 1 {
+    return library_admin_fail(conn, csrf, "Item not found");
+  }
+  let tid = content_current_tenant_id(conn);
+  let asset_id = 0; let err = "";
+  if !content_asset_register_uploaded(conn, tid, asset_key, mime, kind,
+      language, visibility, filename, alt, license, bytes_count, sha256_hex,
+      user_id, ref asset_id, ref err) {
+    return library_admin_fail(conn, csrf, "Upload registration failed: " + err);
+  }
+  let now = time_now_seconds();
+  let params = List[DbValue]();
+  push(ref params, db_int(item_id)); push(ref params, db_int(asset_id));
+  push(ref params, db_text(locale)); push(ref params, db_text(role));
+  push(ref params, db_int(now));
+  let result = pgf_run(conn,
+      "INSERT INTO seedpress_library_item_assets (tenant_id, item_id, asset_id, locale, role, order_index, created_at) VALUES (seedpress_tenant_id(), $1, $2, $3, $4, 0, $5)",
+      params);
+  if !db_result_ok(ref result) {
+    return library_admin_fail(conn, csrf, "Could not attach uploaded asset");
+  }
+  let _audit = platform_audit(conn, user_id, tid, tid, "library.asset.complete",
+      "library_item", item_id, role + ":" + asset_key);
+  return content_redirect("/admin/library");
+}
+
 pub fn library_handle(handler: string, context: WebRequestContext,
     conn: int, signed_in: bool, have_csrf: bool, csrf: string,
     csrf_hash: string, user_id: int, tenant_id: int) -> ContentReply {
@@ -884,6 +979,14 @@ pub fn library_handle(handler: string, context: WebRequestContext,
   }
   if handler == "library.asset.upload" {
     return library_admin_asset_upload(context, conn, have_csrf, csrf,
+        csrf_hash, user_id);
+  }
+  if handler == "library.asset.presign" {
+    return library_admin_asset_presign(context, conn, have_csrf, csrf,
+        csrf_hash, user_id);
+  }
+  if handler == "library.asset.complete" {
+    return library_admin_asset_complete(context, conn, have_csrf, csrf,
         csrf_hash, user_id);
   }
   if handler == "library.review.save" {

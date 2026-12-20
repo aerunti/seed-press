@@ -310,10 +310,12 @@ fn content_amz_dates(epoch_sec: int, ref amzdate: string,
   datestamp = str(dt.year) + content_two(dt.month) + content_two(dt.day);
 }
 
-// AWS SigV4 presigned GET URL for an asset stored under S3-compatible bucket.
-// Returns "" when S3 configuration is missing or invalid.
-pub fn content_asset_presigned_url(s3_key: string, expires_sec: int) -> string {
+// AWS SigV4 presigned URL (GET or PUT) for an asset under S3-compatible
+// storage. Returns "" when S3 configuration is missing or invalid.
+fn content_presign(method: string, s3_key: string, mime: string,
+    expires_sec: int) -> string {
   if len(s3_key) == 0 || expires_sec <= 0 || expires_sec > 604800 { return ""; }
+  if method != "GET" && method != "PUT" { return ""; }
   let cfg = S3Config { endpoint: "", region: "", bucket: "", access_key: "",
       secret_key: "", path_style: false, tls_on: 0, ca_pem: "" };
   let prefix = "";
@@ -334,18 +336,154 @@ pub fn content_asset_presigned_url(s3_key: string, expires_sec: int) -> string {
   content_amz_dates(now_sec, ref amzdate, ref datestamp);
   let scope = datestamp + "/" + cfg.region + "/s3/aws4_request";
   let credential = cfg.access_key + "/" + scope;
+  let signed = "host";
+  let signed_query = "host";
+  let canon_headers = "host:" + host_header + "\n";
+  if method == "PUT" && len(mime) > 0 {
+    signed = "content-type;host";
+    signed_query = content_uri_encode("content-type;host", false);
+    canon_headers = "content-type:" + content_trim(mime) + "\nhost:" +
+        host_header + "\n";
+  }
   let q = "X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=" +
       content_uri_encode(credential, false) + "&X-Amz-Date=" + amzdate +
-      "&X-Amz-Expires=" + str(expires_sec) + "&X-Amz-SignedHeaders=host";
-  let canon_headers = "host:" + host_header + "\n";
-  let canon_req = "GET\n" + uri_path + "\n" + q + "\n" + canon_headers +
-      "\nhost\nUNSIGNED-PAYLOAD";
+      "&X-Amz-Expires=" + str(expires_sec) + "&X-Amz-SignedHeaders=" +
+      signed_query;
+  let canon_req = method + "\n" + uri_path + "\n" + q + "\n" +
+      canon_headers + "\n" + signed + "\nUNSIGNED-PAYLOAD";
   let string_to_sign = "AWS4-HMAC-SHA256\n" + amzdate + "\n" + scope + "\n" +
       text_hex_encode_string(sha256(bytes(canon_req)));
   let key = s3_signing_key(cfg.secret_key, datestamp, cfg.region, "s3");
   let sig = text_hex_encode_string(hmac_sha256(key, bytes(string_to_sign)));
   return scheme + "://" + host_header + uri_path + "?" + q +
       "&X-Amz-Signature=" + sig;
+}
+
+pub fn content_asset_presigned_url(s3_key: string, expires_sec: int) -> string {
+  return content_presign("GET", s3_key, "", expires_sec);
+}
+
+pub fn content_asset_new_key(ref asset_key: string, ref s3_key: string,
+    ref err: string) -> bool {
+  asset_key = ""; s3_key = ""; err = "";
+  let cfg = S3Config { endpoint: "", region: "", bucket: "", access_key: "",
+      secret_key: "", path_style: false, tls_on: 0, ca_pem: "" };
+  let prefix = "";
+  if !content_s3_config(ref cfg, ref prefix, ref err) { return false; }
+  let token = "";
+  match web_auth_token_new() {
+    Result.Ok(v) => { token = v; }
+    Result.Err(e) => { err = "asset token failed"; return false; }
+  }
+  asset_key = token[0..32];
+  s3_key = prefix + "content-" + asset_key;
+  return true;
+}
+
+pub fn content_asset_presign_put(s3_key: string, mime: string,
+    expires_sec: int, ref url: string, ref err: string) -> bool {
+  url = ""; err = "";
+  if len(mime) == 0 || len(mime) > 127 {
+    err = "invalid mime"; return false;
+  }
+  let mi = 0;
+  while mi < len(mime) {
+    if byte_at(mime, mi) < 32 || byte_at(mime, mi) > 126 {
+      err = "invalid mime"; return false;
+    }
+    mi = mi + 1;
+  }
+  url = content_presign("PUT", s3_key, mime, expires_sec);
+  if len(url) == 0 { err = "S3 storage unavailable"; return false; }
+  return true;
+}
+
+fn content_asset_meta_valid(mime: string, kind: string, language: string,
+    visibility: string, original_name: string) -> bool {
+  if len(mime) == 0 || len(mime) > 127 || len(kind) == 0 ||
+     !content_kind_valid(kind) || !content_visibility_valid(visibility) {
+    return false;
+  }
+  if len(language) > 0 && !content_locale_valid(language) { return false; }
+  let mi = 0;
+  while mi < len(mime) {
+    if byte_at(mime, mi) < 32 || byte_at(mime, mi) > 126 { return false; }
+    mi = mi + 1;
+  }
+  let ni = 0;
+  while ni < len(original_name) {
+    if byte_at(original_name, ni) < 32 || byte_at(original_name, ni) > 126 {
+      return false;
+    }
+    ni = ni + 1;
+  }
+  return true;
+}
+
+fn content_hex64_valid(text: string) -> bool {
+  if len(text) != 64 { return false; }
+  let i = 0;
+  while i < len(text) {
+    let c = byte_at(text, i);
+    if !((c >= 48 && c <= 57) || (c >= 97 && c <= 102)) { return false; }
+    i = i + 1;
+  }
+  return true;
+}
+
+// Registers an asset whose bytes were uploaded directly to S3 using a
+// presigned PUT URL. Verifies the object exists (HEAD) and stores client
+// metadata/checksum; the caller must have authenticated the admin request.
+pub fn content_asset_register_uploaded(conn: int, tenant_id: int,
+    asset_key: string, mime: string, kind: string, language: string,
+    visibility: string, original_name: string, alt_text: string,
+    license: string, bytes_count: int, sha256_hex: string, created_by: int,
+    ref asset_id: int, ref err: string) -> bool {
+  asset_id = 0; err = "";
+  if conn == 0 || tenant_id <= 0 || !content_key_valid(asset_key) ||
+     bytes_count <= 0 || !content_hex64_valid(sha256_hex) {
+    err = "invalid uploaded asset metadata"; return false;
+  }
+  if !content_asset_meta_valid(mime, kind, language, visibility,
+      original_name) {
+    err = "invalid asset metadata"; return false;
+  }
+  if len(original_name) > 200 { original_name = original_name[0..200]; }
+  if len(alt_text) > 300 { alt_text = alt_text[0..300]; }
+  if len(license) > 200 { license = license[0..200]; }
+  let cfg = S3Config { endpoint: "", region: "", bucket: "", access_key: "",
+      secret_key: "", path_style: false, tls_on: 0, ca_pem: "" };
+  let prefix = "";
+  if !content_s3_config(ref cfg, ref prefix, ref err) { return false; }
+  let s3_key = prefix + "content-" + asset_key;
+  if !s3_head(ref cfg, s3_key, ref err) {
+    err = "uploaded object not found"; return false;
+  }
+  let now = time_now_seconds();
+  let params = List[DbValue]();
+  push(ref params, db_int(tenant_id));
+  push(ref params, db_text(asset_key));
+  push(ref params, db_text(s3_key));
+  push(ref params, db_text(mime));
+  push(ref params, db_int(bytes_count));
+  push(ref params, db_text(sha256_hex));
+  push(ref params, db_text(original_name));
+  push(ref params, db_text(kind));
+  push(ref params, db_text(language));
+  push(ref params, db_text(visibility));
+  push(ref params, db_text(alt_text));
+  push(ref params, db_text(license));
+  if created_by > 0 { push(ref params, db_int(created_by)); }
+  else { push(ref params, db_null()); }
+  push(ref params, db_int(now));
+  let result = pgf_run(conn,
+      "INSERT INTO seedpress_content_assets (tenant_id, asset_key, s3_key, mime, bytes, sha256, original_name, kind, language, visibility, alt_text, license, created_by, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id",
+      params);
+  if !db_result_ok(ref result) || db_result_row_count(ref result) != 1 {
+    err = "uploaded asset registration failed"; return false;
+  }
+  asset_id = db_as_int(db_result_value(ref result, 0, 0));
+  return true;
 }
 
 pub fn content_asset_store(conn: int, tenant_id: int, body: bytes, mime: string,

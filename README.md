@@ -213,13 +213,16 @@ prerequisite for the `seed-lang.com` portal:
   item/chapter reader, PDF/EPUB/other S3 assets, downloads metric, locales,
   version lines and review-gated publication; `/library`, item/read/chapter/
   download pages and `/admin/library` with item/chapter/asset/review/publish
-  routes. Seed Book/SeedPress Book are ordinary `book` items.
+  routes. Large files use presigned PUT (`/admin/library/asset/presign` then
+  `/admin/library/asset/complete`). Seed Book/SeedPress Book are ordinary
+  `book` items.
 - **`lms`** (`src/modules/lms.sd`, optional per tenant): text-first courses and
   lessons (`body_markdown` required), optional S3 media, single-choice quizzes,
   enrollment/progress and **free verifiable certificates** (public code,
   revocable, PDF in S3); `/learn`, course/lesson/dashboard, quiz submit,
-  `/certificates/:code` and `/admin/lms` authoring/routes; no cohorts/classes
-  or playground.
+  `/certificates/:code` and `/admin/lms` authoring/routes (presigned PUT
+  upload for large media via `/admin/lms/asset/presign` + `complete`); no
+  cohorts/classes or playground.
 
 Details/limitations: [`docs/LIBRARY-LMS-PLAN.md`](docs/LIBRARY-LMS-PLAN.md);
 reviewer prompt/SLA: [`docs/REVIEWER-AGENT-PROMPT.md`](docs/REVIEWER-AGENT-PROMPT.md);
@@ -378,10 +381,10 @@ while running need an admin action or restart).
   registered for `/pt-br` and `/en`; adding a new locale requires catalog +
   route wiring.
 - Generic `library` and `lms` modules are implemented at MVP scope; limitations
-  are listed in [`docs/LIBRARY-LMS-PLAN.md`](docs/LIBRARY-LMS-PLAN.md) (small
-  hex admin uploads pending direct-to-S3 presigned/multipart, reviewer agent
-  runner not wired, no learning paths/cohorts/playground, minimal certificate
-  PDF, no editions table/AV scan).
+  are listed in [`docs/LIBRARY-LMS-PLAN.md`](docs/LIBRARY-LMS-PLAN.md)
+  (multipart/server-side re-verification for very large uploads, reviewer
+  agent runner not wired, no learning paths/cohorts/playground, minimal
+  certificate PDF, no editions table/AV scan).
 
 ## Documentation
 

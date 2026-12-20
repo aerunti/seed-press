@@ -58,9 +58,13 @@ Implemented and verified (tools/content-test.sd, plus platform-test/smoke):
 
 Known MVP limitations to finish in F0/F1/F2 follow-ups:
 
-- Admin uploads use a bounded hex form (small files); direct-to-S3 presigned
-  PUT/multipart upload, large-video workflow and checksum verification after
-  client upload are not wired yet (presigned GET serving works).
+- Admin uploads support bounded hex form (small files) **and** direct-to-S3
+  presigned PUT + completion (`/admin/library/asset/presign|complete`,
+  `/admin/lms/asset/presign|complete`): server issues a short-lived SigV4 PUT
+  URL, verifies the object exists via S3 HEAD, and stores client-provided
+  size/SHA-256; multipart upload, server-side checksum re-verification for
+  large objects and media transcoding/HLS remain follow-ups. Presigned GET
+  serving works.
 - Reviewer agent runner/LLM call queue is not wired; `seedpress_content_reviews`
   stores review verdicts through the admin endpoints/helper (prompt/SLA in
   `docs/REVIEWER-AGENT-PROMPT.md`) and enforces the approval gate.
@@ -469,8 +473,8 @@ to calibrate after the first pilot month.
 ## 8. Open decisions / risks
 
 - Exact S3 presigned implementation in Seed's pure HTTP client (query signing,
-  expiry, streaming proxy fallback) must be validated with MinIO/AWS before F1
-  acceptance.
+  expiry, PUT completion, streaming proxy fallback) must be validated with
+  MinIO/AWS before production claims (fake S3 covers flow structure).
 - PDF/EPUB generation and metadata tooling (external dependency vs pure
   library) and whether generated PDFs are stored immutably in S3.
 - Video processing (transcoding, HLS/DASH vs progressive MP4 with Range) and

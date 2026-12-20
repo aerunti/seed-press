@@ -927,9 +927,12 @@ F3 content pipeline and F4 portal remain pending. Full plan/limitations:
   creator; `content_asset_store` requires `SEEDPRESS_MEDIA_STORAGE=s3` and
   valid S3 config (fail closed), validates metadata/hex data, writes via
   `s3_put`, inserts metadata, cleans up on failure; presigned GET redirect uses
-  SigV4 query signing (short TTL). Admin uploads are bounded hex form uploads
-  for now; direct-to-S3 presigned PUT/multipart for large video remains a
-  follow-up limitation.
+  SigV4 query signing (short TTL). Admin uploads support bounded hex form
+  uploads plus direct-to-S3 presigned PUT with completion
+  (`/admin/library/asset/presign|complete`, `/admin/lms/asset/presign|complete`):
+  server issues SigV4 PUT URL, checks S3 HEAD and stores client size/SHA-256;
+  multipart upload, server-side large-object checksum verification and media
+  transcoding remain follow-ups.
 - **Editorial review gate:** `seedpress_content_reviews` stores content
   type/id, locale, content hash, prompt/model, gates JSON, verdict, findings,
   needs_human, summary, duration, reviewed_at/by. `content_review_approved`
@@ -944,7 +947,7 @@ F3 content pipeline and F4 portal remain pending. Full plan/limitations:
   `library.read/manage/publish`; public `/library`, `/library/:slug`,
   `/library/:slug/read`, `/library/:slug/chapter/:chapter`,
   `/library/:slug/download/:asset`; admin `/admin/library`,
-  `/admin/library/item|chapter|asset|review|publish`; locales
+  `/admin/library/item|chapter|asset|asset/presign|asset/complete|review|publish`; locales
   en/pt-BR/es/zh-Hans (fallback en), version lines `0.x`/`1.x`. Seed
   Book/SeedPress Book are ordinary book items. No separate editions table yet.
 - **`lms`:** tables `seedpress_lms_courses`, `_course_locales`, `_sections`,
@@ -954,7 +957,7 @@ F3 content pipeline and F4 portal remain pending. Full plan/limitations:
   `lms.read/learn/author/admin`; public/learner `/learn`, `/learn/:course`,
   `/learn/:course/:lesson`, POST enroll/complete/quiz submit,
   `/learn/dashboard`, `/certificates/:code`; admin `/admin/lms`,
-  `/admin/lms/course|section|lesson|quiz|question|asset|review|publish|certificate/revoke`.
+  `/admin/lms/course|section|lesson|quiz|question|asset|asset/presign|asset/complete|review|publish|certificate/revoke`.
   Lessons require non-empty Markdown text before publish; quizzes are
   single-choice with recorded attempts/passing score; completion requires all
   published lessons complete and all published quizzes passed; certificates

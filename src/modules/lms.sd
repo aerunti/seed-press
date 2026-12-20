@@ -61,6 +61,10 @@ pub fn lms_module_register(ref registry: WebModuleRegistry) -> bool {
      !web_framework_registry_route_add(ref registry, "lms", "POST",
       "/admin/lms/asset", "lms.asset.upload", "lms.admin") ||
      !web_framework_registry_route_add(ref registry, "lms", "POST",
+      "/admin/lms/asset/presign", "lms.asset.presign", "lms.admin") ||
+     !web_framework_registry_route_add(ref registry, "lms", "POST",
+      "/admin/lms/asset/complete", "lms.asset.complete", "lms.admin") ||
+     !web_framework_registry_route_add(ref registry, "lms", "POST",
       "/admin/lms/review", "lms.review.save", "lms.admin") ||
      !web_framework_registry_route_add(ref registry, "lms", "POST",
       "/admin/lms/publish", "lms.publish", "lms.admin") ||
@@ -143,7 +147,8 @@ pub fn lms_handler_known(handler: string) -> bool {
       handler == "lms.admin" || handler == "lms.course.save" ||
       handler == "lms.section.save" || handler == "lms.lesson.save" ||
       handler == "lms.quiz.save" || handler == "lms.question.save" ||
-      handler == "lms.asset.upload" || handler == "lms.review.save" ||
+      handler == "lms.asset.upload" || handler == "lms.asset.presign" ||
+      handler == "lms.asset.complete" || handler == "lms.review.save" ||
       handler == "lms.publish" || handler == "lms.certificate.revoke";
 }
 
@@ -1218,7 +1223,8 @@ fn lms_admin_page(conn: int, csrf: string, error: string) -> ContentReply {
       "<label>License <input name=\"license\" maxlength=\"200\"></label>" +
       "<label>Alt text <input name=\"alt\" maxlength=\"300\"></label>" +
       "<label>File hex <textarea name=\"filedata\" required></textarea></label>" +
-      "<button class=\"btn\" type=\"submit\">Upload to S3</button></form></div>";
+      "<button class=\"btn\" type=\"submit\">Upload to S3</button></form>" +
+      "<p class=\"muted\">Large video/files: POST /admin/lms/asset/presign (csrf, mime) to get asset_key/s3_key/upload_url, PUT bytes to upload_url with the same Content-Type, then POST /admin/lms/asset/complete with lesson_id, asset_key, bytes, sha256 and metadata.</p></div>";
   inner = inner + "<div class=\"surface\"><h2>Record review</h2>" +
       "<form method=\"post\" action=\"/admin/lms/review\">" +
       "<input type=\"hidden\" name=\"csrf\" value=\"" + html_escape(csrf) + "\">" +
@@ -1247,6 +1253,11 @@ fn lms_admin_page(conn: int, csrf: string, error: string) -> ContentReply {
   return content_html(200, "OK", content_page("Admin LMS", inner));
 }
 
+fn lms_admin_fail(conn: int, csrf: string, msg: string) -> ContentReply {
+  let page = lms_admin_page(conn, csrf, msg);
+  return content_html(422, "Unprocessable Entity", page.body);
+}
+
 fn lms_admin_course_save(context: WebRequestContext, conn: int,
     have_csrf: bool, csrf: string, csrf_hash: string, user_id: int) -> ContentReply {
   let form = context.request.body;
@@ -1270,7 +1281,7 @@ fn lms_admin_course_save(context: WebRequestContext, conn: int,
      !content_required_field(form, "title", ref title) ||
      !content_optional_field(form, "summary", ref summary) ||
      !content_optional_field(form, "description", ref desc) {
-    return lms_admin_page(conn, csrf, "Invalid course fields");
+    return lms_admin_fail(conn, csrf, "Invalid course fields");
   }
   let id = 0; let cert_enabled = 0; let min_score = 0;
   if !content_parse_id(raw_id, ref id) || !content_slug_valid(slug) ||
@@ -1280,7 +1291,7 @@ fn lms_admin_course_save(context: WebRequestContext, conn: int,
      !content_locale_valid(locale) || len(title) == 0 || len(title) > 300 ||
      len(tags) > 300 || len(prereq) > 500 || len(release) > 80 ||
      len(summary) > 2000 || len(desc) > 200000 {
-    return lms_admin_page(conn, csrf, "Invalid course validation");
+    return lms_admin_fail(conn, csrf, "Invalid course validation");
   }
   if raw_cert == "1" { cert_enabled = 1; }
   let now = time_now_seconds();
@@ -1297,7 +1308,7 @@ fn lms_admin_course_save(context: WebRequestContext, conn: int,
         "INSERT INTO seedpress_lms_courses (tenant_id, slug, level, tags, prerequisites, version_line, updated_for_release, certificate_enabled, certificate_min_score, created_by, created_at, updated_at) VALUES (seedpress_tenant_id(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id",
         params);
     if !db_result_ok(ref result) || db_result_row_count(ref result) != 1 {
-      return lms_admin_page(conn, csrf, "Could not create course (slug may exist)");
+      return lms_admin_fail(conn, csrf, "Could not create course (slug may exist)");
     }
     course_id = db_as_int(db_result_value(ref result, 0, 0));
   } else {
@@ -1311,7 +1322,7 @@ fn lms_admin_course_save(context: WebRequestContext, conn: int,
         "UPDATE seedpress_lms_courses SET slug = $1, level = $2, tags = $3, prerequisites = $4, version_line = $5, updated_for_release = $6, certificate_enabled = $7, certificate_min_score = $8, updated_at = $9 WHERE id = $10 AND tenant_id = seedpress_tenant_id() RETURNING id",
         params);
     if !db_result_ok(ref result) || db_result_row_count(ref result) != 1 {
-      return lms_admin_page(conn, csrf, "Course not found or duplicate slug");
+      return lms_admin_fail(conn, csrf, "Course not found or duplicate slug");
     }
   }
   let lp = List[DbValue]();
@@ -1323,7 +1334,7 @@ fn lms_admin_course_save(context: WebRequestContext, conn: int,
       "INSERT INTO seedpress_lms_course_locales (course_id, tenant_id, locale, title, summary, description, meta_title, meta_description, status, updated_at) VALUES ($1, seedpress_tenant_id(), $2, $3, $4, $5, $6, $7, 'draft', $8) ON CONFLICT (course_id, locale) DO UPDATE SET title = EXCLUDED.title, summary = EXCLUDED.summary, description = EXCLUDED.description, meta_title = EXCLUDED.meta_title, meta_description = EXCLUDED.meta_description, updated_at = EXCLUDED.updated_at",
       lp);
   if !db_result_ok(ref lr) {
-    return lms_admin_page(conn, csrf, "Could not save course locale");
+    return lms_admin_fail(conn, csrf, "Could not save course locale");
   }
   let tid = content_current_tenant_id(conn);
   let _audit = platform_audit(conn, user_id, tid, tid, "lms.course.save",
@@ -1341,13 +1352,13 @@ fn lms_admin_section_save(context: WebRequestContext, conn: int,
   if !content_required_field(form, "course_id", ref raw_course) ||
      !content_required_field(form, "title", ref title) ||
      !content_required_field(form, "order_index", ref raw_order) {
-    return lms_admin_page(conn, csrf, "Invalid section fields");
+    return lms_admin_fail(conn, csrf, "Invalid section fields");
   }
   let course_id = 0; let order_index = 0;
   if !content_parse_id(raw_course, ref course_id) || course_id <= 0 ||
      len(title) == 0 || len(title) > 300 ||
      !content_parse_int(raw_order, ref order_index) || order_index < 0 {
-    return lms_admin_page(conn, csrf, "Invalid section validation");
+    return lms_admin_fail(conn, csrf, "Invalid section validation");
   }
   let now = time_now_seconds();
   let params = List[DbValue]();
@@ -1357,7 +1368,7 @@ fn lms_admin_section_save(context: WebRequestContext, conn: int,
       "INSERT INTO seedpress_lms_sections (tenant_id, course_id, title, order_index, created_at) SELECT seedpress_tenant_id(), c.id, $2, $3, $4 FROM seedpress_lms_courses c WHERE c.id = $1 AND c.tenant_id = seedpress_tenant_id()",
       params);
   if !db_result_ok(ref result) {
-    return lms_admin_page(conn, csrf, "Could not save section");
+    return lms_admin_fail(conn, csrf, "Could not save section");
   }
   let tid = content_current_tenant_id(conn);
   let _audit = platform_audit(conn, user_id, tid, tid, "lms.section.save",
@@ -1385,7 +1396,7 @@ fn lms_admin_lesson_save(context: WebRequestContext, conn: int,
      !content_required_field(form, "title", ref title) ||
      !content_required_field(form, "body", ref body) ||
      !content_optional_field(form, "exercise", ref exercise) {
-    return lms_admin_page(conn, csrf, "Invalid lesson fields");
+    return lms_admin_fail(conn, csrf, "Invalid lesson fields");
   }
   let lesson_id = 0; let course_id = 0; let section_id = 0;
   let order_index = 0; let minutes = 0;
@@ -1398,7 +1409,7 @@ fn lms_admin_lesson_save(context: WebRequestContext, conn: int,
      !content_version_line_valid(line) || !content_locale_valid(locale) ||
      len(title) == 0 || len(title) > 300 || len(body) == 0 ||
      len(body) > 200000 || len(exercise) > 200000 {
-    return lms_admin_page(conn, csrf, "Invalid lesson validation");
+    return lms_admin_fail(conn, csrf, "Invalid lesson validation");
   }
   let now = time_now_seconds();
   let section_db = 0;
@@ -1415,7 +1426,7 @@ fn lms_admin_lesson_save(context: WebRequestContext, conn: int,
         "INSERT INTO seedpress_lms_lessons (tenant_id, course_id, section_id, slug, order_index, estimated_minutes, version_line, status, body_markdown, exercise_markdown, updated_at) SELECT seedpress_tenant_id(), c.id, $2, $3, $4, $5, $6, 'draft', $7, $8, $9 FROM seedpress_lms_courses c WHERE c.id = $1 AND c.tenant_id = seedpress_tenant_id() RETURNING id",
         params);
     if !db_result_ok(ref result) || db_result_row_count(ref result) != 1 {
-      return lms_admin_page(conn, csrf, "Could not create lesson");
+      return lms_admin_fail(conn, csrf, "Could not create lesson");
     }
     lesson_id = db_as_int(db_result_value(ref result, 0, 0));
   } else {
@@ -1430,7 +1441,7 @@ fn lms_admin_lesson_save(context: WebRequestContext, conn: int,
         "UPDATE seedpress_lms_lessons SET course_id = $1, section_id = $2, slug = $3, order_index = $4, estimated_minutes = $5, version_line = $6, body_markdown = $7, exercise_markdown = $8, updated_at = $9 WHERE id = $10 AND tenant_id = seedpress_tenant_id() RETURNING id",
         params);
     if !db_result_ok(ref result) || db_result_row_count(ref result) != 1 {
-      return lms_admin_page(conn, csrf, "Lesson not found");
+      return lms_admin_fail(conn, csrf, "Lesson not found");
     }
   }
   let lp = List[DbValue]();
@@ -1441,7 +1452,7 @@ fn lms_admin_lesson_save(context: WebRequestContext, conn: int,
       "INSERT INTO seedpress_lms_lesson_locales (lesson_id, tenant_id, locale, title, body_markdown, exercise_markdown, status, updated_at) VALUES ($1, seedpress_tenant_id(), $2, $3, $4, $5, 'draft', $6) ON CONFLICT (lesson_id, locale) DO UPDATE SET title = EXCLUDED.title, body_markdown = EXCLUDED.body_markdown, exercise_markdown = EXCLUDED.exercise_markdown, updated_at = EXCLUDED.updated_at",
       lp);
   if !db_result_ok(ref lr) {
-    return lms_admin_page(conn, csrf, "Could not save lesson locale");
+    return lms_admin_fail(conn, csrf, "Could not save lesson locale");
   }
   let tid = content_current_tenant_id(conn);
   let _audit = platform_audit(conn, user_id, tid, tid, "lms.lesson.save",
@@ -1463,7 +1474,7 @@ fn lms_admin_quiz_save(context: WebRequestContext, conn: int,
      !content_required_field(form, "title", ref title) ||
      !content_required_field(form, "passing_score", ref raw_pass) ||
      !content_required_field(form, "max_attempts", ref raw_max) {
-    return lms_admin_page(conn, csrf, "Invalid quiz fields");
+    return lms_admin_fail(conn, csrf, "Invalid quiz fields");
   }
   let quiz_id = 0; let course_id = 0; let lesson_id = 0;
   let passing = 0; let max_attempts = 0;
@@ -1473,7 +1484,7 @@ fn lms_admin_quiz_save(context: WebRequestContext, conn: int,
      len(title) == 0 || len(title) > 300 ||
      !content_parse_int(raw_pass, ref passing) || passing < 0 || passing > 100 ||
      !content_parse_int(raw_max, ref max_attempts) || max_attempts < 0 {
-    return lms_admin_page(conn, csrf, "Invalid quiz validation");
+    return lms_admin_fail(conn, csrf, "Invalid quiz validation");
   }
   let now = time_now_seconds();
   let lesson_db = 0;
@@ -1489,7 +1500,7 @@ fn lms_admin_quiz_save(context: WebRequestContext, conn: int,
         "INSERT INTO seedpress_lms_quizzes (tenant_id, course_id, lesson_id, title, passing_score, max_attempts, status, created_at, updated_at) SELECT seedpress_tenant_id(), c.id, $2, $3, $4, $5, 'published', $6, $7 FROM seedpress_lms_courses c WHERE c.id = $1 AND c.tenant_id = seedpress_tenant_id() RETURNING id",
         params);
     if !db_result_ok(ref result) || db_result_row_count(ref result) != 1 {
-      return lms_admin_page(conn, csrf, "Could not create quiz");
+      return lms_admin_fail(conn, csrf, "Could not create quiz");
     }
     quiz_id = db_as_int(db_result_value(ref result, 0, 0));
   } else {
@@ -1503,7 +1514,7 @@ fn lms_admin_quiz_save(context: WebRequestContext, conn: int,
         "UPDATE seedpress_lms_quizzes SET course_id = $1, lesson_id = $2, title = $3, passing_score = $4, max_attempts = $5, status = 'published', updated_at = $6 WHERE id = $7 AND tenant_id = seedpress_tenant_id() RETURNING id",
         params);
     if !db_result_ok(ref result) || db_result_row_count(ref result) != 1 {
-      return lms_admin_page(conn, csrf, "Quiz not found");
+      return lms_admin_fail(conn, csrf, "Quiz not found");
     }
   }
   let tid = content_current_tenant_id(conn);
@@ -1529,7 +1540,7 @@ fn lms_admin_question_save(context: WebRequestContext, conn: int,
      !content_optional_field(form, "option_d", ref od) ||
      !content_required_field(form, "correct", ref raw_correct) ||
      !content_optional_field(form, "explanation", ref explanation) {
-    return lms_admin_page(conn, csrf, "Invalid question fields");
+    return lms_admin_fail(conn, csrf, "Invalid question fields");
   }
   let quiz_id = 0; let correct = 0;
   if !content_parse_id(raw_quiz, ref quiz_id) || quiz_id <= 0 ||
@@ -1538,7 +1549,7 @@ fn lms_admin_question_save(context: WebRequestContext, conn: int,
      len(oc) > 500 || len(od) > 500 || len(explanation) > 1000 ||
      !content_parse_int(raw_correct, ref correct) || correct < 1 || correct > 4 ||
      (correct > 2 && len(oc) == 0) || (correct > 3 && len(od) == 0) {
-    return lms_admin_page(conn, csrf, "Invalid question validation");
+    return lms_admin_fail(conn, csrf, "Invalid question validation");
   }
   let qp = List[DbValue]();
   push(ref qp, db_int(quiz_id));
@@ -1546,7 +1557,7 @@ fn lms_admin_question_save(context: WebRequestContext, conn: int,
       "SELECT id FROM seedpress_lms_quizzes WHERE id = $1 AND tenant_id = seedpress_tenant_id() LIMIT 1",
       qp);
   if !db_result_ok(ref qp_res) || db_result_row_count(ref qp_res) != 1 {
-    return lms_admin_page(conn, csrf, "Quiz not found");
+    return lms_admin_fail(conn, csrf, "Quiz not found");
   }
   let params = List[DbValue]();
   push(ref params, db_int(quiz_id)); push(ref params, db_text(prompt));
@@ -1555,7 +1566,7 @@ fn lms_admin_question_save(context: WebRequestContext, conn: int,
       "INSERT INTO seedpress_lms_questions (tenant_id, quiz_id, order_index, prompt_markdown, kind, explanation_markdown) VALUES (seedpress_tenant_id(), $1, 0, $2, 'single', $3) RETURNING id",
       params);
   if !db_result_ok(ref ins) || db_result_row_count(ref ins) != 1 {
-    return lms_admin_page(conn, csrf, "Could not create question");
+    return lms_admin_fail(conn, csrf, "Could not create question");
   }
   let qid = db_as_int(db_result_value(ref ins, 0, 0));
   let labels = List[string]();
@@ -1573,7 +1584,7 @@ fn lms_admin_question_save(context: WebRequestContext, conn: int,
         "INSERT INTO seedpress_lms_options (tenant_id, question_id, order_index, label_markdown, is_correct) VALUES (seedpress_tenant_id(), $1, $2, $3, $4)",
         op);
     if !db_result_ok(ref r) {
-      return lms_admin_page(conn, csrf, "Could not create option");
+      return lms_admin_fail(conn, csrf, "Could not create option");
     }
     i = i + 1;
   }
@@ -1602,7 +1613,7 @@ fn lms_admin_asset_upload(context: WebRequestContext, conn: int,
      !content_optional_field(form, "license", ref license) ||
      !content_optional_field(form, "alt", ref alt) ||
      !content_required_field(form, "filedata", ref hex) {
-    return lms_admin_page(conn, csrf, "Invalid asset fields");
+    return lms_admin_fail(conn, csrf, "Invalid asset fields");
   }
   let lesson_id = 0;
   let bad = false;
@@ -1615,26 +1626,26 @@ fn lms_admin_asset_upload(context: WebRequestContext, conn: int,
   if len(language) > 0 && !content_locale_valid(language) { bad = true; }
   if len(mime) == 0 || len(mime) > 127 || len(hex) > 4000000 ||
      len(hex) % 2 != 0 || len(hex) == 0 { bad = true; }
-  if bad { return lms_admin_page(conn, csrf, "Invalid asset validation"); }
+  if bad { return lms_admin_fail(conn, csrf, "Invalid asset validation"); }
   let lp = List[DbValue]();
   push(ref lp, db_int(lesson_id));
   let lr = pgf_run(conn,
       "SELECT id FROM seedpress_lms_lessons WHERE id = $1 AND tenant_id = seedpress_tenant_id() LIMIT 1",
       lp);
   if !db_result_ok(ref lr) || db_result_row_count(ref lr) != 1 {
-    return lms_admin_page(conn, csrf, "Lesson not found");
+    return lms_admin_fail(conn, csrf, "Lesson not found");
   }
   let bytes_count = len(hex) / 2;
   let data = buffer(bytes_count);
   let decoded = 0;
   if !text_hex_decode(hex, ref data, ref decoded) || decoded != bytes_count {
-    return lms_admin_page(conn, csrf, "Invalid hex file data");
+    return lms_admin_fail(conn, csrf, "Invalid hex file data");
   }
   let asset_id = 0; let asset_key = ""; let err = "";
   let tid = content_current_tenant_id(conn);
   if !content_asset_store(conn, tid, data, mime, kind, language, visibility,
       filename, alt, license, user_id, ref asset_id, ref asset_key, ref err) {
-    return lms_admin_page(conn, csrf, "Asset storage failed: " + err);
+    return lms_admin_fail(conn, csrf, "Asset storage failed: " + err);
   }
   let now = time_now_seconds();
   let params = List[DbValue]();
@@ -1645,7 +1656,7 @@ fn lms_admin_asset_upload(context: WebRequestContext, conn: int,
       "INSERT INTO seedpress_lms_lesson_assets (tenant_id, lesson_id, asset_id, role, language, order_index, created_at) VALUES (seedpress_tenant_id(), $1, $2, $3, $4, 0, $5)",
       params);
   if !db_result_ok(ref result) {
-    return lms_admin_page(conn, csrf, "Could not attach asset");
+    return lms_admin_fail(conn, csrf, "Could not attach asset");
   }
   let _audit = platform_audit(conn, user_id, tid, tid, "lms.asset.upload",
       "lms_lesson", lesson_id, role + ":" + asset_key);
@@ -1670,7 +1681,7 @@ fn lms_admin_review_save(context: WebRequestContext, conn: int,
      !content_optional_field(form, "model", ref model) ||
      !content_optional_field(form, "summary", ref summary) ||
      !content_optional_field(form, "findings_json", ref findings) {
-    return lms_admin_page(conn, csrf, "Invalid review fields");
+    return lms_admin_fail(conn, csrf, "Invalid review fields");
   }
   let target_id = 0;
   if !content_parse_id(raw_id, ref target_id) || target_id <= 0 ||
@@ -1679,7 +1690,7 @@ fn lms_admin_review_save(context: WebRequestContext, conn: int,
      !(verdict == "approve" || verdict == "approve_with_changes" ||
        verdict == "reject" || verdict == "needs_human_review") ||
      len(summary) > 2000 || len(findings) > 100000 {
-    return lms_admin_page(conn, csrf, "Invalid review validation");
+    return lms_admin_fail(conn, csrf, "Invalid review validation");
   }
   let hash = "";
   if target_type == "lms_course" {
@@ -1687,14 +1698,14 @@ fn lms_admin_review_save(context: WebRequestContext, conn: int,
   } else {
     hash = lms_lesson_hash(conn, target_id, locale);
   }
-  if len(hash) == 0 { return lms_admin_page(conn, csrf, "Target not found"); }
+  if len(hash) == 0 { return lms_admin_fail(conn, csrf, "Target not found"); }
   let needs_human = 0;
   if verdict == "needs_human_review" { needs_human = 1; }
   let tid = content_current_tenant_id(conn);
   if !content_review_record(conn, tid, target_type, target_id, locale, hash,
       verdict, confidence, summary, needs_human, findings, prompt_version,
       model, 0, user_id) {
-    return lms_admin_page(conn, csrf, "Could not record review");
+    return lms_admin_fail(conn, csrf, "Could not record review");
   }
   let _audit = platform_audit(conn, user_id, tid, tid, "lms.review",
       target_type, target_id, verdict + ":" + locale);
@@ -1711,13 +1722,13 @@ fn lms_admin_publish(context: WebRequestContext, conn: int,
   if !content_required_field(form, "target_type", ref target_type) ||
      !content_required_field(form, "target_id", ref raw_id) ||
      !content_required_field(form, "locale", ref locale) {
-    return lms_admin_page(conn, csrf, "Invalid publish fields");
+    return lms_admin_fail(conn, csrf, "Invalid publish fields");
   }
   let target_id = 0;
   if !content_parse_id(raw_id, ref target_id) || target_id <= 0 ||
      !(target_type == "lms_course" || target_type == "lms_lesson") ||
      !content_locale_valid(locale) {
-    return lms_admin_page(conn, csrf, "Invalid publish validation");
+    return lms_admin_fail(conn, csrf, "Invalid publish validation");
   }
   let hash = "";
   if target_type == "lms_course" {
@@ -1725,10 +1736,10 @@ fn lms_admin_publish(context: WebRequestContext, conn: int,
   } else {
     hash = lms_lesson_hash(conn, target_id, locale);
   }
-  if len(hash) == 0 { return lms_admin_page(conn, csrf, "Target not found"); }
+  if len(hash) == 0 { return lms_admin_fail(conn, csrf, "Target not found"); }
   let tid = content_current_tenant_id(conn);
   if !content_review_approved(conn, tid, target_type, target_id, locale, hash) {
-    return lms_admin_page(conn, csrf,
+    return lms_admin_fail(conn, csrf,
         "Publication blocked: latest review for this content hash is not approve");
   }
   let now = time_now_seconds();
@@ -1739,7 +1750,7 @@ fn lms_admin_publish(context: WebRequestContext, conn: int,
         "UPDATE seedpress_lms_courses SET status = 'published', updated_at = $1 WHERE id = $2 AND tenant_id = seedpress_tenant_id() RETURNING id",
         params);
     if !db_result_ok(ref result) || db_result_row_count(ref result) != 1 {
-      return lms_admin_page(conn, csrf, "Publish failed");
+      return lms_admin_fail(conn, csrf, "Publish failed");
     }
     let lp = List[DbValue]();
     push(ref lp, db_int(now)); push(ref lp, db_text(locale)); push(ref lp, db_int(target_id));
@@ -1758,7 +1769,7 @@ fn lms_admin_publish(context: WebRequestContext, conn: int,
       if len(db_as_text(db_result_value(ref ll, 0, 1))) == 0 { missing = true; }
     }
     if missing {
-      return lms_admin_page(conn, csrf, "Lesson text is required before publish");
+      return lms_admin_fail(conn, csrf, "Lesson text is required before publish");
     }
     let params = List[DbValue]();
     push(ref params, db_int(now)); push(ref params, db_int(target_id));
@@ -1766,7 +1777,7 @@ fn lms_admin_publish(context: WebRequestContext, conn: int,
         "UPDATE seedpress_lms_lessons SET status = 'published', published_at = $1, updated_at = $1 WHERE id = $2 AND tenant_id = seedpress_tenant_id() RETURNING id",
         params);
     if !db_result_ok(ref result) || db_result_row_count(ref result) != 1 {
-      return lms_admin_page(conn, csrf, "Publish failed");
+      return lms_admin_fail(conn, csrf, "Publish failed");
     }
     let locp = List[DbValue]();
     push(ref locp, db_int(now)); push(ref locp, db_text(locale)); push(ref locp, db_int(target_id));
@@ -1795,6 +1806,95 @@ fn lms_quizzes_publish_after_lesson(conn: int, lesson_id: int) {
       p);
 }
 
+fn lms_admin_asset_presign(context: WebRequestContext, conn: int,
+    have_csrf: bool, csrf: string, csrf_hash: string, user_id: int) -> ContentReply {
+  let submitted = ""; let mime = "";
+  if !content_post_csrf(context, have_csrf, csrf, csrf_hash, ref submitted) {
+    return content_text(403, "Forbidden", "Invalid request");
+  }
+  if !content_required_field(context.request.body, "mime", ref mime) ||
+     len(mime) == 0 || len(mime) > 127 {
+    return content_text(422, "Unprocessable Entity", "Invalid mime");
+  }
+  let asset_key = ""; let s3_key = ""; let err = "";
+  if !content_asset_new_key(ref asset_key, ref s3_key, ref err) {
+    return content_text(503, "Service Unavailable", "S3 unavailable: " + err);
+  }
+  let url = "";
+  if !content_asset_presign_put(s3_key, mime, 900, ref url, ref err) {
+    return content_text(503, "Service Unavailable", "S3 presign failed: " + err);
+  }
+  let body = "{\"asset_key\":\"" + asset_key + "\",\"s3_key\":\"" +
+      s3_key + "\",\"upload_url\":\"" + url + "\",\"expires\":900}";
+  return content_reply(200, "OK", "application/json; charset=utf-8", body);
+}
+
+fn lms_admin_asset_complete(context: WebRequestContext, conn: int,
+    have_csrf: bool, csrf: string, csrf_hash: string, user_id: int) -> ContentReply {
+  let form = context.request.body;
+  let submitted = ""; let raw_lesson = ""; let role = ""; let asset_key = "";
+  let mime = ""; let kind = ""; let visibility = ""; let language = "";
+  let filename = ""; let license = ""; let alt = ""; let raw_bytes = "";
+  let sha256_hex = "";
+  if !content_post_csrf(context, have_csrf, csrf, csrf_hash, ref submitted) {
+    return content_text(403, "Forbidden", "Invalid request");
+  }
+  if !content_required_field(form, "lesson_id", ref raw_lesson) ||
+     !content_required_field(form, "role", ref role) ||
+     !content_required_field(form, "asset_key", ref asset_key) ||
+     !content_required_field(form, "mime", ref mime) ||
+     !content_required_field(form, "kind", ref kind) ||
+     !content_required_field(form, "visibility", ref visibility) ||
+     !content_optional_field(form, "language", ref language) ||
+     !content_optional_field(form, "filename", ref filename) ||
+     !content_optional_field(form, "license", ref license) ||
+     !content_optional_field(form, "alt", ref alt) ||
+     !content_required_field(form, "bytes", ref raw_bytes) ||
+     !content_required_field(form, "sha256", ref sha256_hex) {
+    return lms_admin_fail(conn, csrf, "Invalid complete upload fields");
+  }
+  let lesson_id = 0; let bytes_count = 0;
+  let bad = false;
+  if !content_parse_id(raw_lesson, ref lesson_id) || lesson_id <= 0 { bad = true; }
+  if !content_key_valid(asset_key) { bad = true; }
+  if !(role == "video" || role == "audio" || role == "subtitle" ||
+       role == "transcript" || role == "attachment" || role == "image") {
+    bad = true;
+  }
+  if len(language) > 0 && !content_locale_valid(language) { bad = true; }
+  if !content_parse_int(raw_bytes, ref bytes_count) || bytes_count <= 0 { bad = true; }
+  if bad { return lms_admin_fail(conn, csrf, "Invalid complete upload validation"); }
+  let lp = List[DbValue]();
+  push(ref lp, db_int(lesson_id));
+  let lr = pgf_run(conn,
+      "SELECT id FROM seedpress_lms_lessons WHERE id = $1 AND tenant_id = seedpress_tenant_id() LIMIT 1",
+      lp);
+  if !db_result_ok(ref lr) || db_result_row_count(ref lr) != 1 {
+    return lms_admin_fail(conn, csrf, "Lesson not found");
+  }
+  let tid = content_current_tenant_id(conn);
+  let asset_id = 0; let err = "";
+  if !content_asset_register_uploaded(conn, tid, asset_key, mime, kind,
+      language, visibility, filename, alt, license, bytes_count, sha256_hex,
+      user_id, ref asset_id, ref err) {
+    return lms_admin_fail(conn, csrf, "Upload registration failed: " + err);
+  }
+  let now = time_now_seconds();
+  let params = List[DbValue]();
+  push(ref params, db_int(lesson_id)); push(ref params, db_int(asset_id));
+  push(ref params, db_text(role)); push(ref params, db_text(language));
+  push(ref params, db_int(now));
+  let result = pgf_run(conn,
+      "INSERT INTO seedpress_lms_lesson_assets (tenant_id, lesson_id, asset_id, role, language, order_index, created_at) VALUES (seedpress_tenant_id(), $1, $2, $3, $4, 0, $5)",
+      params);
+  if !db_result_ok(ref result) {
+    return lms_admin_fail(conn, csrf, "Could not attach uploaded asset");
+  }
+  let _audit = platform_audit(conn, user_id, tid, tid, "lms.asset.complete",
+      "lms_lesson", lesson_id, role + ":" + asset_key);
+  return content_redirect("/admin/lms");
+}
+
 fn lms_admin_cert_revoke(context: WebRequestContext, conn: int,
     have_csrf: bool, csrf: string, csrf_hash: string, user_id: int) -> ContentReply {
   let submitted = ""; let code = "";
@@ -1803,7 +1903,7 @@ fn lms_admin_cert_revoke(context: WebRequestContext, conn: int,
   }
   if !content_required_field(context.request.body, "code", ref code) ||
      len(code) == 0 || len(code) > 120 {
-    return lms_admin_page(conn, csrf, "Invalid certificate code");
+    return lms_admin_fail(conn, csrf, "Invalid certificate code");
   }
   let now = time_now_seconds();
   let params = List[DbValue]();
@@ -1812,7 +1912,7 @@ fn lms_admin_cert_revoke(context: WebRequestContext, conn: int,
       "UPDATE seedpress_lms_certificates SET revoked_at = $1 WHERE code = $2 AND tenant_id = seedpress_tenant_id() AND revoked_at = 0 RETURNING id",
       params);
   if !db_result_ok(ref result) || db_result_row_count(ref result) != 1 {
-    return lms_admin_page(conn, csrf, "Certificate not found or already revoked");
+    return lms_admin_fail(conn, csrf, "Certificate not found or already revoked");
   }
   let tid = content_current_tenant_id(conn);
   let _audit = platform_audit(conn, user_id, tid, tid, "lms.certificate.revoke",
@@ -1863,7 +1963,7 @@ pub fn lms_handle(handler: string, context: WebRequestContext, conn: int,
   if !signed_in {
     return content_text(403, "Forbidden", "Login required");
   }
-  if handler == "lms.admin" { return lms_admin_page(conn, csrf, ""); }
+  if handler == "lms.admin" { return content_html(200, "OK", lms_admin_page(conn, csrf, "").body); }
   if handler == "lms.course.save" {
     return lms_admin_course_save(context, conn, have_csrf, csrf, csrf_hash, user_id);
   }
@@ -1881,6 +1981,12 @@ pub fn lms_handle(handler: string, context: WebRequestContext, conn: int,
   }
   if handler == "lms.asset.upload" {
     return lms_admin_asset_upload(context, conn, have_csrf, csrf, csrf_hash, user_id);
+  }
+  if handler == "lms.asset.presign" {
+    return lms_admin_asset_presign(context, conn, have_csrf, csrf, csrf_hash, user_id);
+  }
+  if handler == "lms.asset.complete" {
+    return lms_admin_asset_complete(context, conn, have_csrf, csrf, csrf_hash, user_id);
   }
   if handler == "lms.review.save" {
     return lms_admin_review_save(context, conn, have_csrf, csrf, csrf_hash, user_id);
