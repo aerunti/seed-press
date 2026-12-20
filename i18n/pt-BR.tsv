@@ -630,3 +630,45 @@ res_err_s3_unavailable	S3 indisponível:
 res_err_s3_presign_failed	Falha na pré-assinatura do S3: 
 res_err_storage_failed	Falha ao armazenar o asset: 
 res_err_upload_reg_failed	Falha ao registrar o upload: 
+imp_err_prefix	ERRO 
+imp_err_expected_object	: objeto esperado
+imp_err_invalid_fields	: campos inválidos
+imp_err_json_invalid_prefix	JSON inválido: 
+imp_err_json_root	JSON raiz deve ser um objeto
+imp_err_json_list_suffix	 deve ser uma lista
+imp_err_json_too_many_suffix	 excede 2000 itens
+imp_err_md_type	Markdown inválido: type deve ser post ou page
+imp_err_wxr_unclosed	WXR inválido: <item> sem fechamento
+imp_err_wxr_too_many	WXR inválido: mais de 2000 itens
+imp_err_wxr_no_items	WXR inválido: nenhum <item> encontrado
+imp_ignored_prefix	Ignorado (
+imp_err_item_taxonomies	ERRO item: taxonomias inválidas em 
+imp_page_create	Criar página 
+imp_page_update	Atualizar página 
+imp_page_created	Criada página 
+imp_page_updated	Atualizada página 
+imp_post_create	Criar artigo 
+imp_post_update	Atualizar artigo 
+imp_post_created	Criado artigo 
+imp_post_updated	Atualizado artigo 
+imp_err_page_invalid	ERRO página (slug/título/corpo/URL inválidos): 
+imp_err_page_failed	ERRO página: falha ao gravar 
+imp_err_post_too_many_tax	ERRO artigo (taxonomias demais): 
+imp_err_post_invalid	ERRO artigo (slug/título/resumo/corpo/URL inválidos): 
+imp_err_post_failed	ERRO artigo: falha ao gravar 
+imp_err_post_tax_failed	ERRO artigo: taxonomias não aplicadas em 
+imp_tax_cat_create	Criar/atualizar categoria 
+imp_tax_tag_create	Criar/atualizar tag 
+imp_tax_cat_saved	Categoria salva 
+imp_tax_tag_saved	Tag salva 
+imp_err_tax_cat_invalid	ERRO categoria inválida: 
+imp_err_tax_tag_invalid	ERRO tag inválida: 
+imp_err_tax_cat_save	ERRO categoria não gravada: 
+imp_err_tax_tag_save	ERRO tag não gravada: 
+imp_summary_applied	Importação aplicada (
+imp_summary_dry	Simulação (dry-run, 
+imp_items_written	 item(ns) gravado(s), 
+imp_items_ready	 item(ns) prontos, 
+imp_errors	 erro(s).
+imp_dry_confirm	 Marque 'Confirmar importação' e envie novamente para gravar.
+imp_report_truncated	Relatório truncado (muitos itens).

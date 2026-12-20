@@ -6100,7 +6100,7 @@ fn cms_import_page_record(conn: int, apply: bool, user_id: int,
      len(body) > CMS_BODY_MAX || len(meta_title) > 200 ||
      len(meta_description) > 500 || !cms_asset_url_valid(og_image) {
     err_count = err_count + 1;
-    report = report + "\nERRO página (slug/título/corpo/URL inválidos): " + slug + " — " + title;
+    report = report + "\n" + cms_admin_t(conn, "imp_err_page_invalid") + slug + " — " + title;
     return;
   }
   let existing = List[DbValue]();
@@ -6109,9 +6109,9 @@ fn cms_import_page_record(conn: int, apply: bool, user_id: int,
   let exists = db_result_ok(ref ex) && db_result_row_count(ref ex) == 1;
   if !apply {
     ok_count = ok_count + 1;
-    let verb = "Criar";
-    if exists { verb = "Atualizar"; }
-    report = report + "\n" + verb + " página /pages/" + slug + " — " + title;
+    let verb = cms_admin_t(conn, "imp_page_create");
+    if exists { verb = cms_admin_t(conn, "imp_page_update"); }
+    report = report + "\n" + verb + "/pages/" + slug + " — " + title;
     return;
   }
   let now = time_now_seconds();
@@ -6127,13 +6127,13 @@ fn cms_import_page_record(conn: int, apply: bool, user_id: int,
       p);
   if !db_result_ok(ref r) || db_result_row_count(ref r) != 1 {
     err_count = err_count + 1;
-    report = report + "\nERRO página: falha ao gravar " + slug;
+    report = report + "\n" + cms_admin_t(conn, "imp_err_page_failed") + slug;
     return;
   }
   ok_count = ok_count + 1;
-  let done_verb = "Criada";
-  if exists { done_verb = "Atualizada"; }
-  report = report + "\n" + done_verb + " página /pages/" + slug + " — " + title;
+  let done_verb = cms_admin_t(conn, "imp_page_created");
+  if exists { done_verb = cms_admin_t(conn, "imp_page_updated"); }
+  report = report + "\n" + done_verb + "/pages/" + slug + " — " + title;
 }
 
 fn cms_import_post_record(conn: int, apply: bool, user_id: int,
@@ -6150,7 +6150,7 @@ fn cms_import_post_record(conn: int, apply: bool, user_id: int,
   let cat_list = List[string](); let tag_list = List[string]();
   if !cms_parse_csv(cats, ref cat_list) || !cms_parse_csv(tags, ref tag_list) {
     err_count = err_count + 1;
-    report = report + "\nERRO artigo (taxonomias demais): " + slug;
+    report = report + "\n" + cms_admin_t(conn, "imp_err_post_too_many_tax") + slug;
     return;
   }
   if !cms_slug_valid(slug) || len(title) == 0 || len(title) > CMS_TITLE_MAX ||
@@ -6158,7 +6158,7 @@ fn cms_import_post_record(conn: int, apply: bool, user_id: int,
      len(meta_title) > 200 || len(meta_description) > 500 ||
      !cms_asset_url_valid(og_image) {
     err_count = err_count + 1;
-    report = report + "\nERRO artigo (slug/título/resumo/corpo/URL inválidos): " + slug + " — " + title;
+    report = report + "\n" + cms_admin_t(conn, "imp_err_post_invalid") + slug + " — " + title;
     return;
   }
   let existing = List[DbValue]();
@@ -6167,9 +6167,9 @@ fn cms_import_post_record(conn: int, apply: bool, user_id: int,
   let exists = db_result_ok(ref ex) && db_result_row_count(ref ex) == 1;
   if !apply {
     ok_count = ok_count + 1;
-    let verb = "Criar";
-    if exists { verb = "Atualizar"; }
-    report = report + "\n" + verb + " artigo /blog/" + slug + " — " + title;
+    let verb = cms_admin_t(conn, "imp_post_create");
+    if exists { verb = cms_admin_t(conn, "imp_post_update"); }
+    report = report + "\n" + verb + "/blog/" + slug + " — " + title;
     return;
   }
   let now = time_now_seconds();
@@ -6185,21 +6185,21 @@ fn cms_import_post_record(conn: int, apply: bool, user_id: int,
       p);
   if !db_result_ok(ref r) || db_result_row_count(ref r) != 1 {
     err_count = err_count + 1;
-    report = report + "\nERRO artigo: falha ao gravar " + slug;
+    report = report + "\n" + cms_admin_t(conn, "imp_err_post_failed") + slug;
     return;
   }
   let post_id = db_as_int(db_result_value(ref r, 0, 0));
   if len(cat_list) > 0 || len(tag_list) > 0 {
     if !cms_set_post_taxonomies(conn, post_id, cats, tags) {
       err_count = err_count + 1;
-      report = report + "\nERRO artigo: taxonomias não aplicadas em " + slug;
+      report = report + "\n" + cms_admin_t(conn, "imp_err_post_tax_failed") + slug;
       return;
     }
   }
   ok_count = ok_count + 1;
-  let done_verb = "Criado";
-  if exists { done_verb = "Atualizado"; }
-  report = report + "\n" + done_verb + " artigo /blog/" + slug + " — " + title;
+  let done_verb = cms_admin_t(conn, "imp_post_created");
+  if exists { done_verb = cms_admin_t(conn, "imp_post_updated"); }
+  report = report + "\n" + done_verb + "/blog/" + slug + " — " + title;
 }
 
 fn cms_import_taxonomy_record(conn: int, apply: bool, kind: string,
@@ -6211,12 +6211,20 @@ fn cms_import_taxonomy_record(conn: int, apply: bool, kind: string,
   if !cms_slug_valid(slug) || len(name) == 0 || len(name) > 100 ||
      len(description) > 500 || kind != "category" && kind != "tag" {
     err_count = err_count + 1;
-    report = report + "\nERRO " + kind + " inválida: " + slug + " — " + name;
+    if kind == "category" {
+      report = report + "\n" + cms_admin_t(conn, "imp_err_tax_cat_invalid") + slug + " — " + name;
+    } else {
+      report = report + "\n" + cms_admin_t(conn, "imp_err_tax_tag_invalid") + slug + " — " + name;
+    }
     return;
   }
   if !apply {
     ok_count = ok_count + 1;
-    report = report + "\nCriar/atualizar " + kind + " /" + slug + " — " + name;
+    if kind == "category" {
+      report = report + "\n" + cms_admin_t(conn, "imp_tax_cat_create") + "/" + slug + " — " + name;
+    } else {
+      report = report + "\n" + cms_admin_t(conn, "imp_tax_tag_create") + "/" + slug + " — " + name;
+    }
     return;
   }
   let p = List[DbValue]();
@@ -6234,11 +6242,19 @@ fn cms_import_taxonomy_record(conn: int, apply: bool, kind: string,
   }
   if !db_result_ok(ref r) || db_result_row_count(ref r) != 1 {
     err_count = err_count + 1;
-    report = report + "\nERRO " + kind + " não gravada: " + slug;
+    if kind == "category" {
+      report = report + "\n" + cms_admin_t(conn, "imp_err_tax_cat_save") + slug;
+    } else {
+      report = report + "\n" + cms_admin_t(conn, "imp_err_tax_tag_save") + slug;
+    }
     return;
   }
   ok_count = ok_count + 1;
-  report = report + "\nGravada " + kind + " /" + slug + " — " + name;
+  if kind == "category" {
+    report = report + "\n" + cms_admin_t(conn, "imp_tax_cat_saved") + "/" + slug + " — " + name;
+  } else {
+    report = report + "\n" + cms_admin_t(conn, "imp_tax_tag_saved") + "/" + slug + " — " + name;
+  }
 }
 
 fn cms_import_json_text(ref doc: JsonDoc, obj: int, key: string, ref out: string) -> bool {
@@ -6296,9 +6312,9 @@ fn cms_import_json(conn: int, apply: bool, user_id: int, text: string,
   let doc = json_new();
   match json_try_parse(ref doc, text, 500000, 32) {
     Result.Ok(valid) => { }
-    Result.Err(error) => { report = "JSON inválido: " + error; return false; }
+    Result.Err(error) => { report = cms_admin_t(conn, "imp_err_json_invalid_prefix") + error; return false; }
   }
-  if json_kind(ref doc, 0) != 6 { report = "JSON raiz deve ser um objeto"; return false; }
+  if json_kind(ref doc, 0) != 6 { report = cms_admin_t(conn, "imp_err_json_root"); return false; }
   let root = 0;
   let sections = List[string]();
   push(ref sections, "pages"); push(ref sections, "posts");
@@ -6309,17 +6325,17 @@ fn cms_import_json(conn: int, apply: bool, user_id: int, text: string,
     let idx = json_object_get(ref doc, root, section);
     if idx >= 0 {
       if json_kind(ref doc, idx) != 5 {
-        report = "JSON inválido: " + section + " deve ser uma lista";
+        report = cms_admin_t(conn, "imp_err_json_invalid_prefix") + section + cms_admin_t(conn, "imp_err_json_list_suffix");
         return false;
       }
       let n = json_array_len(ref doc, idx);
-      if n > 2000 { report = "JSON inválido: " + section + " excede 2000 itens"; return false; }
+      if n > 2000 { report = cms_admin_t(conn, "imp_err_json_invalid_prefix") + section + cms_admin_t(conn, "imp_err_json_too_many_suffix"); return false; }
       let i = 0;
       while i < n {
         let obj = json_array_at(ref doc, idx, i);
         if json_kind(ref doc, obj) != 6 {
           err_count = err_count + 1;
-          report = report + "\nERRO " + section + "[" + str(i) + "]: objeto esperado";
+          report = report + "\n" + cms_admin_t(conn, "imp_err_prefix") + section + "[" + str(i) + "]" + cms_admin_t(conn, "imp_err_expected_object");
           i = i + 1;
           continue;
         }
@@ -6329,7 +6345,7 @@ fn cms_import_json(conn: int, apply: bool, user_id: int, text: string,
              !cms_import_json_text(ref doc, obj, "name", ref name) ||
              !cms_import_json_text(ref doc, obj, "description", ref desc) {
             err_count = err_count + 1;
-            report = report + "\nERRO " + section + "[" + str(i) + "]: campos inválidos";
+            report = report + "\n" + cms_admin_t(conn, "imp_err_prefix") + section + "[" + str(i) + "]" + cms_admin_t(conn, "imp_err_invalid_fields");
           } else {
             let kind = "tag";
             if section == "categories" { kind = "category"; }
@@ -6355,7 +6371,7 @@ fn cms_import_json(conn: int, apply: bool, user_id: int, text: string,
           }
           if !ok {
             err_count = err_count + 1;
-            report = report + "\nERRO " + section + "[" + str(i) + "]: campos inválidos";
+            report = report + "\n" + cms_admin_t(conn, "imp_err_prefix") + section + "[" + str(i) + "]" + cms_admin_t(conn, "imp_err_invalid_fields");
           } else if section == "pages" {
             cms_import_page_record(conn, apply, user_id, slug, title, body,
                 published, meta_title, meta_description, og_image, 0,
@@ -6477,7 +6493,7 @@ fn cms_import_markdown(conn: int, apply: bool, user_id: int, text: string,
     let _t = cms_import_markdown_extract_title(body, ref title, ref rest);
   }
   if kind != "post" && kind != "page" {
-    report = "Markdown inválido: type deve ser post ou page";
+    report = cms_admin_t(conn, "imp_err_md_type");
     return false;
   }
   let published = 1;
@@ -6507,10 +6523,10 @@ fn cms_import_wxr(conn: int, apply: bool, user_id: int, text: string,
     let start = cms_find_sub(text, "<item>", at);
     if start < 0 { break; }
     let end = cms_find_sub(text, "</item>", start + 6);
-    if end < 0 { report = "WXR inválido: <item> sem fechamento"; return false; }
+    if end < 0 { report = cms_admin_t(conn, "imp_err_wxr_unclosed"); return false; }
     let block = text[start + 6..end];
     items = items + 1;
-    if items > 2000 { report = "WXR inválido: mais de 2000 itens"; return false; }
+    if items > 2000 { report = cms_admin_t(conn, "imp_err_wxr_too_many"); return false; }
     let title = ""; let content = ""; let excerpt = ""; let slug = "";
     let status = ""; let kind = ""; let date_raw = "";
     let _t = cms_import_xml_text(block, "title", ref title);
@@ -6526,7 +6542,7 @@ fn cms_import_wxr(conn: int, apply: bool, user_id: int, text: string,
     slug = cms_trim_ws(slug);
     if len(kind) == 0 { kind = "post"; }
     if kind != "post" && kind != "page" {
-      report = report + "\nIgnorado (" + kind + "): " + title;
+      report = report + "\n" + cms_admin_t(conn, "imp_ignored_prefix") + kind + "): " + title;
       at = end + 7;
       continue;
     }
@@ -6540,7 +6556,7 @@ fn cms_import_wxr(conn: int, apply: bool, user_id: int, text: string,
     let cats = ""; let tags = "";
     if !cms_import_wxr_terms(block, ref cats, ref tags) {
       err_count = err_count + 1;
-      report = report + "\nERRO item: taxonomias inválidas em " + title;
+      report = report + "\n" + cms_admin_t(conn, "imp_err_item_taxonomies") + title;
       at = end + 7;
       continue;
     }
@@ -6554,7 +6570,7 @@ fn cms_import_wxr(conn: int, apply: bool, user_id: int, text: string,
     }
     at = end + 7;
   }
-  if items == 0 { report = "WXR inválido: nenhum <item> encontrado"; return false; }
+  if items == 0 { report = cms_admin_t(conn, "imp_err_wxr_no_items"); return false; }
   return true;
 }
 
@@ -6652,19 +6668,20 @@ fn cms_admin_import_submit(context: WebRequestContext, conn: int,
   }
   let summary = "";
   if apply {
-    summary = "Importação aplicada (" + kind + "): " + str(ok_count) +
-        " item(ns) gravado(s), " + str(err_count) + " erro(s).";
+    summary = cms_admin_t(conn, "imp_summary_applied") + kind + "): " + str(ok_count) +
+        cms_admin_t(conn, "imp_items_written") + str(err_count) + cms_admin_t(conn, "imp_errors");
     if ok_count > 0 {
       cms_cache_bump();
       let _a = cms_audit(conn, context.user_id, "content.import", "import", 0,
           kind + " ok=" + str(ok_count) + " err=" + str(err_count));
     }
   } else {
-    summary = "Simulação (dry-run, " + kind + "): " + str(ok_count) +
-        " item(ns) prontos, " + str(err_count) + " erro(s). Marque 'Confirmar importação' e envie novamente para gravar.";
+    summary = cms_admin_t(conn, "imp_summary_dry") + kind + "): " + str(ok_count) +
+        cms_admin_t(conn, "imp_items_ready") + str(err_count) + cms_admin_t(conn, "imp_errors") +
+        cms_admin_t(conn, "imp_dry_confirm");
   }
   let full = summary + "\n" + report;
-  if len(full) > 12000 { full = "Relatório truncado (muitos itens).\n" + summary; }
+  if len(full) > 12000 { full = cms_admin_t(conn, "imp_report_truncated") + "\n" + summary; }
   return cms_admin_import_page(conn, csrf, "", full, content, kind, true);
 }
 

@@ -630,3 +630,45 @@ res_err_s3_unavailable	S3 unavailable:
 res_err_s3_presign_failed	S3 presign failed: 
 res_err_storage_failed	Asset storage failed: 
 res_err_upload_reg_failed	Upload registration failed: 
+imp_err_prefix	ERROR 
+imp_err_expected_object	: expected object
+imp_err_invalid_fields	: invalid fields
+imp_err_json_invalid_prefix	Invalid JSON: 
+imp_err_json_root	JSON root must be an object
+imp_err_json_list_suffix	 must be a list
+imp_err_json_too_many_suffix	 exceeds 2000 items
+imp_err_md_type	Invalid Markdown: type must be post or page
+imp_err_wxr_unclosed	Invalid WXR: <item> without closing tag
+imp_err_wxr_too_many	Invalid WXR: more than 2000 items
+imp_err_wxr_no_items	Invalid WXR: no <item> found
+imp_ignored_prefix	Ignored (
+imp_err_item_taxonomies	ERROR item: invalid taxonomies in 
+imp_page_create	Create page 
+imp_page_update	Update page 
+imp_page_created	Created page 
+imp_page_updated	Updated page 
+imp_post_create	Create article 
+imp_post_update	Update article 
+imp_post_created	Created article 
+imp_post_updated	Updated article 
+imp_err_page_invalid	ERROR page (invalid slug/title/body/URL): 
+imp_err_page_failed	ERROR page: failed to save 
+imp_err_post_too_many_tax	ERROR article (too many taxonomies): 
+imp_err_post_invalid	ERROR article (invalid slug/title/excerpt/body/URL): 
+imp_err_post_failed	ERROR article: failed to save 
+imp_err_post_tax_failed	ERROR article: taxonomies not applied in 
+imp_tax_cat_create	Create/update category 
+imp_tax_tag_create	Create/update tag 
+imp_tax_cat_saved	Saved category 
+imp_tax_tag_saved	Saved tag 
+imp_err_tax_cat_invalid	ERROR category invalid: 
+imp_err_tax_tag_invalid	ERROR tag invalid: 
+imp_err_tax_cat_save	ERROR category: failed to save 
+imp_err_tax_tag_save	ERROR tag: failed to save 
+imp_summary_applied	Import applied (
+imp_summary_dry	Dry-run simulation (
+imp_items_written	 item(s) written, 
+imp_items_ready	 item(s) ready, 
+imp_errors	 error(s).
+imp_dry_confirm	 Check 'Confirm import' and submit again to write.
+imp_report_truncated	Report truncated (too many items).

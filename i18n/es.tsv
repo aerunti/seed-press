@@ -630,3 +630,45 @@ res_err_s3_unavailable	S3 no disponible:
 res_err_s3_presign_failed	Error al prefirmar en S3: 
 res_err_storage_failed	Error al almacenar el recurso: 
 res_err_upload_reg_failed	Error al registrar la subida: 
+imp_err_prefix	ERROR 
+imp_err_expected_object	: se esperaba un objeto
+imp_err_invalid_fields	: campos no válidos
+imp_err_json_invalid_prefix	JSON no válido: 
+imp_err_json_root	La raíz del JSON debe ser un objeto
+imp_err_json_list_suffix	 debe ser una lista
+imp_err_json_too_many_suffix	 supera los 2000 elementos
+imp_err_md_type	Markdown no válido: type debe ser post o page
+imp_err_wxr_unclosed	WXR no válido: <item> sin etiqueta de cierre
+imp_err_wxr_too_many	WXR no válido: más de 2000 elementos
+imp_err_wxr_no_items	WXR no válido: no se encontró ningún <item>
+imp_ignored_prefix	Ignorado (
+imp_err_item_taxonomies	ERROR elemento: taxonomías no válidas en 
+imp_page_create	Crear página 
+imp_page_update	Actualizar página 
+imp_page_created	Página creada 
+imp_page_updated	Página actualizada 
+imp_post_create	Crear artículo 
+imp_post_update	Actualizar artículo 
+imp_post_created	Artículo creado 
+imp_post_updated	Artículo actualizado 
+imp_err_page_invalid	ERROR página (slug/título/cuerpo/URL no válidos): 
+imp_err_page_failed	ERROR página: error al guardar 
+imp_err_post_too_many_tax	ERROR artículo (demasiadas taxonomías): 
+imp_err_post_invalid	ERROR artículo (slug/título/resumen/cuerpo/URL no válidos): 
+imp_err_post_failed	ERROR artículo: error al guardar 
+imp_err_post_tax_failed	ERROR artículo: taxonomías no aplicadas en 
+imp_tax_cat_create	Crear/actualizar categoría 
+imp_tax_tag_create	Crear/actualizar etiqueta 
+imp_tax_cat_saved	Categoría guardada 
+imp_tax_tag_saved	Etiqueta guardada 
+imp_err_tax_cat_invalid	ERROR categoría no válida: 
+imp_err_tax_tag_invalid	ERROR etiqueta no válida: 
+imp_err_tax_cat_save	ERROR categoría: error al guardar 
+imp_err_tax_tag_save	ERROR etiqueta: error al guardar 
+imp_summary_applied	Importación aplicada (
+imp_summary_dry	Simulación (dry-run, 
+imp_items_written	 elemento(s) escrito(s), 
+imp_items_ready	 elemento(s) listo(s), 
+imp_errors	 error(es).
+imp_dry_confirm	 Marque 'Confirmar importación' y envíe de nuevo para escribir.
+imp_report_truncated	Informe truncado (demasiados elementos).

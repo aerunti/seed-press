@@ -630,3 +630,45 @@ res_err_s3_unavailable	S3 不可用:
 res_err_s3_presign_failed	S3 预签名失败: 
 res_err_storage_failed	资源存储失败: 
 res_err_upload_reg_failed	上传注册失败: 
+imp_err_prefix	错误 
+imp_err_expected_object	：应为对象
+imp_err_invalid_fields	：字段无效
+imp_err_json_invalid_prefix	JSON 无效：
+imp_err_json_root	JSON 根节点必须是对象
+imp_err_json_list_suffix	 必须是列表
+imp_err_json_too_many_suffix	 超过 2000 项
+imp_err_md_type	Markdown 无效：type 必须为 post 或 page
+imp_err_wxr_unclosed	WXR 无效：<item> 缺少结束标签
+imp_err_wxr_too_many	WXR 无效：超过 2000 项
+imp_err_wxr_no_items	WXR 无效：未找到 <item>
+imp_ignored_prefix	已忽略(
+imp_err_item_taxonomies	错误项：分类法无效：
+imp_page_create	创建页面 
+imp_page_update	更新页面 
+imp_page_created	页面已创建 
+imp_page_updated	页面已更新 
+imp_post_create	创建文章 
+imp_post_update	更新文章 
+imp_post_created	文章已创建 
+imp_post_updated	文章已更新 
+imp_err_page_invalid	错误页面（slug/标题/正文/URL 无效）：
+imp_err_page_failed	错误页面：保存失败：
+imp_err_post_too_many_tax	错误文章（分类法过多）：
+imp_err_post_invalid	错误文章（slug/标题/摘要/正文/URL 无效）：
+imp_err_post_failed	错误文章：保存失败：
+imp_err_post_tax_failed	错误文章：分类法未应用于 
+imp_tax_cat_create	创建/更新分类 
+imp_tax_tag_create	创建/更新标签 
+imp_tax_cat_saved	分类已保存 
+imp_tax_tag_saved	标签已保存 
+imp_err_tax_cat_invalid	错误分类无效：
+imp_err_tax_tag_invalid	错误标签无效：
+imp_err_tax_cat_save	错误分类：保存失败：
+imp_err_tax_tag_save	错误标签：保存失败：
+imp_summary_applied	导入已应用(
+imp_summary_dry	试运行(
+imp_items_written	 项已写入，
+imp_items_ready	 项已就绪，
+imp_errors	 个错误。
+imp_dry_confirm	 请勾选“确认导入”并再次提交以写入。
+imp_report_truncated	报告已截断（项目过多）。
