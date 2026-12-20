@@ -240,6 +240,11 @@ seed tools/backup.sd /secure/backups/seedpress-$(date +%Y%m%d-%H%M%S)
 Creates `db.dump` (pg_dump custom format), optional `media.tar.gz` (media
 directory) and `checksums.sha256`. Backups contain the full database and media:
 encrypt/store them as sensitive data with restricted access and retention.
+Run `pg_dump` with a role that bypasses row-level security (superuser or
+`BYPASSRLS`): the application role is subject to FORCE RLS, so a dump as the
+app user fails on tenant tables. On a single host,
+`runuser -u postgres -- pg_dump ...` (local peer auth) avoids storing a second
+password.
 
 ## Restore
 
