@@ -1,0 +1,281 @@
+#!/usr/bin/env seed
+// Generic content review queue helper for library/LMS (external LLM reviewer
+// agent integration; prompt/SLA contract: docs/REVIEWER-AGENT-PROMPT.md).
+//
+// Usage:
+//   seed tools/content-review.sd list CONNINFO [TENANT]
+//   seed tools/content-review.sd packet CONNINFO TYPE ID LOCALE [TENANT] [OUT]
+//   seed tools/content-review.sd record CONNINFO TYPE ID LOCALE VERDICT_JSON [TENANT]
+//
+// TYPE: library_item | lms_course | lms_lesson
+import "std.os";
+import "../src/seed_web.sd";
+import "../src/text/src/text.sd";
+import "../src/postgres/src/postgres_ffi.sd";
+import "../src/modules/content.sd";
+import "../src/modules/platform.sd";
+import "../src/modules/library.sd";
+import "../src/modules/lms.sd";
+import "../src/modules/cms.sd";
+import "../src/modules/plugins.sd";
+
+fn cr_fail(msg: string) {
+  print("content-review: " + msg);
+  exit(1);
+}
+
+fn set_tenant(conn: int, tenant_id: int) {
+  let params = List[DbValue]();
+  push(ref params, db_text(str(tenant_id)));
+  let r = pgf_run(conn, "SELECT set_config('seedpress.tenant_id', $1, false)", params);
+  if !db_result_ok(ref r) { cr_fail("cannot set tenant context"); }
+}
+
+fn row_text(conn: int, sql: string, ref out: string) -> bool {
+  out = "";
+  let params = List[DbValue]();
+  let r = pgf_run(conn, sql, params);
+  if !db_result_ok(ref r) || db_result_row_count(ref r) < 1 { return false; }
+  out = db_as_text(db_result_value(ref r, 0, 0));
+  return true;
+}
+
+fn parse_int_arg(raw: string, ref value: int, name: string) {
+  let ok = false;
+  match text_to_int(raw) {
+    Option.Some(v) => { value = v; ok = true; }
+    Option.None => { }
+  }
+  if !ok || value <= 0 { cr_fail("invalid " + name); }
+}
+
+fn inspect_hash(conn: int, content_type: string, id: int, locale: string) -> string {
+  if content_type == "library_item" {
+    return library_item_hash(conn, id, locale);
+  }
+  if content_type == "lms_course" { return lms_course_hash(conn, id, locale); }
+  if content_type == "lms_lesson" { return lms_lesson_hash(conn, id, locale); }
+  return "";
+}
+
+fn cmd_list(conn: int, tenant_id: int) {
+  set_tenant(conn, tenant_id);
+  let found = 0;
+  let lookups = List[string]();
+  push(ref lookups, "SELECT 'library_item', i.id, l.locale FROM seedpress_library_items i JOIN seedpress_library_item_locales l ON l.item_id = i.id AND l.tenant_id = i.tenant_id WHERE i.tenant_id = seedpress_tenant_id() AND i.status <> 'archived' ORDER BY i.id, l.locale");
+  push(ref lookups, "SELECT 'lms_course', c.id, l.locale FROM seedpress_lms_courses c JOIN seedpress_lms_course_locales l ON l.course_id = c.id AND l.tenant_id = c.tenant_id WHERE c.tenant_id = seedpress_tenant_id() AND c.status <> 'archived' ORDER BY c.id, l.locale");
+  push(ref lookups, "SELECT 'lms_lesson', le.id, l.locale FROM seedpress_lms_lessons le JOIN seedpress_lms_lesson_locales l ON l.lesson_id = le.id AND l.tenant_id = le.tenant_id WHERE le.tenant_id = seedpress_tenant_id() AND le.status <> 'archived' ORDER BY le.id, l.locale");
+  let li = 0;
+  while li < len(lookups) {
+    let params = List[DbValue]();
+    let rows = pgf_run(conn, get(ref lookups, li), params);
+    if !db_result_ok(ref rows) { cr_fail("list query failed"); }
+    let i = 0;
+    while i < db_result_row_count(ref rows) {
+      let ctype = db_as_text(db_result_value(ref rows, i, 0));
+      let cid = db_as_int(db_result_value(ref rows, i, 1));
+      let locale = db_as_text(db_result_value(ref rows, i, 2));
+      let hash = inspect_hash(conn, ctype, cid, locale);
+      if len(hash) > 0 &&
+         !content_review_approved(conn, tenant_id, ctype, cid, locale, hash) {
+        print(ctype + "\t" + str(cid) + "\t" + locale + "\t" + hash);
+        found = found + 1;
+      }
+      i = i + 1;
+    }
+    li = li + 1;
+  }
+  if found == 0 { print("content-review: no pending content"); }
+}
+
+fn emit_query(conn: int, out_file: string, opts: string, sql: string) {
+  let params = List[DbValue]();
+  let r = pgf_run(conn, sql, params);
+  if !db_result_ok(ref r) { cr_fail("packet query failed"); }
+  let out = "[" + opts + "]\n";
+  let i = 0;
+  while i < db_result_row_count(ref r) {
+    let line = "";
+    let j = 0;
+    while j < db_result_column_count(ref r) {
+      if j > 0 { line = line + "\t"; }
+      line = line + db_as_text(db_result_value(ref r, i, j));
+      j = j + 1;
+    }
+    out = out + line + "\n";
+    i = i + 1;
+  }
+  let old = "";
+  match try_read_file(out_file) {
+    Result.Ok(v) => { old = v; }
+    Result.Err(e) => { }
+  }
+  let _w = write_file(out_file, old + out + "\n");
+}
+
+fn cmd_packet(conn: int, content_type: string, id: int, locale: string,
+    tenant_id: int, out_file: string) {
+  if !content_locale_valid(locale) { cr_fail("invalid locale"); }
+  set_tenant(conn, tenant_id);
+  let hash = inspect_hash(conn, content_type, id, locale);
+  if len(hash) == 0 { cr_fail("content not found: " + content_type + " #" + str(id)); }
+  let header = "Content review packet\n" +
+      "prompt_contract = docs/REVIEWER-AGENT-PROMPT.md\n" +
+      "content_type = " + content_type + "\nid = " + str(id) +
+      "\nlocale = " + locale + "\ncontent_hash = " + hash +
+      "\ninstructions = Review the content below per docs/REVIEWER-AGENT-PROMPT.md. " +
+      "Return JSON {verdict, confidence, content_hash, summary, findings, needs_human_review}. " +
+      "Record with: seed tools/content-review.sd record CONNINFO " + content_type +
+      " " + str(id) + " " + locale + " VERDICT_JSON " + str(tenant_id) + "\n\n";
+  let _w = write_file(out_file, header);
+  if content_type == "library_item" {
+    emit_query(conn, out_file, "item",
+        "SELECT slug, kind, authors, license, version_line, updated_for_release, created_at FROM seedpress_library_items WHERE id = " + str(id) + " AND tenant_id = seedpress_tenant_id()");
+    emit_query(conn, out_file, "locale title\tsummary\tdescription",
+        "SELECT title, summary, description FROM seedpress_library_item_locales WHERE item_id = " + str(id) + " AND locale = '" + locale + "' AND tenant_id = seedpress_tenant_id()");
+    emit_query(conn, out_file, "chapters slug\ttitle\torder\tbody",
+        "SELECT slug, title, order_index, body FROM seedpress_library_chapters WHERE item_id = " + str(id) + " AND locale = '" + locale + "' AND tenant_id = seedpress_tenant_id() ORDER BY order_index, id");
+    emit_query(conn, out_file, "assets asset_key\tkind\tmime\tvisibility\tlicense\toriginal_name\trole",
+        "SELECT a.asset_key, a.kind, a.mime, a.visibility, a.license, a.original_name, ia.role FROM seedpress_library_item_assets ia JOIN seedpress_content_assets a ON a.id = ia.asset_id AND a.tenant_id = ia.tenant_id WHERE ia.item_id = " + str(id) + " AND ia.tenant_id = seedpress_tenant_id() AND (ia.locale = '" + locale + "' OR ia.locale = '')");
+    return;
+  }
+  if content_type == "lms_course" {
+    emit_query(conn, out_file, "course slug\tlevel\ttags\tprerequisites\tversion_line\tupdated_for_release\tcertificate_enabled\tcertificate_min_score",
+        "SELECT slug, level, tags, prerequisites, version_line, updated_for_release, certificate_enabled, certificate_min_score FROM seedpress_lms_courses WHERE id = " + str(id) + " AND tenant_id = seedpress_tenant_id()");
+    emit_query(conn, out_file, "locale title\tsummary\tdescription",
+        "SELECT title, summary, description FROM seedpress_lms_course_locales WHERE course_id = " + str(id) + " AND locale = '" + locale + "' AND tenant_id = seedpress_tenant_id()");
+    emit_query(conn, out_file, "lessons id\tslug\tstatus\torder\tminutes\tversion_line",
+        "SELECT id, slug, status, order_index, estimated_minutes, version_line FROM seedpress_lms_lessons WHERE course_id = " + str(id) + " AND tenant_id = seedpress_tenant_id() ORDER BY order_index, id");
+    emit_query(conn, out_file, "quizzes id\tlesson_id\ttitle\tpassing_score\tmax_attempts\tstatus\tprompt\toptions",
+        "SELECT q.id, COALESCE(q.lesson_id, 0), q.title, q.passing_score, q.max_attempts, q.status, qu.prompt_markdown, COALESCE(string_agg(o.label_markdown || CASE WHEN o.is_correct = 1 THEN ' [correct]' ELSE '' END, ' | ' ORDER BY o.order_index, o.id), '') FROM seedpress_lms_quizzes q LEFT JOIN seedpress_lms_questions qu ON qu.quiz_id = q.id AND qu.tenant_id = q.tenant_id LEFT JOIN seedpress_lms_options o ON o.question_id = qu.id AND o.tenant_id = qu.tenant_id WHERE q.course_id = " + str(id) + " AND q.tenant_id = seedpress_tenant_id() GROUP BY q.id, qu.id ORDER BY q.id, qu.order_index");
+    return;
+  }
+  if content_type == "lms_lesson" {
+    emit_query(conn, out_file, "lesson course_id\tslug\tstatus\torder\tminutes\tversion_line\texercise",
+        "SELECT course_id, slug, status, order_index, estimated_minutes, version_line, exercise_markdown FROM seedpress_lms_lessons WHERE id = " + str(id) + " AND tenant_id = seedpress_tenant_id()");
+    emit_query(conn, out_file, "locale title\tbody\texercise",
+        "SELECT title, body_markdown, exercise_markdown FROM seedpress_lms_lesson_locales WHERE lesson_id = " + str(id) + " AND locale = '" + locale + "' AND tenant_id = seedpress_tenant_id()");
+    emit_query(conn, out_file, "assets asset_key\trole\tlanguage\tkind\tmime\tvisibility\tlicense\toriginal_name",
+        "SELECT a.asset_key, la.role, la.language, a.kind, a.mime, a.visibility, a.license, a.original_name FROM seedpress_lms_lesson_assets la JOIN seedpress_content_assets a ON a.id = la.asset_id AND a.tenant_id = la.tenant_id WHERE la.lesson_id = " + str(id) + " AND la.tenant_id = seedpress_tenant_id()");
+    emit_query(conn, out_file, "quizzes id\ttitle\tpassing_score\tmax_attempts\tprompt\toptions",
+        "SELECT q.id, q.title, q.passing_score, q.max_attempts, qu.prompt_markdown, COALESCE(string_agg(o.label_markdown || CASE WHEN o.is_correct = 1 THEN ' [correct]' ELSE '' END, ' | ' ORDER BY o.order_index, o.id), '') FROM seedpress_lms_quizzes q LEFT JOIN seedpress_lms_questions qu ON qu.quiz_id = q.id AND qu.tenant_id = q.tenant_id LEFT JOIN seedpress_lms_options o ON o.question_id = qu.id AND o.tenant_id = qu.tenant_id WHERE q.lesson_id = " + str(id) + " AND q.tenant_id = seedpress_tenant_id() GROUP BY q.id, qu.id ORDER BY q.id, qu.order_index");
+    return;
+  }
+  cr_fail("unknown content type " + content_type);
+}
+
+fn json_str(raw: string, key: string) -> string {
+  let marker = "\"" + key + "\"";
+  let at = text_find(raw, marker);
+  if at < 0 { return ""; }
+  let colon = text_find(raw[at + len(marker)..len(raw)], ":");
+  if colon < 0 { return ""; }
+  let start = at + len(marker) + colon + 1;
+  while start < len(raw) && (byte_at(raw, start) == 32 ||
+        byte_at(raw, start) == 9 || byte_at(raw, start) == 10 ||
+        byte_at(raw, start) == 13) { start = start + 1; }
+  if start >= len(raw) || byte_at(raw, start) != 34 { return ""; }
+  let out = Buf();
+  let i = start + 1;
+  while i < len(raw) {
+    let c = byte_at(raw, i);
+    if c == 92 && i + 1 < len(raw) {
+      append_u8(ref out, byte_at(raw, i + 1));
+      i = i + 2;
+      continue;
+    }
+    if c == 34 { break; }
+    append_u8(ref out, c);
+    i = i + 1;
+  }
+  return str(bytes(out));
+}
+
+fn json_bool(raw: string, key: string) -> bool {
+  let marker = "\"" + key + "\"";
+  let at = text_find(raw, marker);
+  if at < 0 { return false; }
+  let rest = raw[at + len(marker)..len(raw)];
+  let colon = text_find(rest, ":");
+  if colon < 0 { return false; }
+  let tail = text_trim(rest[colon + 1..len(rest)]);
+  return text_starts_with(tail, "true") || text_starts_with(tail, "1");
+}
+
+fn cmd_record(conn: int, content_type: string, id: int, locale: string,
+    verdict_file: string, tenant_id: int) {
+  if !content_locale_valid(locale) { cr_fail("invalid locale"); }
+  set_tenant(conn, tenant_id);
+  let raw = "";
+  match try_read_file(verdict_file) {
+    Result.Ok(v) => { raw = text_trim(v); }
+    Result.Err(e) => { cr_fail("cannot read verdict file: " + verdict_file); }
+  }
+  if len(raw) == 0 || len(raw) > 100000 { cr_fail("verdict file empty or too large"); }
+  let verdict = json_str(raw, "verdict");
+  let confidence = json_str(raw, "confidence");
+  let summary = json_str(raw, "summary");
+  let declared_hash = json_str(raw, "content_hash");
+  if len(confidence) == 0 { confidence = "medium"; }
+  if verdict != "approve" && verdict != "approve_with_changes" &&
+     verdict != "reject" && verdict != "needs_human_review" {
+    cr_fail("verdict must be approve|approve_with_changes|reject|needs_human_review");
+  }
+  let hash = inspect_hash(conn, content_type, id, locale);
+  if len(hash) == 0 { cr_fail("content not found"); }
+  if len(declared_hash) > 0 && declared_hash != hash {
+    cr_fail("stale verdict: content_hash mismatch");
+  }
+  let needs_human = false;
+  if json_bool(raw, "needs_human_review") { needs_human = true; }
+  if verdict == "needs_human_review" { needs_human = true; }
+  let prompt_version = env("SEEDPRESS_REVIEW_PROMPT_VERSION");
+  if len(prompt_version) == 0 { prompt_version = "reviewer-v1"; }
+  let model = env("SEEDPRESS_REVIEW_MODEL");
+  if len(model) == 0 { model = "external-llm"; }
+  let nh = 0;
+  if needs_human { nh = 1; }
+  if !content_review_record(conn, tenant_id, content_type, id, locale, hash,
+      verdict, confidence, summary, nh, raw, prompt_version, model, 0, 0) {
+    cr_fail("could not record review");
+  }
+  print("content-review: recorded " + verdict + " " + content_type + " #" +
+      str(id) + " [" + locale + "] " + hash);
+}
+
+fn main() {
+  let a = args();
+  if len(a) < 2 { cr_fail("usage: content-review list|packet|record ..."); }
+  let cmd = get(ref a, 0);
+  let conninfo = get(ref a, 1);
+  let conn = pgf_open(conninfo);
+  if conn == 0 { cr_fail("cannot open postgres: " + pgf_open_error()); }
+  if cmd == "list" {
+    let tenant_id = 1;
+    if len(a) >= 3 { parse_int_arg(get(ref a, 2), ref tenant_id, "tenant"); }
+    cmd_list(conn, tenant_id);
+  } else if cmd == "packet" {
+    if len(a) < 5 { cr_fail("usage: packet CONNINFO TYPE ID LOCALE [TENANT] [OUT]"); }
+    let content_type = get(ref a, 2);
+    let id = 0; parse_int_arg(get(ref a, 3), ref id, "id");
+    let locale = get(ref a, 4);
+    let tenant_id = 1;
+    if len(a) >= 6 { parse_int_arg(get(ref a, 5), ref tenant_id, "tenant"); }
+    let out_file = "/tmp/seedpress-review-packet.txt";
+    if len(a) >= 7 { out_file = get(ref a, 6); }
+    cmd_packet(conn, content_type, id, locale, tenant_id, out_file);
+    print("content-review: packet written to " + out_file);
+  } else if cmd == "record" {
+    if len(a) < 6 { cr_fail("usage: record CONNINFO TYPE ID LOCALE VERDICT_JSON [TENANT]"); }
+    let content_type = get(ref a, 2);
+    let id = 0; parse_int_arg(get(ref a, 3), ref id, "id");
+    let locale = get(ref a, 4);
+    let verdict_file = get(ref a, 5);
+    let tenant_id = 1;
+    if len(a) >= 7 { parse_int_arg(get(ref a, 6), ref tenant_id, "tenant"); }
+    cmd_record(conn, content_type, id, locale, verdict_file, tenant_id);
+  } else {
+    cr_fail("unknown command: " + cmd);
+  }
+  pgf_close(conn);
+}

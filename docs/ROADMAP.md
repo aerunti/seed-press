@@ -380,7 +380,8 @@ version lines max `0.x`/`1.x`, free certificates, no cohorts, no playground.
   visibility, checksum, fake-S3 harness), version-line/locale helpers,
   `seedpress_content_reviews` + admin review records, fail-closed without S3.
   Follow-ups: multipart/server-side re-verification for very large uploads,
-  LLM reviewer runner queue, real MinIO/AWS upload validation (presigned PUT +
+  external LLM API runner (content-review list/packet/record helper
+  implemented), real MinIO/AWS upload validation (presigned GET/PUT +
   completion flow implemented).
 - [x] **F1 — Generic `library` module (MVP):** migrations, catalog/reader/
   chapters/download, S3 assets, 4 locales, version lines, review/publish gate,

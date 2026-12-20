@@ -12,8 +12,14 @@ let G_ROOT = "";
 let G_WORK = "";
 let G_CONTAINER = "";
 let G_SEEDC = "";
+let G_SERVER_PID = 0;
 
 fn cleanup() {
+  if G_SERVER_PID > 0 {
+    let _k = proc_kill(G_SERVER_PID, 9);
+    let _w = proc_wait_timeout(G_SERVER_PID, 800);
+    G_SERVER_PID = 0;
+  }
   if len(G_CONTAINER) > 0 {
     let a = List[string]();
     push(ref a, "podman"); push(ref a, "rm"); push(ref a, "-f");
@@ -61,6 +67,85 @@ fn compile_bin(source: string, output: string) {
   run_ok(ch, "chmod " + output);
 }
 
+fn run_ok_out(args: List[string], label: string) -> string {
+  let out = ""; let err = ""; let status = 0;
+  capture(args, ref out, ref err, ref status);
+  if status != 0 {
+    fail(label + " failed (status " + str(status) + "): " + out + err);
+  }
+  return out + err;
+}
+
+fn find_from(s: string, needle: string, from: int) -> int {
+  let n = len(needle);
+  if n == 0 { return from; }
+  let i = from;
+  while i + n <= len(s) {
+    let j = 0;
+    while j < n && byte_at(s, i + j) == byte_at(needle, j) { j = j + 1; }
+    if j == n { return i; }
+    i = i + 1;
+  }
+  return -1;
+}
+
+fn curl_get_code(url: string, out_path: string) -> string {
+  let a = List[string]();
+  push(ref a, "curl"); push(ref a, "-s");
+  push(ref a, "-o"); push(ref a, out_path);
+  push(ref a, "-w"); push(ref a, "%{http_code}");
+  push(ref a, "--max-time"); push(ref a, "5");
+  push(ref a, url);
+  let out = ""; let err = ""; let status = 0;
+  capture(a, ref out, ref err, ref status);
+  if status != 0 { return ""; }
+  return text_trim(out);
+}
+
+fn curl_get_meta(url: string, out_path: string) -> string {
+  let a = List[string]();
+  push(ref a, "curl"); push(ref a, "-s");
+  push(ref a, "-o"); push(ref a, out_path);
+  push(ref a, "-w"); push(ref a, "%{http_code} %{redirect_url}");
+  push(ref a, "--max-time"); push(ref a, "5");
+  push(ref a, url);
+  let out = ""; let err = ""; let status = 0;
+  capture(a, ref out, ref err, ref status);
+  if status != 0 { return ""; }
+  return text_trim(out);
+}
+
+fn wait_http(url: string, tries: int) -> bool {
+  let i = 0;
+  while i < tries {
+    if curl_get_code(url, G_WORK + "/health.out") == "200" { return true; }
+    sleep_ms(250);
+    i = i + 1;
+  }
+  return false;
+}
+
+fn sql_query(query: string) -> string {
+  let a = List[string]();
+  push(ref a, "podman"); push(ref a, "exec"); push(ref a, G_CONTAINER);
+  push(ref a, "psql"); push(ref a, "-U"); push(ref a, "seedpress");
+  push(ref a, "-d"); push(ref a, "seedpress");
+  push(ref a, "-tAc"); push(ref a, query);
+  let out = ""; let err = ""; let status = 0;
+  capture(a, ref out, ref err, ref status);
+  if status != 0 { fail("sql failed: " + err); }
+  return text_trim(out);
+}
+
+fn expect_http(url: string, want: string, label: string) -> string {
+  let out_path = G_WORK + "/http.out";
+  let got = curl_get_code(url, out_path);
+  if got != want { fail(label + " got " + got + " (want " + want + "): " + url); }
+  let body = "";
+  match try_read_file(out_path) { Result.Ok(v) => { body = v; } Result.Err(e) => { } }
+  return body;
+}
+
 fn main() {
   G_ROOT = identity_find_root();
   if len(G_ROOT) == 0 { die("content-test: seed.toml not found"); }
@@ -74,6 +159,7 @@ fn main() {
   let p = pid();
   let pg_port = 21000 + (p % 400);
   let s3_port = 22000 + (p % 400);
+  let http_port = 23000 + (p % 400);
   let s3_dir = G_WORK + "/s3";
   let _mk = fs_mkdir(s3_dir);
   G_CONTAINER = "seedpress-content-pg-" + str(p);
@@ -104,8 +190,10 @@ fn main() {
       " dbname=seedpress user=seedpress_app password=app sslmode=disable connect_timeout=3";
   let main_bin = G_WORK + "/seedpress";
   let test_bin = G_WORK + "/content_test";
+  let review_bin = G_WORK + "/content_review";
   compile_bin(G_ROOT + "/src/main.sd", main_bin);
   compile_bin(G_ROOT + "/tests/content_test.sd", test_bin);
+  compile_bin(G_ROOT + "/tools/content-review.sd", review_bin);
   let mig = List[string]();
   push(ref mig, main_bin); push(ref mig, "migrate"); push(ref mig, owner_conn);
   run_ok(mig, "migrate");
@@ -153,5 +241,109 @@ fn main() {
     }
     Result.Err(error) => { fail("spawn content test: " + error); }
   }
+  // Content review queue tool: list/packet/record against the same DB.
+  let list_args = List[string]();
+  push(ref list_args, review_bin); push(ref list_args, "list");
+  push(ref list_args, app_conn); push(ref list_args, "1");
+  let list_out = run_ok_out(list_args, "content-review list");
+  if !text_contains(list_out, "no pending content") {
+    fail("content-review list expected no pending content: " + list_out);
+  }
+  let packet_path = G_WORK + "/packet.txt";
+  let packet_args = List[string]();
+  push(ref packet_args, review_bin); push(ref packet_args, "packet");
+  push(ref packet_args, app_conn); push(ref packet_args, "library_item");
+  push(ref packet_args, "1"); push(ref packet_args, "en");
+  push(ref packet_args, "1"); push(ref packet_args, packet_path);
+  let _packet_out = run_ok_out(packet_args, "content-review packet");
+  let packet_text = "";
+  match try_read_file(packet_path) { Result.Ok(v) => { packet_text = v; } Result.Err(e) => { fail("packet file missing"); } }
+  if !text_contains(packet_text, "content_hash = ") ||
+     !text_contains(packet_text, "Seed Book") ||
+     !text_contains(packet_text, "Hello library chapter") {
+    fail("content-review packet missing content: " + packet_text);
+  }
+  let verdict_path = G_WORK + "/verdict.json";
+  let _wv = fs_write_text(verdict_path,
+      "{\"verdict\":\"approve_with_changes\",\"confidence\":\"high\",\"summary\":\"needs polish\",\"needs_human_review\":false}");
+  let record_args = List[string]();
+  push(ref record_args, review_bin); push(ref record_args, "record");
+  push(ref record_args, app_conn); push(ref record_args, "lms_course");
+  push(ref record_args, "1"); push(ref record_args, "en");
+  push(ref record_args, verdict_path); push(ref record_args, "1");
+  let record_out = run_ok_out(record_args, "content-review record");
+  if !text_contains(record_out, "recorded approve_with_changes") {
+    fail("content-review record output: " + record_out);
+  }
+  list_out = run_ok_out(list_args, "content-review list after record");
+  if !text_contains(list_out, "lms_course\t1\ten\t") {
+    fail("content-review list missing pending course: " + list_out);
+  }
+
+  // HTTP smoke: real SeedPress server + module routes/public pages.
+  let srv_args = List[string]();
+  push(ref srv_args, main_bin); push(ref srv_args, str(http_port));
+  push(ref srv_args, owner_conn); push(ref srv_args, "false");
+  push(ref srv_args, ""); push(ref srv_args, ""); push(ref srv_args, "16384");
+  push(ref srv_args, "1048576"); push(ref srv_args, "5000");
+  push(ref srv_args, "30000"); push(ref srv_args, "false");
+  let so = proc_spawn_options_new();
+  so.cwd = G_ROOT;
+  so.stdout = G_WORK + "/server.log";
+  so.stderr = G_WORK + "/server.err";
+  push(ref so.env, "SEEDPRESS_MEDIA_STORAGE=s3");
+  push(ref so.env, "SEEDPRESS_S3_ENDPOINT=127.0.0.1:" + str(s3_port));
+  push(ref so.env, "SEEDPRESS_S3_REGION=us-east-1");
+  push(ref so.env, "SEEDPRESS_S3_BUCKET=seedpress-content-test");
+  push(ref so.env, "SEEDPRESS_S3_ACCESS_KEY=test-key");
+  push(ref so.env, "SEEDPRESS_S3_SECRET_KEY=test-secret");
+  push(ref so.env, "SEEDPRESS_S3_PATH_STYLE=1");
+  push(ref so.env, "SEEDPRESS_S3_TLS=0");
+  push(ref so.env, "SEEDPRESS_S3_PREFIX=media/");
+  push(ref so.env, "SEEDPRESS_CACHE_DIR=" + G_WORK + "/cache");
+  push(ref so.env, "SEEDPRESS_ANALYTICS_LOG=" + G_WORK + "/analytics.log");
+  match proc_spawn(srv_args, ref so) {
+    Result.Ok(srvpid) => { G_SERVER_PID = srvpid; }
+    Result.Err(e) => { fail("spawn server: " + e); }
+  }
+  let base = "http://127.0.0.1:" + str(http_port);
+  if !wait_http(base + "/health/live", 80) {
+    let slog = "";
+    match try_read_file(G_WORK + "/server.log") {
+      Result.Ok(v) => { slog = slog + v; }
+      Result.Err(e) => { }
+    }
+    match try_read_file(G_WORK + "/server.err") {
+      Result.Ok(v) => { slog = slog + v; }
+      Result.Err(e) => { }
+    }
+    fail("SeedPress server not live: " + slog);
+  }
+  let b1 = expect_http(base + "/library?locale=en", "200", "HTTP /library");
+  if !text_contains(b1, "Seed Book") { fail("HTTP /library missing Seed Book"); }
+  let b2 = expect_http(base + "/library/seed-book/chapter/intro?locale=en",
+      "200", "HTTP chapter");
+  if !text_contains(b2, "Hello library chapter") { fail("HTTP chapter missing text"); }
+  let b3 = expect_http(base + "/learn?locale=en", "200", "HTTP /learn");
+  if !text_contains(b3, "Seed Basics") { fail("HTTP /learn missing course"); }
+  let b4 = expect_http(base + "/learn/seed-basics/first-lesson?locale=en",
+      "200", "HTTP lesson");
+  if !text_contains(b4, "Hello lesson text") { fail("HTTP lesson missing text"); }
+  let asset_key_http = sql_query("select asset_key from seedpress_content_assets where original_name='seed-book.pdf' limit 1");
+  let meta = curl_get_meta(base + "/content-asset/" + asset_key_http,
+      G_WORK + "/asset.out");
+  if !text_starts_with(meta, "303 ") ||
+     !text_contains(meta, "X-Amz-Signature=") {
+    fail("HTTP asset redirect: " + meta);
+  }
+  let cert_code_http = sql_query("select code from seedpress_lms_certificates limit 1");
+  let b5 = expect_http(base + "/certificates/" + cert_code_http, "200",
+      "HTTP certificate");
+  if !text_contains(b5, "Seed Basics") || !text_contains(b5, "Content Admin") {
+    fail("HTTP certificate missing content");
+  }
+  let _off = sql_query("update seedpress_tenant_modules set enabled=0 where tenant_id=1 and module_key='library'");
+  let disabled = curl_get_code(base + "/library?locale=en", G_WORK + "/http.out");
+  if disabled != "404" { fail("HTTP disabled library module got " + disabled); }
   cleanup();
 }

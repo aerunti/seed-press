@@ -40,7 +40,9 @@ denial on global `/admin/users`, and cache invalidation when `cms` is disabled;
 signed zone, apex NS, SOA, malformed JSON, CNAME conflict).
 
 
-`tools/content-test.sd` + `tests/content_test.sd` is the generic content gate:
+`tools/content-test.sd` + `tests/content_test.sd` is the generic content gate
+(also exercises `tools/content-review.sd` list/packet/record and real HTTP
+public routes/asset redirect/certificate/disabled-module 404):
 disposable PostgreSQL with a non-superuser runtime role (FORCE RLS), a loopback
 fake S3 server configured through the `SEEDPRESS_S3_*` env contract, and direct
 handler/route coverage for the `content` core (asset store/lookup/presigned GET

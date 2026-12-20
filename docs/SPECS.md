@@ -940,8 +940,9 @@ F3 content pipeline and F4 portal remain pending. Full plan/limitations:
   content hash. Library item hash covers metadata, locale fields, chapters and
   attached asset metadata; LMS course/lesson hashes cover metadata, locale
   text/exercises and attached quiz questions/options. Admin review endpoints
-  record verdicts; the external LLM agent runner is not wired yet (prompt/SLA
-  in `docs/REVIEWER-AGENT-PROMPT.md`).
+  record verdicts; `tools/content-review.sd` provides the list/packet/record
+  contract (rejects stale content_hash, stores verdict JSON/prompt/model) for
+  an external LLM agent runner (prompt/SLA in `docs/REVIEWER-AGENT-PROMPT.md`).
 - **`library`:** tables `seedpress_library_items`, `_item_locales`, `_chapters`,
   `_item_assets`, `_downloads` (FORCE RLS); permissions
   `library.read/manage/publish`; public `/library`, `/library/:slug`,
@@ -967,5 +968,8 @@ F3 content pipeline and F4 portal remain pending. Full plan/limitations:
 - **Gates:** `tools/content-test.sd` + `tests/content_test.sd` (disposable
   PostgreSQL with non-superuser role, fake loopback S3, FORCE RLS tenant
   isolation, review gate reject/approve, library/LMS public/admin flows, S3
-  asset/presigned URL, certificate PDF verify/revoke); `tools/platform-test.sd`
-  and `tools/smoke-test.sd` remain green. No `.sh`/`.py` tools.
+  asset/presigned GET+PUT/complete, certificate PDF verify/revoke,
+  `tools/content-review.sd` list/packet/record, and real SeedPress HTTP server
+  checks for public routes/content-asset redirect/certificate/disabled-module
+  404); `tools/platform-test.sd` and `tools/smoke-test.sd` remain green. No
+  `.sh`/`.py` tools.

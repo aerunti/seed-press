@@ -224,6 +224,11 @@ prerequisite for the `seed-lang.com` portal:
   upload for large media via `/admin/lms/asset/presign` + `complete`); no
   cohorts/classes or playground.
 
+Review agent helper: `seed tools/content-review.sd list CONNINFO [TENANT]`,
+`packet CONNINFO TYPE ID LOCALE [TENANT] [OUT]` and
+`record CONNINFO TYPE ID LOCALE VERDICT_JSON [TENANT]` build review packets and
+record hash-checked verdicts for an external LLM agent runner.
+
 Details/limitations: [`docs/LIBRARY-LMS-PLAN.md`](docs/LIBRARY-LMS-PLAN.md);
 reviewer prompt/SLA: [`docs/REVIEWER-AGENT-PROMPT.md`](docs/REVIEWER-AGENT-PROMPT.md);
 first consumer: [`../seed-lang.com/docs/PRD.md`](../seed-lang.com/docs/PRD.md).
@@ -322,7 +327,7 @@ seed tools/smoke-test.sd             # full functional/security flow
 seed tools/platform-test.sd          # tenancy/modules/grants isolation matrix
 seed tools/dns-test.sd               # real dns-auth + DNS module + quotas
 # analytics-compact accepts an optional tenant: build/seedpress analytics-compact 30 2
-seed tools/content-test.sd           # content/library/LMS MVP + fake S3 + RLS
+seed tools/content-test.sd           # content/library/LMS MVP + fake S3 + RLS + HTTP + review tool
 seed tools/s3-media-test.sd          # real MinIO + S3 media/backup integration
 seed tools/load-test.sd 32 250 /     # 32 clients x 250 requests against /
 seed tools/backup-drill.sd           # disposable PostgreSQL backup/restore
@@ -382,9 +387,10 @@ while running need an admin action or restart).
   route wiring.
 - Generic `library` and `lms` modules are implemented at MVP scope; limitations
   are listed in [`docs/LIBRARY-LMS-PLAN.md`](docs/LIBRARY-LMS-PLAN.md)
-  (multipart/server-side re-verification for very large uploads, reviewer
-  agent runner not wired, no learning paths/cohorts/playground, minimal
-  certificate PDF, no editions table/AV scan).
+  (multipart/server-side re-verification for very large uploads, external LLM
+  API runner is pluggable via the content-review tool, no
+  learning paths/cohorts/playground, minimal certificate PDF, no editions
+  table/AV scan).
 
 ## Documentation
 

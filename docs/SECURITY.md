@@ -572,9 +572,12 @@ and updating this document.
   exercises and attached quiz questions/options. Publish requires latest
   `seedpress_content_reviews` row `approve` with `needs_human_review=0` and
   matching hash; reject/needs_human blocks. The LLM reviewer runner is not
-  wired yet: admin review endpoints record verdicts under `library.publish` /
-  `lms.admin`; keep those permissions restricted and add prompt/version/model
-  audit when the runner lands (`docs/REVIEWER-AGENT-PROMPT.md`).
+  bundled as an API client: admin review endpoints record verdicts under
+  `library.publish` / `lms.admin`; `tools/content-review.sd` lists pending
+  content, emits a review packet and records a verdict JSON only when its
+  declared `content_hash` matches the current hash (stale verdict refused);
+  keep DB/runner access restricted and store prompt/model metadata
+  (`docs/REVIEWER-AGENT-PROMPT.md`).
 - Certificates: free completion credential only (not regulated certification),
   public random code, immutable snapshots of learner/course/version/date,
   minimal PDF in S3, revoke audit; public verification page exposes only

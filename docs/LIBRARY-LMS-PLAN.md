@@ -48,13 +48,22 @@ Implemented and verified (tools/content-test.sd, plus platform-test/smoke):
   `/admin/platform/module`; bootstrap grants the new read/write/publish/admin
   permissions; `src/main.sd` registers modules/migrations and dispatches
   content/library/lms handlers.
+- **Review agent helper**: `tools/content-review.sd` provides
+  `list CONNINFO [TENANT]`, `packet CONNINFO TYPE ID LOCALE [TENANT] [OUT]`
+  and `record CONNINFO TYPE ID LOCALE VERDICT_JSON [TENANT]`; it computes the
+  same content hashes, rejects stale verdicts (hash mismatch), stores the full
+  verdict JSON in `findings_json` with prompt/model env metadata and records
+  `approve/approve_with_changes/reject/needs_human_review`. The actual LLM API
+  call is intentionally external/pluggable.
 - **Tests/docs**: `tests/content_test.sd` + `tools/content-test.sd` (disposable
-  PostgreSQL with non-superuser role + loopback fake S3; cover S3 presigned
-  URL, asset lookup/upload, review gate reject/approve, public pages, download
-  metric, course/lesson/quiz, S3 lesson asset, enrollment/progress, quiz score,
-  PDF certificate in S3 + verify/revoke, tenant RLS isolation). Platform-test
-  and smoke-test remain green; docs/README/AGENTS/seedpress.md/CODEMAP/SPECS/
-  ROADMAP updated.
+  PostgreSQL with non-superuser role + loopback fake S3 + real SeedPress HTTP
+  server check; cover S3 presigned GET/PUT, asset upload/complete, review gate
+  reject/approve, public pages, download metric, course/lesson/quiz, S3 lesson
+  asset, enrollment/progress, quiz score, PDF certificate in S3 +
+  verify/revoke, tenant RLS isolation, HTTP public routes/content-asset
+  redirect/certificate/disabled-module 404, and content-review list/packet/
+  record). Platform-test and smoke-test remain green; docs/README/AGENTS/
+  seedpress.md/CODEMAP/SPECS/ROADMAP updated.
 
 Known MVP limitations to finish in F0/F1/F2 follow-ups:
 
@@ -65,9 +74,10 @@ Known MVP limitations to finish in F0/F1/F2 follow-ups:
   size/SHA-256; multipart upload, server-side checksum re-verification for
   large objects and media transcoding/HLS remain follow-ups. Presigned GET
   serving works.
-- Reviewer agent runner/LLM call queue is not wired; `seedpress_content_reviews`
-  stores review verdicts through the admin endpoints/helper (prompt/SLA in
-  `docs/REVIEWER-AGENT-PROMPT.md`) and enforces the approval gate.
+- The LLM API/client call itself is not bundled; `tools/content-review.sd`
+  exposes the list/packet/record queue contract for an external reviewer agent
+  runner (prompt/SLA in `docs/REVIEWER-AGENT-PROMPT.md`), while admin review
+  endpoints remain available for authorized humans/agents.
 - No separate `seedpress_library_editions` table yet; version_line/release is on
   item/chapter/course/lesson. `library` items are not yet linked into LMS
   lessons beyond shared S3 assets; learning paths and asset-level tenant/user

@@ -215,9 +215,11 @@ portability and exercises Seed in more real scenarios.
 - Publication requires an `approve` review in `seedpress_content_reviews`
   matching the current content hash (plus automated gates); never approve the
   author's own diff; mandatory human escalation for security/legal/licensing/
-  certification flags; sampled human audit and ≤15 min unpublish path. The
-  LLM agent runner is not wired yet; admin review endpoints/helper record
-  verdicts and the prompt/SLA contract is in `docs/REVIEWER-AGENT-PROMPT.md`.
+  certification flags; sampled human audit and ≤15 min unpublish path. Admin
+  review endpoints/helper record verdicts and `tools/content-review.sd`
+  provides the list/packet/record queue contract for an external LLM agent
+  runner (prompt/SLA in `docs/REVIEWER-AGENT-PROMPT.md`); the API call itself
+  stays external/pluggable.
   Content hashes include library metadata/chapters/asset metadata and LMS
   course/lesson metadata/text/exercises + attached quiz questions/options —
   keep them in sync when adding publishable fields.

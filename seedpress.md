@@ -54,7 +54,9 @@ and `docs/REVIEWER-AGENT-PROMPT.md`.
   `/learn*`, `/certificates/:code`, `/admin/lms*`; no cohorts/playground).
   Publication requires an `approve` review in `seedpress_content_reviews`
   matching the computed content hash; admin review routes record verdicts, the
-  LLM runner is not wired yet. First consumer: `../seed-lang.com/`.
+  LLM API runner is external/pluggable (`tools/content-review.sd` provides
+  list/packet/record with hash-checked verdicts). First consumer:
+  `../seed-lang.com/`.
 - `src/modules/cms.sd` — optional CMS module (routes/nav hidden when `cms` is
   disabled for the active tenant):
   - `cms_module_register`: module `cms` (depends on `identity`); permissions
@@ -88,7 +90,8 @@ and `docs/REVIEWER-AGENT-PROMPT.md`.
     `admin_revisions.html`, `admin_analytics.html`, `admin_audit.html`,
     `admin_import.html`, `admin_editor.js`, `admin_media.js`.
 - `tools/` — Seed tool scripts: `build.sd`, `serve.sd`, `migrate.sd`,
-  `auth-bootstrap.sd`, `auth-link-identity.sd`, `smoke-test.sd`, `smtp-test.sd`,
+  `auth-bootstrap.sd`, `auth-link-identity.sd`, `smoke-test.sd`,
+  `content-review.sd` (list/packet/record review queue helper), `smtp-test.sd`,
   `load-test.sd`, `load_client.sd`, `hook_test_server.sd`,
   `smtp_test_server.sd`, `static_test_server.sd`, `backup.sd`, `restore.sd`,
   `backup-drill.sd`, `support/identity_config.sd`, `support/backup_lib.sd`.
