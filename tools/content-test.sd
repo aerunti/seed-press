@@ -321,11 +321,21 @@ fn main() {
   }
   let b1 = expect_http(base + "/library?locale=en", "200", "HTTP /library");
   if !text_contains(b1, "Seed Book") { fail("HTTP /library missing Seed Book"); }
+  let b1pt = expect_http(base + "/library?locale=pt-BR", "200", "HTTP /library pt-BR");
+  if !text_contains(b1pt, "lang=\"pt-BR\"") ||
+     !text_contains(b1pt, "Livros, PDFs") {
+    fail("HTTP /library pt-BR not localized");
+  }
   let b2 = expect_http(base + "/library/seed-book/chapter/intro?locale=en",
       "200", "HTTP chapter");
   if !text_contains(b2, "Hello library chapter") { fail("HTTP chapter missing text"); }
   let b3 = expect_http(base + "/learn?locale=en", "200", "HTTP /learn");
   if !text_contains(b3, "Seed Basics") { fail("HTTP /learn missing course"); }
+  let b3zh = expect_http(base + "/learn?locale=zh-Hans", "200", "HTTP /learn zh-Hans");
+  if !text_contains(b3zh, "lang=\"zh-Hans\"") ||
+     !text_contains(b3zh, "以文本为主的课程") {
+    fail("HTTP /learn zh-Hans not localized");
+  }
   let b4 = expect_http(base + "/learn/seed-basics/first-lesson?locale=en",
       "200", "HTTP lesson");
   if !text_contains(b4, "Hello lesson text") { fail("HTTP lesson missing text"); }

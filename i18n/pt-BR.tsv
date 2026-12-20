@@ -672,3 +672,63 @@ imp_items_ready	 item(ns) prontos,
 imp_errors	 erro(s).
 imp_dry_confirm	 Marque 'Confirmar importação' e envie novamente para gravar.
 imp_report_truncated	Relatório truncado (muitos itens).
+content_nav_library	Biblioteca
+content_nav_learn	Aprender
+content_not_found_title	Não encontrado
+library_public_unavailable	Biblioteca indisponível
+library_public_desc	Livros, PDFs, guias e documentos · idioma 
+library_public_empty	Nenhum item de biblioteca publicado ainda.
+library_public_not_found	Item da biblioteca não encontrado.
+library_public_read_online	Ler online
+library_public_chapters	Capítulos
+library_public_files	Arquivos
+library_public_reader	Leitor da biblioteca
+library_public_no_chapters	Nenhum capítulo publicado para este idioma.
+library_public_chapter_not_found	Capítulo não encontrado.
+library_public_item_link	Item
+library_public_all_versions	todas as versões
+lms_public_unavailable	LMS indisponível
+lms_public_desc	Cursos baseados em texto com questionários e certificados gratuitos · idioma 
+lms_public_empty	Nenhum curso publicado ainda.
+lms_public_course_not_found	Curso não encontrado.
+lms_public_lesson_not_found	Aula não encontrada.
+lms_public_lesson_text_missing	Texto da aula ausente.
+lms_public_certificate_not_found	Certificado não encontrado.
+lms_public_certificate_free	certificado gratuito
+lms_public_lessons	Aulas
+lms_public_no_lessons	Nenhuma aula publicada ainda.
+lms_public_enroll	Inscrever-se
+lms_public_my_progress	Meu progresso
+lms_public_sign_in_enroll_tail	 para se inscrever e obter um certificado gratuito.
+lms_public_sign_in_progress_tail	 para acompanhar o progresso.
+lms_public_course_link	Curso
+lms_public_exercise	Exercício
+lms_public_media_attachments	Mídia e anexos
+lms_public_mark_completed	Marcar como concluída
+lms_public_dashboard_enrollments	Inscrições
+lms_public_dashboard_empty	Nenhuma inscrição ainda.
+lms_public_dashboard_certificates	Certificados
+lms_public_status_active	ativa
+lms_public_status_completed	concluído
+lms_public_certificate_eyebrow	Certificado SeedPress
+lms_public_certificate_valid	Válido
+lms_public_certificate_revoked	Revogado
+lms_public_download_pdf	Baixar PDF
+lms_public_certificate_title_prefix	Certificado 
+lms_public_submit_quiz	Enviar questionário
+lms_public_quiz_eyebrow	Questionário
+lms_public_quiz_score	Pontuação 
+lms_public_quiz_passing	% · aprovação 
+lms_public_quiz_passed_label	% · aprovado: 
+lms_public_yes	sim
+lms_public_no	não
+lms_public_back_to_course	Voltar ao curso
+lms_public_quiz_result	Resultado do questionário
+lms_public_invalid_request	Requisição inválida
+lms_public_enroll_failed	Falha na inscrição
+lms_public_enroll_revoked	Inscrição revogada
+lms_public_enroll_required	Inscrição necessária
+lms_public_progress_save_failed	Falha ao salvar progresso
+lms_public_max_attempts	Número máximo de tentativas do questionário atingido
+lms_public_quiz_unavailable	Questionário indisponível
+lms_public_quiz_save_failed	Falha ao salvar tentativa do questionário

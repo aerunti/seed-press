@@ -672,3 +672,63 @@ imp_items_ready	 项已就绪，
 imp_errors	 个错误。
 imp_dry_confirm	 请勾选“确认导入”并再次提交以写入。
 imp_report_truncated	报告已截断（项目过多）。
+content_nav_library	图书馆
+content_nav_learn	学习
+content_not_found_title	未找到
+library_public_unavailable	图书馆不可用
+library_public_desc	书籍、PDF、指南和文档 · 语言 
+library_public_empty	尚未发布图书馆条目。
+library_public_not_found	未找到图书馆条目。
+library_public_read_online	在线阅读
+library_public_chapters	章节
+library_public_files	文件
+library_public_reader	图书馆阅读器
+library_public_no_chapters	此语言尚未发布章节。
+library_public_chapter_not_found	未找到章节。
+library_public_item_link	条目
+library_public_all_versions	所有版本
+lms_public_unavailable	LMS 不可用
+lms_public_desc	以文本为主的课程，包含测验和免费证书 · 语言 
+lms_public_empty	尚未发布课程。
+lms_public_course_not_found	未找到课程。
+lms_public_lesson_not_found	未找到课时。
+lms_public_lesson_text_missing	缺少课时文本。
+lms_public_certificate_not_found	未找到证书。
+lms_public_certificate_free	免费证书
+lms_public_lessons	课时
+lms_public_no_lessons	尚未发布课时。
+lms_public_enroll	报名
+lms_public_my_progress	我的进度
+lms_public_sign_in_enroll_tail	即可报名并获得免费证书。
+lms_public_sign_in_progress_tail	以跟踪学习进度。
+lms_public_course_link	课程
+lms_public_exercise	练习
+lms_public_media_attachments	媒体和附件
+lms_public_mark_completed	标记为已完成
+lms_public_dashboard_enrollments	报名记录
+lms_public_dashboard_empty	尚无报名记录。
+lms_public_dashboard_certificates	证书
+lms_public_status_active	进行中
+lms_public_status_completed	已完成
+lms_public_certificate_eyebrow	SeedPress 证书
+lms_public_certificate_valid	有效
+lms_public_certificate_revoked	已撤销
+lms_public_download_pdf	下载 PDF
+lms_public_certificate_title_prefix	证书 
+lms_public_submit_quiz	提交测验
+lms_public_quiz_eyebrow	测验
+lms_public_quiz_score	得分 
+lms_public_quiz_passing	% · 及格 
+lms_public_quiz_passed_label	% · 通过：
+lms_public_yes	是
+lms_public_no	否
+lms_public_back_to_course	返回课程
+lms_public_quiz_result	测验结果
+lms_public_invalid_request	请求无效
+lms_public_enroll_failed	报名失败
+lms_public_enroll_revoked	报名已撤销
+lms_public_enroll_required	需要报名
+lms_public_progress_save_failed	保存进度失败
+lms_public_max_attempts	已达到测验最大尝试次数
+lms_public_quiz_unavailable	测验不可用
+lms_public_quiz_save_failed	保存测验尝试失败

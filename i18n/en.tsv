@@ -672,3 +672,63 @@ imp_items_ready	 item(s) ready,
 imp_errors	 error(s).
 imp_dry_confirm	 Check 'Confirm import' and submit again to write.
 imp_report_truncated	Report truncated (too many items).
+content_nav_library	Library
+content_nav_learn	Learn
+content_not_found_title	Not found
+library_public_unavailable	Library unavailable
+library_public_desc	Books, PDFs, guides and documents · locale 
+library_public_empty	No published library items yet.
+library_public_not_found	Library item not found.
+library_public_read_online	Read online
+library_public_chapters	Chapters
+library_public_files	Files
+library_public_reader	Library reader
+library_public_no_chapters	No chapters published for this locale.
+library_public_chapter_not_found	Chapter not found.
+library_public_item_link	Item
+library_public_all_versions	all versions
+lms_public_unavailable	LMS unavailable
+lms_public_desc	Text-first courses with quizzes and free certificates · locale 
+lms_public_empty	No published courses yet.
+lms_public_course_not_found	Course not found.
+lms_public_lesson_not_found	Lesson not found.
+lms_public_lesson_text_missing	Lesson text missing.
+lms_public_certificate_not_found	Certificate not found.
+lms_public_certificate_free	certificate free
+lms_public_lessons	Lessons
+lms_public_no_lessons	No published lessons yet.
+lms_public_enroll	Enroll
+lms_public_my_progress	My progress
+lms_public_sign_in_enroll_tail	 to enroll and earn a free certificate.
+lms_public_sign_in_progress_tail	 to track progress.
+lms_public_course_link	Course
+lms_public_exercise	Exercise
+lms_public_media_attachments	Media and attachments
+lms_public_mark_completed	Mark completed
+lms_public_dashboard_enrollments	Enrollments
+lms_public_dashboard_empty	No enrollments yet.
+lms_public_dashboard_certificates	Certificates
+lms_public_status_active	active
+lms_public_status_completed	completed
+lms_public_certificate_eyebrow	SeedPress certificate
+lms_public_certificate_valid	Valid
+lms_public_certificate_revoked	Revoked
+lms_public_download_pdf	Download PDF
+lms_public_certificate_title_prefix	Certificate 
+lms_public_submit_quiz	Submit quiz
+lms_public_quiz_eyebrow	Quiz
+lms_public_quiz_score	Score 
+lms_public_quiz_passing	% · passing 
+lms_public_quiz_passed_label	% · passed: 
+lms_public_yes	yes
+lms_public_no	no
+lms_public_back_to_course	Back to course
+lms_public_quiz_result	Quiz result
+lms_public_invalid_request	Invalid request
+lms_public_enroll_failed	Enrollment failed
+lms_public_enroll_revoked	Enrollment revoked
+lms_public_enroll_required	Enrollment required
+lms_public_progress_save_failed	Progress save failed
+lms_public_max_attempts	Maximum quiz attempts reached
+lms_public_quiz_unavailable	Quiz unavailable
+lms_public_quiz_save_failed	Quiz attempt save failed

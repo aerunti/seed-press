@@ -11,11 +11,11 @@ extern fn getenv(name: ptr u8) -> int from "libc.so.6";
 
 // Shared-memory cache for templates and UI catalogs (2 MiB page):
 // byte offsets 0/8: generation counter + lock word; 4096+: fixed slots of
-// 32768 bytes, each with 8-byte length, 8-byte generation, then UTF-8 bytes.
+// 49152 bytes, each with 8-byte length, 8-byte generation, then UTF-8 bytes.
 const CMS_SHARED_BYTES = 2097152;
 const CMS_SHARED_HEADER = 4096;
 const CMS_SHARED_SLOTS = 32;
-const CMS_SHARED_SLOT_BYTES = 32768;
+const CMS_SHARED_SLOT_BYTES = 49152;
 
 const CMS_TITLE_MAX = 200;
 const CMS_SLUG_MAX = 80;
@@ -818,6 +818,14 @@ fn cms_ui_lookup_key(locale: string, key: string) -> string {
 pub fn cms_admin_t(conn: int, key: string) -> string {
   let value = cms_ui_lookup_key(cms_admin_locale(conn), key);
   if len(value) == 0 { value = cms_ui_lookup_key("pt-BR", key); }
+  return value;
+}
+
+pub fn cms_public_t(locale: string, key: string) -> string {
+  let loc = locale;
+  if !cms_locale_valid(loc) { loc = "en"; }
+  let value = cms_ui_lookup_key(loc, key);
+  if len(value) == 0 { value = cms_ui_lookup_key("en", key); }
   return value;
 }
 

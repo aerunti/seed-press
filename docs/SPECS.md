@@ -316,7 +316,7 @@ Implemented deviations/details from the target above:
   all `.html` files in `SEEDPRESS_CACHE_DIR` (default `data/cache`).
 - Shared template/i18n cache: `cms_shared_cache_init()` allocates a 2 MiB
   shared page via vendored `src/sync` and publishes its address to request
-  tasks; 32 fixed slots of 24 KiB cache templates and `i18n/*.tsv` with
+  tasks; 32 fixed slots of 48 KiB cache templates and `i18n/*.tsv` with
   length/generation metadata and a lock for writes. Reads copy slot bytes into
   a string; generation mismatch or missing slot reloads from disk
   (`SEEDPRESS_TEMPLATE_DIR`/`SEEDPRESS_I18N_DIR` overrides allow isolated

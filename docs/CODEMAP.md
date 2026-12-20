@@ -53,7 +53,7 @@
   - Analytics files are per tenant (tenant 1 base path, others
     `<base>.t<id>`) and CLI compaction takes an optional tenant id.
   - Shared-memory template/i18n cache (`cms_shared_cache_init/read/bump`,
-    fixed 32 × 24 KiB slots, generation invalidation) with
+    fixed 32 × 48 KiB slots, generation invalidation) with
     `SEEDPRESS_TEMPLATE_DIR`/`SEEDPRESS_I18N_DIR` overrides.
   - Local theme packages (`theme_slug` setting, `themes/<slug>/theme.toml` +
     `templates/` overrides, `SEEDPRESS_THEMES_DIR` override, `/admin/themes`).
@@ -73,8 +73,8 @@
   `analytics_append_event`, `analytics_rollup` retention compaction,
   `analytics_day_errors*`).
 - `templates/` — customizable application source:
-  - `i18n/pt-BR.tsv`, `i18n/en.tsv`, `i18n/es.tsv` — UI message catalogs
-    loaded as `t_*` keys (es public catalog overlays pt-BR fallback).
+  - `i18n/pt-BR.tsv`, `i18n/en.tsv`, `i18n/es.tsv`, `i18n/zh-Hans.tsv` — UI message catalogs
+    loaded as `t_*` keys (public/admin/library/LMS).
   - public: `layout.html` (`<!--CONTENT-->`), `home.html`, `page.html`/`post.html`
     (`<!--BODY-->`), `blog.html`, `archive.html`, `search.html`, `login.html`,
     `forgot_password.html`, `reset_password.html`, `contact.html`,

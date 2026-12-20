@@ -194,8 +194,8 @@ tokens secret/short-lived. Login has persistent per-IP throttling.
    old `.html` files. Cookie/admin/search/media/query requests use the full DB
    path. The accept loop pools up to 32 PostgreSQL connections across request
    tasks (liveness probe/reconnect, closed on shutdown); dynamic search improved
-   497→1338 req/s. Templates and `i18n/*.tsv` are cached in a 1 MiB shared
-   memory page (`src/sync`, fixed 32×24 KiB slots, generation bumped by
+   497→1338 req/s. Templates and `i18n/*.tsv` are cached in a 2 MiB shared
+   memory page (`src/sync`, fixed 32×48 KiB slots, generation bumped by
    `cms_cache_bump()`, overflow falls back to disk; `SEEDPRESS_TEMPLATE_DIR`/
    `SEEDPRESS_I18N_DIR` override sources). `/admin/import` also accepts
    Markdown with optional front matter; `tools/smtp-test.sd` verifies SMTP reset
@@ -284,8 +284,8 @@ delta/earlier runs documented in `docs/LOAD_TEST.md`).
 ## i18n
 
 - English is the default original language (`default_locale=en`,
-  `admin_locale=en`); catalogs `i18n/en.tsv`, `i18n/pt-BR.tsv`, `i18n/es.tsv`
-  (flat `key<TAB>text`, loaded as `t_<key>` context keys; public templates use
+  `admin_locale=en`); catalogs `i18n/en.tsv`, `i18n/pt-BR.tsv`, `i18n/es.tsv`,
+  `i18n/zh-Hans.tsv` (flat `key<TAB>text`, loaded as `t_<key>` context keys; public templates use
   `{{t_key}}`; admin templates use `t_admin_ui_*`). Prefixed routes pin a
   locale; unprefixed routes auto-detect from `Accept-Language` /
   `seedpress_lang` cookie or fall back to English.

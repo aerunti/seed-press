@@ -607,6 +607,32 @@ fn lms_issue_certificate(conn: int, enrollment_id: int, user_id: int,
 
 // ---- public pages -----------------------------------------------------------
 
+fn lms_public_shell(locale: string, title: string, inner: string) -> string {
+  return content_page_locale(locale, title, inner,
+      cms_public_t(locale, "content_nav_library"),
+      cms_public_t(locale, "content_nav_learn"),
+      cms_public_t(locale, "nav_admin"));
+}
+
+fn lms_public_404(locale: string, message_key: string) -> ContentReply {
+  let title = cms_public_t(locale, "content_not_found_title");
+  let message = cms_public_t(locale, message_key);
+  return content_html(404, "Not Found", lms_public_shell(locale, title,
+      "<h1>" + html_escape(title) + "</h1><p>" + html_escape(message) + "</p>"));
+}
+
+fn lms_public_not_found(locale: string) -> ContentReply {
+  return content_text(404, "Not Found",
+      cms_public_t(locale, "content_not_found_title"));
+}
+
+fn lms_public_status_label(locale: string, status: string) -> string {
+  if status == "active" { return cms_public_t(locale, "lms_public_status_active"); }
+  if status == "completed" { return cms_public_t(locale, "lms_public_status_completed"); }
+  if status == "revoked" { return cms_public_t(locale, "lms_public_certificate_revoked"); }
+  return status;
+}
+
 fn lms_catalog_html(conn: int, context: WebRequestContext) -> ContentReply {
   let locale = content_locale_from_query(context);
   let params = List[DbValue]();
@@ -615,13 +641,16 @@ fn lms_catalog_html(conn: int, context: WebRequestContext) -> ContentReply {
       "SELECT c.id, c.slug, c.level, c.version_line, c.updated_for_release, COALESCE(NULLIF(l.title, ''), NULLIF(en.title, ''), c.slug), COALESCE(NULLIF(l.summary, ''), NULLIF(en.summary, ''), '') FROM seedpress_lms_courses c LEFT JOIN seedpress_lms_course_locales l ON l.course_id = c.id AND l.tenant_id = c.tenant_id AND l.locale = $1 LEFT JOIN seedpress_lms_course_locales en ON en.course_id = c.id AND en.tenant_id = c.tenant_id AND en.locale = 'en' WHERE c.tenant_id = seedpress_tenant_id() AND c.status = 'published' ORDER BY c.updated_at DESC, c.id DESC LIMIT 200",
       params);
   if !db_result_ok(ref result) {
-    return content_text(503, "Service Unavailable", "LMS unavailable");
+    return content_text(503, "Service Unavailable",
+        cms_public_t(locale, "lms_public_unavailable"));
   }
   let inner = "<section class=\"head\"><p class=\"eyebrow\">SeedPress</p>" +
-      "<h1>Learn</h1><p class=\"muted\">Text-first courses with quizzes and free certificates · locale " +
+      "<h1>" + html_escape(cms_public_t(locale, "content_nav_learn")) +
+      "</h1><p class=\"muted\">" + html_escape(cms_public_t(locale, "lms_public_desc")) +
       html_escape(locale) + "</p></section><div class=\"surface\"><ul>";
   if db_result_row_count(ref result) == 0 {
-    inner = inner + "<li class=\"item muted\">No published courses yet.</li>";
+    inner = inner + "<li class=\"item muted\">" +
+        html_escape(cms_public_t(locale, "lms_public_empty")) + "</li>";
   }
   let i = 0;
   while i < db_result_row_count(ref result) {
@@ -638,11 +667,12 @@ fn lms_catalog_html(conn: int, context: WebRequestContext) -> ContentReply {
     i = i + 1;
   }
   inner = inner + "</ul></div>";
-  return content_html(200, "OK", content_page("Learn", inner));
+  return content_html(200, "OK",
+      lms_public_shell(locale, cms_public_t(locale, "content_nav_learn"), inner));
 }
 
-fn lms_quiz_html(conn: int, quiz_id: int, course_slug: string, csrf: string)
-    -> string {
+fn lms_quiz_html(conn: int, quiz_id: int, course_slug: string, csrf: string,
+    locale: string) -> string {
   let qp = List[DbValue]();
   push(ref qp, db_int(quiz_id));
   let quiz = pgf_run(conn,
@@ -684,7 +714,8 @@ fn lms_quiz_html(conn: int, quiz_id: int, course_slug: string, csrf: string)
       i = i + 1;
     }
   }
-  return out + "<button class=\"btn\" type=\"submit\">Submit quiz</button></form>";
+  return out + "<button class=\"btn\" type=\"submit\">" +
+      html_escape(cms_public_t(locale, "lms_public_submit_quiz")) + "</button></form>";
 }
 
 fn lms_public_course(conn: int, context: WebRequestContext, slug: string,
@@ -695,15 +726,17 @@ fn lms_public_course(conn: int, context: WebRequestContext, slug: string,
   if !lms_course_by_slug(conn, slug, ref course_id, ref status, ref level,
       ref line, ref release, ref cert_enabled, ref min_score) ||
      status != "published" {
-    return content_reply_404_html("Not found", "Course not found.");
+    return lms_public_404(locale, "lms_public_course_not_found");
   }
   let title = ""; let summary = ""; let desc = ""; let lstatus = "";
   let _loc = lms_course_locale_row(conn, course_id, locale, ref title,
       ref summary, ref desc, ref lstatus);
   if len(title) == 0 { title = slug; }
-  let inner = "<section class=\"head\"><p class=\"eyebrow\">Learn</p><h1>" +
+  let inner = "<section class=\"head\"><p class=\"eyebrow\">" +
+      html_escape(cms_public_t(locale, "content_nav_learn")) + "</p><h1>" +
       html_escape(title) + "</h1><p class=\"muted\">" + html_escape(level) +
-      " · " + html_escape(line) + " · certificate free" +
+      " · " + html_escape(line) + " · " +
+      html_escape(cms_public_t(locale, "lms_public_certificate_free")) +
       "</p></section>";
   if len(summary) > 0 {
     inner = inner + "<p class=\"muted\">" + html_escape(summary) + "</p>";
@@ -713,9 +746,12 @@ fn lms_public_course(conn: int, context: WebRequestContext, slug: string,
   }
   let lessons = lms_lessons_html(conn, course_id, slug, locale);
   if len(lessons) > 0 {
-    inner = inner + "<div class=\"surface\"><h2>Lessons</h2><ul>" + lessons + "</ul></div>";
+    inner = inner + "<div class=\"surface\"><h2>" +
+        html_escape(cms_public_t(locale, "lms_public_lessons")) + "</h2><ul>" +
+        lessons + "</ul></div>";
   } else {
-    inner = inner + "<p class=\"muted\">No published lessons yet.</p>";
+    inner = inner + "<p class=\"muted\">" +
+        html_escape(cms_public_t(locale, "lms_public_no_lessons")) + "</p>";
   }
   if signed_in {
     let ep = List[DbValue]();
@@ -728,12 +764,16 @@ fn lms_public_course(conn: int, context: WebRequestContext, slug: string,
     if !enrolled {
       inner = inner + "<form method=\"post\" action=\"/learn/" + html_escape(slug) +
           "/enroll\"><input type=\"hidden\" name=\"csrf\" value=\"" +
-          html_escape(csrf) + "\"><button class=\"btn\" type=\"submit\">Enroll</button></form>";
+          html_escape(csrf) + "\"><button class=\"btn\" type=\"submit\">" +
+          html_escape(cms_public_t(locale, "lms_public_enroll")) + "</button></form>";
     } else {
-      inner = inner + "<p><a class=\"btn ghost\" href=\"/learn/dashboard\">My progress</a></p>";
+      inner = inner + "<p><a class=\"btn ghost\" href=\"/learn/dashboard\">" +
+          html_escape(cms_public_t(locale, "lms_public_my_progress")) + "</a></p>";
     }
   } else {
-    inner = inner + "<p><a href=\"/login\">Sign in</a> to enroll and earn a free certificate.</p>";
+    inner = inner + "<p><a href=\"/login\">" +
+        html_escape(cms_public_t(locale, "footer_login")) + "</a>" +
+        html_escape(cms_public_t(locale, "lms_public_sign_in_enroll_tail")) + "</p>";
   }
   let qp = List[DbValue]();
   push(ref qp, db_int(course_id));
@@ -745,11 +785,11 @@ fn lms_public_course(conn: int, context: WebRequestContext, slug: string,
     while qi < db_result_row_count(ref quizzes) {
       let qid = db_as_int(db_result_value(ref quizzes, qi, 0));
       inner = inner + "<div class=\"surface\">" +
-          lms_quiz_html(conn, qid, slug, csrf) + "</div>";
+          lms_quiz_html(conn, qid, slug, csrf, locale) + "</div>";
       qi = qi + 1;
     }
   }
-  return content_html(200, "OK", content_page(title, inner));
+  return content_html(200, "OK", lms_public_shell(locale, title, inner));
 }
 
 fn lms_public_lesson(conn: int, context: WebRequestContext, slug: string,
@@ -760,31 +800,36 @@ fn lms_public_lesson(conn: int, context: WebRequestContext, slug: string,
   if !lms_course_by_slug(conn, slug, ref course_id, ref cstatus, ref level,
       ref line, ref release, ref cert_enabled, ref min_score) ||
      cstatus != "published" {
-    return content_reply_404_html("Not found", "Course not found.");
+    return lms_public_404(locale, "lms_public_course_not_found");
   }
   let lesson_id = 0; let lstatus = "";
   if !lms_get_lesson(conn, course_id, lesson_slug, ref lesson_id, ref lstatus) ||
      lstatus != "published" {
-    return content_reply_404_html("Not found", "Lesson not found.");
+    return lms_public_404(locale, "lms_public_lesson_not_found");
   }
   let title = ""; let body = ""; let exercise = ""; let loc_status = "";
   let _loc = lms_lesson_locale_row(conn, lesson_id, locale, ref title,
       ref body, ref exercise, ref loc_status);
   if len(body) == 0 {
-    return content_reply_404_html("Not found", "Lesson text missing.");
+    return lms_public_404(locale, "lms_public_lesson_text_missing");
   }
-  let inner = "<section class=\"head\"><p class=\"eyebrow\">Learn · " +
+  let inner = "<section class=\"head\"><p class=\"eyebrow\">" +
+      html_escape(cms_public_t(locale, "content_nav_learn")) + " · " +
       html_escape(locale) + "</p><h1>" + html_escape(title) + "</h1>" +
       "<p><a href=\"/learn/" + html_escape(slug) + "?locale=" +
-      html_escape(locale) + "\">Course</a></p></section><article class=\"card\">" +
+      html_escape(locale) + "\">" +
+      html_escape(cms_public_t(locale, "lms_public_course_link")) +
+      "</a></p></section><article class=\"card\">" +
       cms_markdown_html(body) + "</article>";
   if len(exercise) > 0 {
-    inner = inner + "<article class=\"card\"><h2>Exercise</h2>" +
+    inner = inner + "<article class=\"card\"><h2>" +
+        html_escape(cms_public_t(locale, "lms_public_exercise")) + "</h2>" +
         cms_markdown_html(exercise) + "</article>";
   }
   let assets = lms_assets_html(conn, lesson_id);
   if len(assets) > 0 {
-    inner = inner + "<div class=\"surface\"><h2>Media and attachments</h2><ul>" +
+    inner = inner + "<div class=\"surface\"><h2>" +
+        html_escape(cms_public_t(locale, "lms_public_media_attachments")) + "</h2><ul>" +
         assets + "</ul></div>";
   }
   if signed_in {
@@ -796,14 +841,18 @@ fn lms_public_lesson(conn: int, context: WebRequestContext, slug: string,
     if db_result_ok(ref en) && db_result_row_count(ref en) == 1 {
       inner = inner + "<form method=\"post\" action=\"/learn/" + html_escape(slug) +
           "/complete/" + html_escape(lesson_slug) + "\"><input type=\"hidden\" name=\"csrf\" value=\"" +
-          html_escape(csrf) + "\"><button class=\"btn\" type=\"submit\">Mark completed</button></form>";
+          html_escape(csrf) + "\"><button class=\"btn\" type=\"submit\">" +
+          html_escape(cms_public_t(locale, "lms_public_mark_completed")) + "</button></form>";
     } else {
       inner = inner + "<form method=\"post\" action=\"/learn/" + html_escape(slug) +
           "/enroll\"><input type=\"hidden\" name=\"csrf\" value=\"" +
-          html_escape(csrf) + "\"><button class=\"btn\" type=\"submit\">Enroll</button></form>";
+          html_escape(csrf) + "\"><button class=\"btn\" type=\"submit\">" +
+          html_escape(cms_public_t(locale, "lms_public_enroll")) + "</button></form>";
     }
   } else {
-    inner = inner + "<p><a href=\"/login\">Sign in</a> to track progress.</p>";
+    inner = inner + "<p><a href=\"/login\">" +
+        html_escape(cms_public_t(locale, "footer_login")) + "</a>" +
+        html_escape(cms_public_t(locale, "lms_public_sign_in_progress_tail")) + "</p>";
   }
   let qp = List[DbValue]();
   push(ref qp, db_int(course_id)); push(ref qp, db_int(lesson_id));
@@ -815,22 +864,24 @@ fn lms_public_lesson(conn: int, context: WebRequestContext, slug: string,
     while qi < db_result_row_count(ref quizzes) {
       let qid = db_as_int(db_result_value(ref quizzes, qi, 0));
       inner = inner + "<div class=\"surface\">" +
-          lms_quiz_html(conn, qid, slug, csrf) + "</div>";
+          lms_quiz_html(conn, qid, slug, csrf, locale) + "</div>";
       qi = qi + 1;
     }
   }
-  return content_html(200, "OK", content_page(title, inner));
+  return content_html(200, "OK", lms_public_shell(locale, title, inner));
 }
 
-fn lms_public_certificate(conn: int, code: string) -> ContentReply {
-  if len(code) == 0 || len(code) > 120 { return content_not_found(); }
+fn lms_public_certificate(conn: int, context: WebRequestContext,
+    code: string) -> ContentReply {
+  let locale = content_locale_from_query(context);
+  if len(code) == 0 || len(code) > 120 { return lms_public_not_found(locale); }
   let params = List[DbValue]();
   push(ref params, db_text(code));
   let result = pgf_run(conn,
       "SELECT id, course_title_snapshot, learner_name_snapshot, course_version_snapshot, issued_at, revoked_at, pdf_asset_id FROM seedpress_lms_certificates WHERE tenant_id = seedpress_tenant_id() AND code = $1 LIMIT 1",
       params);
   if !db_result_ok(ref result) || db_result_row_count(ref result) != 1 {
-    return content_reply_404_html("Not found", "Certificate not found.");
+    return lms_public_404(locale, "lms_public_certificate_not_found");
   }
   let cid = db_as_int(db_result_value(ref result, 0, 0));
   let ctitle = db_as_text(db_result_value(ref result, 0, 1));
@@ -841,10 +892,11 @@ fn lms_public_certificate(conn: int, code: string) -> ContentReply {
   let pdf_id = db_as_int(db_result_value(ref result, 0, 6));
   let dt = datetime_from_unix(issued);
   let issued_s = str(dt.year) + "-" + lms_two(dt.month) + "-" + lms_two(dt.day);
-  let status = "Valid";
-  if revoked > 0 { status = "Revoked"; }
-  let inner = "<section class=\"head\"><p class=\"eyebrow\">SeedPress certificate</p>" +
-      "<h1>" + html_escape(ctitle) + "</h1><p class=\"muted\">" +
+  let status = cms_public_t(locale, "lms_public_certificate_valid");
+  if revoked > 0 { status = cms_public_t(locale, "lms_public_certificate_revoked"); }
+  let inner = "<section class=\"head\"><p class=\"eyebrow\">" +
+      html_escape(cms_public_t(locale, "lms_public_certificate_eyebrow")) +
+      "</p><h1>" + html_escape(ctitle) + "</h1><p class=\"muted\">" +
       html_escape(learner) + " · " + html_escape(version) + " · " +
       issued_s + " · <span class=\"pill\">" + html_escape(status) + "</span></p></section>";
   if pdf_id > 0 {
@@ -853,25 +905,34 @@ fn lms_public_certificate(conn: int, code: string) -> ContentReply {
     if content_asset_lookup_by_id(conn, tid, pdf_id, ref asset_key, ref mime,
         ref visibility, ref s3_key) {
       inner = inner + "<p><a class=\"btn\" href=\"/content-asset/" +
-          html_escape(asset_key) + "\">Download PDF</a></p>";
+          html_escape(asset_key) + "\">" +
+          html_escape(cms_public_t(locale, "lms_public_download_pdf")) + "</a></p>";
     }
   }
   let _ign = cid;
-  return content_html(200, "OK", content_page("Certificate " + code, inner));
+  return content_html(200, "OK", lms_public_shell(locale,
+      cms_public_t(locale, "lms_public_certificate_title_prefix") + code, inner));
 }
 
 fn lms_dashboard(conn: int, context: WebRequestContext, user_id: int) -> ContentReply {
+  let locale = content_locale_from_query(context);
   let params = List[DbValue]();
   push(ref params, db_int(user_id));
   let result = pgf_run(conn,
       "SELECT c.slug, COALESCE(NULLIF(cl.title, ''), NULLIF(en.title, ''), c.slug), e.status, COALESCE(CAST(e.completed_at AS TEXT), '') FROM seedpress_lms_enrollments e JOIN seedpress_lms_courses c ON c.id = e.course_id AND c.tenant_id = e.tenant_id LEFT JOIN seedpress_lms_course_locales cl ON cl.course_id = c.id AND cl.tenant_id = c.tenant_id AND cl.locale = 'en' LEFT JOIN seedpress_lms_course_locales en ON en.course_id = c.id AND en.tenant_id = c.tenant_id AND en.locale = 'en' WHERE e.tenant_id = seedpress_tenant_id() AND e.user_id = $1 ORDER BY e.enrolled_at DESC",
       params);
   if !db_result_ok(ref result) {
-    return content_text(503, "Service Unavailable", "LMS unavailable");
+    return content_text(503, "Service Unavailable",
+        cms_public_t(locale, "lms_public_unavailable"));
   }
-  let inner = "<section class=\"head\"><p class=\"eyebrow\">Learn</p><h1>My progress</h1></section><div class=\"surface\"><h2>Enrollments</h2><ul>";
+  let inner = "<section class=\"head\"><p class=\"eyebrow\">" +
+      html_escape(cms_public_t(locale, "content_nav_learn")) + "</p><h1>" +
+      html_escape(cms_public_t(locale, "lms_public_my_progress")) +
+      "</h1></section><div class=\"surface\"><h2>" +
+      html_escape(cms_public_t(locale, "lms_public_dashboard_enrollments")) + "</h2><ul>";
   if db_result_row_count(ref result) == 0 {
-    inner = inner + "<li class=\"item muted\">No enrollments yet.</li>";
+    inner = inner + "<li class=\"item muted\">" +
+        html_escape(cms_public_t(locale, "lms_public_dashboard_empty")) + "</li>";
   }
   let i = 0;
   while i < db_result_row_count(ref result) {
@@ -880,7 +941,7 @@ fn lms_dashboard(conn: int, context: WebRequestContext, user_id: int) -> Content
     let status = db_as_text(db_result_value(ref result, i, 2));
     inner = inner + "<li class=\"item\"><a href=\"/learn/" + html_escape(slug) +
         "\">" + html_escape(title) + "</a> <span class=\"pill\">" +
-        html_escape(status) + "</span></li>";
+        html_escape(lms_public_status_label(locale, status)) + "</span></li>";
     i = i + 1;
   }
   inner = inner + "</ul></div>";
@@ -889,15 +950,16 @@ fn lms_dashboard(conn: int, context: WebRequestContext, user_id: int) -> Content
   let certs = pgf_run(conn,
       "SELECT code, course_title_snapshot, issued_at, revoked_at FROM seedpress_lms_certificates WHERE tenant_id = seedpress_tenant_id() AND user_id = $1 ORDER BY issued_at DESC",
       cp);
-  inner = inner + "<div class=\"surface\"><h2>Certificates</h2><ul>";
+  inner = inner + "<div class=\"surface\"><h2>" +
+      html_escape(cms_public_t(locale, "lms_public_dashboard_certificates")) + "</h2><ul>";
   if db_result_ok(ref certs) {
     let j = 0;
     while j < db_result_row_count(ref certs) {
       let code = db_as_text(db_result_value(ref certs, j, 0));
       let ctitle = db_as_text(db_result_value(ref certs, j, 1));
       let revoked = db_as_int(db_result_value(ref certs, j, 3));
-      let cst = "valid";
-      if revoked > 0 { cst = "revoked"; }
+      let cst = cms_public_t(locale, "lms_public_certificate_valid");
+      if revoked > 0 { cst = cms_public_t(locale, "lms_public_certificate_revoked"); }
       inner = inner + "<li class=\"item\"><a href=\"/certificates/" + html_escape(code) +
           "\">" + html_escape(code) + "</a> · " + html_escape(ctitle) +
           " · " + html_escape(cst) + "</li>";
@@ -905,7 +967,8 @@ fn lms_dashboard(conn: int, context: WebRequestContext, user_id: int) -> Content
     }
   }
   inner = inner + "</ul></div>";
-  return content_html(200, "OK", content_page("My progress", inner));
+  return content_html(200, "OK", lms_public_shell(locale,
+      cms_public_t(locale, "lms_public_my_progress"), inner));
 }
 
 // ---- progress and certificates ---------------------------------------------
@@ -943,16 +1006,18 @@ fn lms_maybe_complete(conn: int, enrollment_id: int, user_id: int,
 fn lms_do_enroll(conn: int, context: WebRequestContext, slug: string,
     have_csrf: bool, csrf: string, csrf_hash: string, user_id: int)
     -> ContentReply {
+  let locale = content_locale_from_query(context);
   let submitted = "";
   if !content_post_csrf(context, have_csrf, csrf, csrf_hash, ref submitted) {
-    return content_text(403, "Forbidden", "Invalid request");
+    return content_text(403, "Forbidden",
+        cms_public_t(locale, "lms_public_invalid_request"));
   }
   let course_id = 0; let status = ""; let level = ""; let line = "";
   let release = ""; let cert_enabled = 0; let min_score = 70;
   if !lms_course_by_slug(conn, slug, ref course_id, ref status, ref level,
       ref line, ref release, ref cert_enabled, ref min_score) ||
      status != "published" {
-    return content_not_found();
+    return lms_public_not_found(locale);
   }
   let now = time_now_seconds();
   let params = List[DbValue]();
@@ -962,10 +1027,12 @@ fn lms_do_enroll(conn: int, context: WebRequestContext, slug: string,
       "INSERT INTO seedpress_lms_enrollments (tenant_id, course_id, user_id, status, enrolled_at, completed_at) VALUES (seedpress_tenant_id(), $1, $2, 'active', $3, 0) ON CONFLICT (course_id, user_id) DO UPDATE SET status = CASE WHEN seedpress_lms_enrollments.status = 'revoked' THEN 'revoked' ELSE seedpress_lms_enrollments.status END RETURNING id, status",
       params);
   if !db_result_ok(ref result) || db_result_row_count(ref result) != 1 {
-    return content_text(503, "Service Unavailable", "Enrollment failed");
+    return content_text(503, "Service Unavailable",
+        cms_public_t(locale, "lms_public_enroll_failed"));
   }
   if db_as_text(db_result_value(ref result, 0, 1)) == "revoked" {
-    return content_text(403, "Forbidden", "Enrollment revoked");
+    return content_text(403, "Forbidden",
+        cms_public_t(locale, "lms_public_enroll_revoked"));
   }
   let tid = content_current_tenant_id(conn);
   let _audit = platform_audit(conn, user_id, tid, tid, "lms.enroll",
@@ -976,28 +1043,34 @@ fn lms_do_enroll(conn: int, context: WebRequestContext, slug: string,
 fn lms_do_complete(conn: int, context: WebRequestContext, slug: string,
     lesson_slug: string, have_csrf: bool, csrf: string, csrf_hash: string,
     user_id: int) -> ContentReply {
+  let locale = content_locale_from_query(context);
   let submitted = "";
   if !content_post_csrf(context, have_csrf, csrf, csrf_hash, ref submitted) {
-    return content_text(403, "Forbidden", "Invalid request");
+    return content_text(403, "Forbidden",
+        cms_public_t(locale, "lms_public_invalid_request"));
   }
   let course_id = 0; let status = ""; let level = ""; let line = "";
   let release = ""; let cert_enabled = 0; let min_score = 70;
   if !lms_course_by_slug(conn, slug, ref course_id, ref status, ref level,
       ref line, ref release, ref cert_enabled, ref min_score) ||
      status != "published" {
-    return content_not_found();
+    return lms_public_not_found(locale);
   }
   let lesson_id = 0; let lstatus = "";
   if !lms_get_lesson(conn, course_id, lesson_slug, ref lesson_id, ref lstatus) ||
      lstatus != "published" {
-    return content_not_found();
+    return lms_public_not_found(locale);
   }
   let enrollment_id = 0; let estatus = "";
   if !lms_enrollment_active(conn, course_id, user_id, ref enrollment_id,
       ref estatus) {
-    return content_text(403, "Forbidden", "Enrollment required");
+    return content_text(403, "Forbidden",
+        cms_public_t(locale, "lms_public_enroll_required"));
   }
-  if estatus == "revoked" { return content_text(403, "Forbidden", "Enrollment revoked"); }
+  if estatus == "revoked" {
+    return content_text(403, "Forbidden",
+        cms_public_t(locale, "lms_public_enroll_revoked"));
+  }
   let now = time_now_seconds();
   let params = List[DbValue]();
   push(ref params, db_int(enrollment_id)); push(ref params, db_int(lesson_id));
@@ -1006,7 +1079,8 @@ fn lms_do_complete(conn: int, context: WebRequestContext, slug: string,
       "INSERT INTO seedpress_lms_progress (tenant_id, enrollment_id, lesson_id, completed_at, last_viewed_at) VALUES (seedpress_tenant_id(), $1, $2, $3, $3) ON CONFLICT (enrollment_id, lesson_id) DO UPDATE SET completed_at = EXCLUDED.completed_at, last_viewed_at = EXCLUDED.last_viewed_at",
       params);
   if !db_result_ok(ref result) {
-    return content_text(503, "Service Unavailable", "Progress save failed");
+    return content_text(503, "Service Unavailable",
+        cms_public_t(locale, "lms_public_progress_save_failed"));
   }
   lms_maybe_complete(conn, enrollment_id, user_id, course_id);
   let tid = content_current_tenant_id(conn);
@@ -1018,20 +1092,22 @@ fn lms_do_complete(conn: int, context: WebRequestContext, slug: string,
 fn lms_do_quiz_submit(conn: int, context: WebRequestContext, slug: string,
     quiz_id_raw: string, have_csrf: bool, csrf: string, csrf_hash: string,
     user_id: int) -> ContentReply {
+  let locale = content_locale_from_query(context);
   let submitted = "";
   if !content_post_csrf(context, have_csrf, csrf, csrf_hash, ref submitted) {
-    return content_text(403, "Forbidden", "Invalid request");
+    return content_text(403, "Forbidden",
+        cms_public_t(locale, "lms_public_invalid_request"));
   }
   let quiz_id = 0;
   if !content_parse_id(quiz_id_raw, ref quiz_id) || quiz_id <= 0 {
-    return content_not_found();
+    return lms_public_not_found(locale);
   }
   let course_id = 0; let status = ""; let level = ""; let line = "";
   let release = ""; let cert_enabled = 0; let min_score = 70;
   if !lms_course_by_slug(conn, slug, ref course_id, ref status, ref level,
       ref line, ref release, ref cert_enabled, ref min_score) ||
      status != "published" {
-    return content_not_found();
+    return lms_public_not_found(locale);
   }
   let qp = List[DbValue]();
   push(ref qp, db_int(quiz_id)); push(ref qp, db_int(course_id));
@@ -1039,14 +1115,15 @@ fn lms_do_quiz_submit(conn: int, context: WebRequestContext, slug: string,
       "SELECT title, passing_score, max_attempts FROM seedpress_lms_quizzes WHERE tenant_id = seedpress_tenant_id() AND id = $1 AND course_id = $2 AND status = 'published' LIMIT 1",
       qp);
   if !db_result_ok(ref quiz) || db_result_row_count(ref quiz) != 1 {
-    return content_not_found();
+    return lms_public_not_found(locale);
   }
   let passing = db_as_int(db_result_value(ref quiz, 0, 1));
   let max_attempts = db_as_int(db_result_value(ref quiz, 0, 2));
   let enrollment_id = 0; let estatus = "";
   if !lms_enrollment_active(conn, course_id, user_id, ref enrollment_id,
       ref estatus) || estatus == "revoked" {
-    return content_text(403, "Forbidden", "Enrollment required");
+    return content_text(403, "Forbidden",
+        cms_public_t(locale, "lms_public_enroll_required"));
   }
   if max_attempts > 0 {
     let ap = List[DbValue]();
@@ -1055,13 +1132,17 @@ fn lms_do_quiz_submit(conn: int, context: WebRequestContext, slug: string,
         "SELECT count(*) FROM seedpress_lms_attempts WHERE tenant_id = seedpress_tenant_id() AND enrollment_id = $1 AND quiz_id = $2",
         ap);
     if db_result_ok(ref ac) && db_as_int(db_result_value(ref ac, 0, 0)) >= max_attempts {
-      return content_text(429, "Too Many Requests", "Maximum quiz attempts reached");
+      return content_text(429, "Too Many Requests",
+          cms_public_t(locale, "lms_public_max_attempts"));
     }
   }
   let qs = pgf_run(conn,
       "SELECT id FROM seedpress_lms_questions WHERE tenant_id = seedpress_tenant_id() AND quiz_id = $1 ORDER BY order_index ASC, id ASC",
       qp);
-  if !db_result_ok(ref qs) { return content_text(503, "Service Unavailable", "Quiz unavailable"); }
+  if !db_result_ok(ref qs) {
+    return content_text(503, "Service Unavailable",
+        cms_public_t(locale, "lms_public_quiz_unavailable"));
+  }
   let total = db_result_row_count(ref qs);
   let correct = 0;
   let answers = "{";
@@ -1098,15 +1179,24 @@ fn lms_do_quiz_submit(conn: int, context: WebRequestContext, slug: string,
       "INSERT INTO seedpress_lms_attempts (tenant_id, enrollment_id, quiz_id, started_at, submitted_at, score, passed, answers_json) VALUES (seedpress_tenant_id(), $1, $2, $3, $4, $5, $6, $7) RETURNING id",
       params);
   if !db_result_ok(ref ins) {
-    return content_text(503, "Service Unavailable", "Quiz attempt save failed");
+    return content_text(503, "Service Unavailable",
+        cms_public_t(locale, "lms_public_quiz_save_failed"));
   }
   lms_maybe_complete(conn, enrollment_id, user_id, course_id);
-  let inner = "<section class=\"head\"><p class=\"eyebrow\">Quiz</p><h1>" +
+  let passed_label = cms_public_t(locale, "lms_public_yes");
+  if passed == 0 { passed_label = cms_public_t(locale, "lms_public_no"); }
+  let score_line = cms_public_t(locale, "lms_public_quiz_score") + str(score) +
+      cms_public_t(locale, "lms_public_quiz_passing") + str(passing) +
+      cms_public_t(locale, "lms_public_quiz_passed_label") + passed_label;
+  let inner = "<section class=\"head\"><p class=\"eyebrow\">" +
+      html_escape(cms_public_t(locale, "lms_public_quiz_eyebrow")) + "</p><h1>" +
       html_escape(db_as_text(db_result_value(ref quiz, 0, 0))) + "</h1>" +
-      "<p class=\"muted\">Score " + str(score) + "% · passing " + str(passing) +
-      "% · " + "passed: " + str(passed) + "</p></section><p><a class=\"btn\" href=\"/learn/" +
-      html_escape(slug) + "\">Back to course</a></p>";
-  return content_html(200, "OK", content_page("Quiz result", inner));
+      "<p class=\"muted\">" + html_escape(score_line) +
+      "</p></section><p><a class=\"btn\" href=\"/learn/" +
+      html_escape(slug) + "\">" +
+      html_escape(cms_public_t(locale, "lms_public_back_to_course")) + "</a></p>";
+  return content_html(200, "OK", lms_public_shell(locale,
+      cms_public_t(locale, "lms_public_quiz_result"), inner));
 }
 
 // ---- admin -----------------------------------------------------------------
@@ -2007,7 +2097,7 @@ pub fn lms_handle(handler: string, context: WebRequestContext, conn: int,
   }
   if handler == "lms.certificate" {
     let code = web_framework_request_parameter(context, "code");
-    return lms_public_certificate(conn, code);
+    return lms_public_certificate(conn, context, code);
   }
   if handler == "lms.dashboard" {
     if !signed_in { return content_text(403, "Forbidden", cms_admin_t(conn, "admin_err_login_required")); }

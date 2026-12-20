@@ -379,7 +379,7 @@ cached/shared, and messages are only visible in `/admin/messages` behind
 
 Templates and i18n catalogs are trusted application files. The shared cache
 stores them in a process-local shared page; slot lengths are bounds-checked
-(≤ 24 KiB) and writes take a shared lock, while reads verify the generation
+(≤ 48 KiB) and writes take a shared lock, while reads verify the generation
 counter before and after copying. `cms_cache_bump()` increments the generation
 on admin mutations so stale content is not served; oversized files bypass the
 cache and read disk. No user-supplied file path or content enters the cache

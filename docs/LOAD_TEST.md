@@ -129,8 +129,8 @@ Public cached path (32 workers x 250 requests to `/`):
 ## Update — shared-memory template/i18n cache (2026-12-17)
 
 Implementation: `seed-libs/sync` vendored as `src/sync`; `cms_shared_cache_init`
-allocates a 1 MiB shared page at startup and publishes its address to request
-tasks. Fixed slots (32 × 24 KiB) cache template files and the two i18n TSV
+allocates a 2 MiB shared page at startup and publishes its address to request
+tasks. Fixed slots (32 × 48 KiB) cache template files and the i18n TSV
 catalogs keyed by a generation counter in shared memory. `cms_cache_bump()`
 increments the generation on admin mutations, invalidating all slots (and
 pruning HTML cache files). File-size overflow falls back to reading disk.
@@ -394,8 +394,8 @@ banner markup is part of the cached layout (visibility is decided client-side
 from the preference cookie, so cache keys and hit rate are unchanged). RSS
 feeds (`/feed.xml` and locale prefixes) stay dynamic and run one bounded query
 for up to 20 posts. Shared-memory template/i18n slots were raised from 16 KiB
-to 32 KiB (32 slots, 2 MiB page, including `zh-Hans`) so the larger public+admin catalogs
-(en/pt-BR/es, plus `es.tsv` slot 24) stay cached in shared memory.
+to 48 KiB (32 slots, 2 MiB page, including `zh-Hans`) so the larger public+admin catalogs
+(en/pt-BR/es/zh-Hans) stay cached in shared memory.
 
 ## Note — PR-based theme marketplace (2026-12-17)
 

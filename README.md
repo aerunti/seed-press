@@ -217,7 +217,8 @@ prerequisite for the `seed-lang.com` portal:
   item/chapter reader, PDF/EPUB/other S3 assets, downloads metric, locales,
   version lines and review-gated publication; `/library`, item/read/chapter/
   download pages and `/admin/library` with item/chapter/asset/review/publish
-  routes. Large files use presigned PUT + complete or the generic multipart
+  routes; public shell and pages use the four-locale catalogs via
+  `?locale=`. Large files use presigned PUT + complete or the generic multipart
   session endpoints then `/admin/library/asset/attach`. Seed Book/SeedPress
   Book are ordinary `book` items.
 - **`docs` optional module** (`src/modules/docs.sd`): minimal version-aware
@@ -233,9 +234,9 @@ prerequisite for the `seed-lang.com` portal:
   lessons (`body_markdown` required), optional S3 media, single-choice quizzes,
   enrollment/progress and **free verifiable certificates** (public code,
   revocable, PDF in S3); `/learn`, course/lesson/dashboard, quiz submit,
-  `/certificates/:code` and `/admin/lms` authoring/routes (presigned PUT +
-  complete or generic multipart uploads then `/admin/lms/asset/attach`); no
-  cohorts/classes or playground.
+  localized public shell/pages via `?locale=`, `/certificates/:code` and
+  `/admin/lms` authoring/routes (presigned PUT + complete or generic multipart
+  uploads then `/admin/lms/asset/attach`); no cohorts/classes or playground.
 
 Review agent helper: `seed tools/content-review.sd list CONNINFO [TENANT]`,
 `packet CONNINFO TYPE ID LOCALE [TENANT] [OUT]` and

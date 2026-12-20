@@ -719,6 +719,27 @@ fn main() {
   rep = library_handle("library.chapter", ctx, conn, false, false, "", "", 0, 1);
   expect_status(rep, 200, "library chapter page");
   check(text_contains(rep.body, "Hello library chapter"), "chapter body");
+  ctx = make_ctx("GET", "/library?locale=pt-BR", "", 0, registry, grants);
+  rep = library_handle("library.catalog", ctx, conn, false, false, "", "", 0, 1);
+  expect_status(rep, 200, "library catalog pt-BR");
+  check(text_contains(rep.body, "lang=\"pt-BR\"") &&
+      text_contains(rep.body, "<h1>Biblioteca</h1>") &&
+      text_contains(rep.body, "Livros, PDFs"),
+      "library catalog localized pt-BR");
+  ctx = make_ctx("GET", "/library/seed-book?locale=zh-Hans", "", 0, registry, grants);
+  rep = library_handle("library.item", ctx, conn, false, false, "", "", 0, 1);
+  expect_status(rep, 200, "library item page zh-Hans");
+  check(text_contains(rep.body, "lang=\"zh-Hans\"") &&
+      text_contains(rep.body, "在线阅读") &&
+      text_contains(rep.body, "图书馆"),
+      "library item localized zh-Hans");
+  ctx = make_ctx("GET", "/library/missing-item?locale=es", "", 0, registry, grants);
+  rep = library_handle("library.item", ctx, conn, false, false, "", "", 0, 1);
+  expect_status(rep, 404, "library item 404 es");
+  check(text_contains(rep.body, "lang=\"es\"") &&
+      text_contains(rep.body, "No encontrado") &&
+      text_contains(rep.body, "Elemento de la biblioteca no encontrado."),
+      "library 404 localized es");
 
   ctx = make_ctx("GET", "/library/seed-book/download/" + asset_key + "?locale=en",
       "", 0, registry, grants);
@@ -964,6 +985,27 @@ fn main() {
   rep = lms_handle("lms.lesson", ctx, conn, false, false, "", "", 0, 1);
   expect_status(rep, 200, "lesson page");
   check(text_contains(rep.body, "Hello lesson text"), "lesson text rendered");
+  ctx = make_ctx("GET", "/learn?locale=pt-BR", "", 0, registry, grants);
+  rep = lms_handle("lms.catalog", ctx, conn, false, false, "", "", 0, 1);
+  expect_status(rep, 200, "lms catalog pt-BR");
+  check(text_contains(rep.body, "lang=\"pt-BR\"") &&
+      text_contains(rep.body, "<h1>Aprender</h1>") &&
+      text_contains(rep.body, "Cursos baseados em texto"),
+      "lms catalog localized pt-BR");
+  ctx = make_ctx("GET", "/learn/seed-basics?locale=es", "", 0, registry, grants);
+  rep = lms_handle("lms.course", ctx, conn, false, false, "", "", 0, 1);
+  expect_status(rep, 200, "lms course es");
+  check(text_contains(rep.body, "lang=\"es\"") &&
+      text_contains(rep.body, "Lecciones") &&
+      text_contains(rep.body, "certificado gratuito"),
+      "lms course localized es");
+  ctx = make_ctx("GET", "/learn/seed-basics/first-lesson?locale=zh-Hans", "", 0,
+      registry, grants);
+  rep = lms_handle("lms.lesson", ctx, conn, false, false, "", "", 0, 1);
+  expect_status(rep, 200, "lms lesson zh-Hans");
+  check(text_contains(rep.body, "lang=\"zh-Hans\"") &&
+      text_contains(rep.body, "课程"),
+      "lms lesson localized zh-Hans");
 
   // Learner enroll -> complete lesson -> pass quiz -> free certificate.
   pairs = List[string]();
@@ -1034,11 +1076,27 @@ fn main() {
   expect_status(rep, 200, "certificate verify page");
   check(text_contains(rep.body, "Content Admin") &&
       text_contains(rep.body, "Seed Basics"), "certificate page contents");
+  ctx = make_ctx("GET", "/certificates/" + cert_code + "?locale=pt-BR", "", 0,
+      registry, grants);
+  rep = lms_handle("lms.certificate", ctx, conn, false, false, "", "", 0, 1);
+  expect_status(rep, 200, "certificate verify page pt-BR");
+  check(text_contains(rep.body, "lang=\"pt-BR\"") &&
+      text_contains(rep.body, "Certificado SeedPress") &&
+      text_contains(rep.body, "Baixar PDF") &&
+      text_contains(rep.body, "Válido"),
+      "certificate page localized pt-BR");
 
   ctx = make_ctx("GET", "/learn/dashboard", "", user_id, registry, grants);
   rep = lms_handle("lms.dashboard", ctx, conn, true, false, "", "", user_id, 1);
   expect_status(rep, 200, "learner dashboard");
   check(text_contains(rep.body, cert_code), "dashboard lists certificate");
+  ctx = make_ctx("GET", "/learn/dashboard?locale=es", "", user_id, registry, grants);
+  rep = lms_handle("lms.dashboard", ctx, conn, true, false, "", "", user_id, 1);
+  expect_status(rep, 200, "learner dashboard es");
+  check(text_contains(rep.body, "lang=\"es\"") &&
+      text_contains(rep.body, "Mi progreso") &&
+      text_contains(rep.body, "Inscripciones"),
+      "dashboard localized es");
 
   pairs = List[string]();
   fp(ref pairs, "csrf", token);

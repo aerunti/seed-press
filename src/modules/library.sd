@@ -236,10 +236,24 @@ fn library_item_by_slug(conn: int, slug: string, ref item_id: int,
   return true;
 }
 
-fn library_version_label(line: string, release: string) -> string {
-  if len(line) == 0 { return "all versions"; }
+fn library_version_label(locale: string, line: string, release: string) -> string {
+  if len(line) == 0 { return cms_public_t(locale, "library_public_all_versions"); }
   if len(release) > 0 { return line + " · " + release; }
   return line;
+}
+
+fn library_public_shell(locale: string, title: string, inner: string) -> string {
+  return content_page_locale(locale, title, inner,
+      cms_public_t(locale, "content_nav_library"),
+      cms_public_t(locale, "content_nav_learn"),
+      cms_public_t(locale, "nav_admin"));
+}
+
+fn library_public_404(locale: string, message_key: string) -> ContentReply {
+  let title = cms_public_t(locale, "content_not_found_title");
+  let message = cms_public_t(locale, message_key);
+  return content_html(404, "Not Found", library_public_shell(locale, title,
+      "<h1>" + html_escape(title) + "</h1><p>" + html_escape(message) + "</p>"));
 }
 
 fn library_assets_html(conn: int, item_id: int, locale: string) -> string {
@@ -299,14 +313,17 @@ fn library_public_catalog(conn: int, context: WebRequestContext) -> ContentReply
       "SELECT i.id, i.slug, i.kind, i.version_line, i.updated_for_release, COALESCE(NULLIF(l.title, ''), NULLIF(le.title, ''), i.slug), COALESCE(NULLIF(l.summary, ''), NULLIF(le.summary, ''), '') FROM seedpress_library_items i LEFT JOIN seedpress_library_item_locales l ON l.item_id = i.id AND l.tenant_id = i.tenant_id AND l.locale = $1 LEFT JOIN seedpress_library_item_locales le ON le.item_id = i.id AND le.tenant_id = i.tenant_id AND le.locale = 'en' WHERE i.tenant_id = seedpress_tenant_id() AND i.status = 'published' ORDER BY i.updated_at DESC, i.id DESC LIMIT 200",
       params);
   if !db_result_ok(ref result) {
-    return content_text(503, "Service Unavailable", "Library unavailable");
+    return content_text(503, "Service Unavailable",
+        cms_public_t(locale, "library_public_unavailable"));
   }
   let inner = "<section class=\"head\"><p class=\"eyebrow\">SeedPress</p>" +
-      "<h1>Library</h1><p class=\"muted\">Books, PDFs, guides and documents · " +
-      "locale " + html_escape(locale) + "</p></section>" +
+      "<h1>" + html_escape(cms_public_t(locale, "content_nav_library")) +
+      "</h1><p class=\"muted\">" + html_escape(cms_public_t(locale, "library_public_desc")) +
+      html_escape(locale) + "</p></section>" +
       "<div class=\"surface\"><ul>";
   if db_result_row_count(ref result) == 0 {
-    inner = inner + "<li class=\"item muted\">No published library items yet.</li>";
+    inner = inner + "<li class=\"item muted\">" +
+        html_escape(cms_public_t(locale, "library_public_empty")) + "</li>";
   }
   let i = 0;
   while i < db_result_row_count(ref result) {
@@ -320,12 +337,13 @@ fn library_public_catalog(conn: int, context: WebRequestContext) -> ContentReply
         html_escape(slug) + "?locale=" + html_escape(locale) + "\"><strong>" +
         html_escape(title) + "</strong></a> <span class=\"pill\">" +
         html_escape(kind) + "</span> <span class=\"pill\">" +
-        html_escape(library_version_label(line, rel)) + "</span>" +
+        html_escape(library_version_label(locale, line, rel)) + "</span>" +
         "<div class=\"muted\">" + html_escape(summary) + "</div></li>";
     i = i + 1;
   }
   inner = inner + "</ul></div>";
-  return content_html(200, "OK", content_page("Library", inner));
+  return content_html(200, "OK",
+      library_public_shell(locale, cms_public_t(locale, "content_nav_library"), inner));
 }
 
 fn library_public_item(conn: int, context: WebRequestContext,
@@ -335,19 +353,21 @@ fn library_public_item(conn: int, context: WebRequestContext,
   let license = ""; let line = ""; let release = "";
   if !library_item_by_slug(conn, slug, ref item_id, ref kind, ref status,
       ref authors, ref license, ref line, ref release) || status != "published" {
-    return content_reply_404_html("Not found", "Library item not found.");
+    return library_public_404(locale, "library_public_not_found");
   }
   let title = ""; let summary = ""; let desc = ""; let lstatus = "";
   let _loc = library_item_locale_row(conn, item_id, locale, ref title,
       ref summary, ref desc, ref lstatus);
   if len(title) == 0 { title = slug; }
-  let inner = "<section class=\"head\"><p class=\"eyebrow\">Library</p>" +
+  let inner = "<section class=\"head\"><p class=\"eyebrow\">" +
+      html_escape(cms_public_t(locale, "content_nav_library")) + "</p>" +
       "<h1>" + html_escape(title) + "</h1><p class=\"muted\">" +
       html_escape(kind) + " · " + html_escape(authors) + " · " +
       html_escape(license) + " · " +
-      html_escape(library_version_label(line, release)) + "</p>" +
+      html_escape(library_version_label(locale, line, release)) + "</p>" +
       "<p><a class=\"btn\" href=\"/library/" + html_escape(slug) + "/read?locale=" +
-      html_escape(locale) + "\">Read online</a></p></section>";
+      html_escape(locale) + "\">" + html_escape(cms_public_t(locale, "library_public_read_online")) +
+      "</a></p></section>";
   if len(summary) > 0 {
     inner = inner + "<p class=\"muted\">" + html_escape(summary) + "</p>";
   }
@@ -356,14 +376,17 @@ fn library_public_item(conn: int, context: WebRequestContext,
   }
   let chapters = library_chapters_list(conn, item_id, locale, slug);
   if len(chapters) > 0 {
-    inner = inner + "<div class=\"surface\"><h2>Chapters</h2><ul>" +
+    inner = inner + "<div class=\"surface\"><h2>" +
+        html_escape(cms_public_t(locale, "library_public_chapters")) + "</h2><ul>" +
         chapters + "</ul></div>";
   }
   let assets = library_assets_html(conn, item_id, locale);
   if len(assets) > 0 {
-    inner = inner + "<div class=\"surface\"><h2>Files</h2><ul>" + assets + "</ul></div>";
+    inner = inner + "<div class=\"surface\"><h2>" +
+        html_escape(cms_public_t(locale, "library_public_files")) + "</h2><ul>" +
+        assets + "</ul></div>";
   }
-  return content_html(200, "OK", content_page(title, inner));
+  return content_html(200, "OK", library_public_shell(locale, title, inner));
 }
 
 fn library_public_read(conn: int, context: WebRequestContext,
@@ -373,16 +396,17 @@ fn library_public_read(conn: int, context: WebRequestContext,
   let license = ""; let line = ""; let release = "";
   if !library_item_by_slug(conn, slug, ref item_id, ref kind, ref status,
       ref authors, ref license, ref line, ref release) || status != "published" {
-    return content_reply_404_html("Not found", "Library item not found.");
+    return library_public_404(locale, "library_public_not_found");
   }
   let title = ""; let summary = ""; let desc = ""; let lstatus = "";
   let _loc = library_item_locale_row(conn, item_id, locale, ref title,
       ref summary, ref desc, ref lstatus);
   if len(title) == 0 { title = slug; }
-  let inner = "<section class=\"head\"><p class=\"eyebrow\">Library reader</p>" +
+  let inner = "<section class=\"head\"><p class=\"eyebrow\">" +
+      html_escape(cms_public_t(locale, "library_public_reader")) + "</p>" +
       "<h1>" + html_escape(title) + "</h1><p class=\"muted\">" +
       html_escape(locale) + " · " +
-      html_escape(library_version_label(line, release)) + "</p></section>";
+      html_escape(library_version_label(locale, line, release)) + "</p></section>";
   let params = List[DbValue]();
   push(ref params, db_int(item_id));
   push(ref params, db_text(locale));
@@ -390,7 +414,8 @@ fn library_public_read(conn: int, context: WebRequestContext,
       "SELECT slug, title, body FROM seedpress_library_chapters WHERE tenant_id = seedpress_tenant_id() AND item_id = $1 AND locale = $2 ORDER BY order_index ASC, id ASC LIMIT 1",
       params);
   if !db_result_ok(ref first) {
-    return content_text(503, "Service Unavailable", "Library unavailable");
+    return content_text(503, "Service Unavailable",
+        cms_public_t(locale, "library_public_unavailable"));
   }
   if db_result_row_count(ref first) == 1 {
     let chslug = db_as_text(db_result_value(ref first, 0, 0));
@@ -403,9 +428,10 @@ fn library_public_read(conn: int, context: WebRequestContext,
   } else if len(desc) > 0 {
     inner = inner + "<article class=\"card\">" + cms_markdown_html(desc) + "</article>";
   } else {
-    inner = inner + "<p class=\"muted\">No chapters published for this locale.</p>";
+    inner = inner + "<p class=\"muted\">" +
+        html_escape(cms_public_t(locale, "library_public_no_chapters")) + "</p>";
   }
-  return content_html(200, "OK", content_page(title, inner));
+  return content_html(200, "OK", library_public_shell(locale, title, inner));
 }
 
 fn library_public_chapter(conn: int, context: WebRequestContext,
@@ -415,10 +441,10 @@ fn library_public_chapter(conn: int, context: WebRequestContext,
   let license = ""; let line = ""; let release = "";
   if !library_item_by_slug(conn, slug, ref item_id, ref kind, ref status,
       ref authors, ref license, ref line, ref release) || status != "published" {
-    return content_reply_404_html("Not found", "Library item not found.");
+    return library_public_404(locale, "library_public_not_found");
   }
   if !content_slug_valid(chapter) {
-    return content_reply_404_html("Not found", "Chapter not found.");
+    return library_public_404(locale, "library_public_chapter_not_found");
   }
   let params = List[DbValue]();
   push(ref params, db_int(item_id));
@@ -428,19 +454,23 @@ fn library_public_chapter(conn: int, context: WebRequestContext,
       "SELECT title, body FROM seedpress_library_chapters WHERE tenant_id = seedpress_tenant_id() AND item_id = $1 AND locale = $2 AND slug = $3 LIMIT 1",
       params);
   if !db_result_ok(ref result) || db_result_row_count(ref result) != 1 {
-    return content_reply_404_html("Not found", "Chapter not found.");
+    return library_public_404(locale, "library_public_chapter_not_found");
   }
   let chtitle = db_as_text(db_result_value(ref result, 0, 0));
   let body = db_as_text(db_result_value(ref result, 0, 1));
-  let inner = "<section class=\"head\"><p class=\"eyebrow\">Library · " +
+  let inner = "<section class=\"head\"><p class=\"eyebrow\">" +
+      html_escape(cms_public_t(locale, "content_nav_library")) + " · " +
       html_escape(locale) + "</p><h1>" + html_escape(chtitle) + "</h1>" +
       "<p><a href=\"/library/" + html_escape(slug) + "?locale=" +
-      html_escape(locale) + "\">Item</a> · <a href=\"/library/" +
+      html_escape(locale) + "\">" +
+      html_escape(cms_public_t(locale, "library_public_item_link")) +
+      "</a> · <a href=\"/library/" +
       html_escape(slug) + "/read?locale=" + html_escape(locale) +
-      "\">Chapters</a></p></section><article class=\"card\">" +
+      "\">" + html_escape(cms_public_t(locale, "library_public_chapters")) +
+      "</a></p></section><article class=\"card\">" +
       cms_markdown_html(body) + "</article><div class=\"surface\"><ul>" +
       library_chapters_list(conn, item_id, locale, slug) + "</ul></div>";
-  return content_html(200, "OK", content_page(chtitle, inner));
+  return content_html(200, "OK", library_public_shell(locale, chtitle, inner));
 }
 
 fn library_public_download(conn: int, context: WebRequestContext,
@@ -450,9 +480,12 @@ fn library_public_download(conn: int, context: WebRequestContext,
   let license = ""; let line = ""; let release = "";
   if !library_item_by_slug(conn, slug, ref item_id, ref kind, ref status,
       ref authors, ref license, ref line, ref release) || status != "published" {
-    return content_reply_404_html("Not found", "Library item not found.");
+    return library_public_404(locale, "library_public_not_found");
   }
-  if !content_key_valid(asset_key) { return content_not_found(); }
+  if !content_key_valid(asset_key) {
+    return content_text(404, "Not Found",
+        cms_public_t(locale, "content_not_found_title"));
+  }
   let params = List[DbValue]();
   push(ref params, db_int(item_id));
   push(ref params, db_text(asset_key));
@@ -460,7 +493,8 @@ fn library_public_download(conn: int, context: WebRequestContext,
       "SELECT a.id, a.asset_key FROM seedpress_library_item_assets ia JOIN seedpress_content_assets a ON a.id = ia.asset_id AND a.tenant_id = ia.tenant_id WHERE ia.tenant_id = seedpress_tenant_id() AND ia.item_id = $1 AND a.asset_key = $2 LIMIT 1",
       params);
   if !db_result_ok(ref result) || db_result_row_count(ref result) != 1 {
-    return content_not_found();
+    return content_text(404, "Not Found",
+        cms_public_t(locale, "content_not_found_title"));
   }
   let aid = db_as_int(db_result_value(ref result, 0, 0));
   let dp = List[DbValue]();
