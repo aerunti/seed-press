@@ -58,11 +58,12 @@ page/legacy redirect and RLS isolation) and cross-tenant isolation.
 The seed-lang.com portal MVP gate lives in the project:
 `seed-apps/seed-lang.com/tools/portal-test.sd` (run from the workspace root or
 any directory below it). It starts disposable PostgreSQL, applies SeedPress
-migrations, imports legacy `site/content` through
-`seed-lang.com/tools/seed-lang-import.sd` (twice for idempotency), starts the
-real SeedPress server with `SEEDPRESS_THEMES_DIR` pointing at the Seed theme
-package, and checks home/theme CSS, install/releases/showcase/community/
-privacy/blog pages, all four locales (`en`/`pt-BR`/`es`/`zh-Hans`) for
+migrations, imports legacy `site/content` strictly (all four locale sources,
+without `legacy-fallback`) through `seed-lang.com/tools/seed-lang-import.sd`
+(twice for idempotency), starts the real SeedPress server with
+`SEEDPRESS_THEMES_DIR` pointing at the Seed theme package, and checks
+home/theme CSS, install/releases/showcase/community/privacy/blog pages with
+localized bodies, all four locales (`en`/`pt-BR`/`es`/`zh-Hans`) for
 theme/home/pages/docs, `/docs` + `/docs/0.x/:slug`, legacy 301 redirects,
 sitemap docs/pages/translations, robots/feed and admin auth redirect. See
 `seed-apps/seed-lang.com/docs/SPECS.md`.
