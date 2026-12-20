@@ -37,6 +37,9 @@ fn setup_role(conn: int, role_key: string, display_name: string,
   if writer && !grant(conn, role_key, "lms.author") { return false; }
   if admin && !grant(conn, role_key, "lms.admin") { return false; }
   if writer && !grant(conn, role_key, "content.upload") { return false; }
+  if !grant(conn, role_key, "docs.read") { return false; }
+  if writer && !grant(conn, role_key, "docs.manage") { return false; }
+  if admin && !grant(conn, role_key, "docs.publish") { return false; }
   return true;
 }
 

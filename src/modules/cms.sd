@@ -1796,6 +1796,80 @@ fn cms_public_blog(conn: int, context: WebRequestContext) -> CmsReply {
   return cms_reply(200, "OK", "text/html; charset=utf-8", html);
 }
 
+// Render a public content document (docs/KB/etc.) with the active theme,
+// locale navigation, canonical metadata and JSON-LD, reusing the CMS shell.
+pub fn cms_public_document_reply(conn: int, context: WebRequestContext,
+    title: string, body_html: string, canonical_path: string,
+    meta_title: string, meta_description: string,
+    og_image: string) -> CmsReply {
+  let locale = cms_context_locale(conn, context);
+  let keys = List[string](); let values = List[string]();
+  if !cms_base_context_locale(conn, locale, context.path, ref keys, ref values) {
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
+  }
+  let site_name = cms_get_value(keys, values, "site_name");
+  let page_title = title;
+  let page_meta_title = meta_title;
+  if len(page_meta_title) == 0 { page_meta_title = title + " — " + site_name; }
+  let page_meta_desc = meta_description;
+  let pfx = cms_get_value(keys, values, "locale_prefix");
+  let canonical = cms_base_url(keys, values) + cms_prefix_path(canonical_path, pfx);
+  let final_og = og_image;
+  if len(final_og) == 0 { final_og = cms_get_value(keys, values, "social_image"); }
+  cms_set_ctx(ref keys, ref values, "title", page_title);
+  cms_set_ctx(ref keys, ref values, "meta_title", page_meta_title);
+  cms_set_ctx(ref keys, ref values, "meta_description", page_meta_desc);
+  cms_set_ctx(ref keys, ref values, "og_title", page_meta_title);
+  cms_set_ctx(ref keys, ref values, "og_description", page_meta_desc);
+  cms_set_ctx(ref keys, ref values, "og_image", final_og);
+  cms_set_ctx(ref keys, ref values, "og_url", canonical);
+  cms_set_ctx(ref keys, ref values, "canonical", canonical);
+  let full_body = body_html + cms_jsonld_page(title, canonical, page_meta_desc);
+  let content = "";
+  if !cms_render_body_template(conn, "page.html", keys, values, full_body, ref content) {
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar a página");
+  }
+  let html = "";
+  if !cms_layout_render(conn, content, keys, values, ref html) {
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "Falha ao renderizar o layout");
+  }
+  return cms_reply(200, "OK", "text/html; charset=utf-8", html);
+}
+
+// Look up a legacy/static redirect in seedpress_redirects (used as a global
+// fallback when no route matched). Locale prefixes are applied to relative
+// targets so /pt-br/install can point at /pt-br/pages/install.
+pub fn cms_public_redirect_reply(conn: int, context: WebRequestContext) -> CmsReply {
+  if conn == 0 { return cms_reply(404, "Not Found", "text/plain; charset=utf-8", "Not found"); }
+  let path = web_framework_request_path(context.request.target);
+  let locale = cms_context_locale(conn, context);
+  let default_locale = cms_default_locale(conn);
+  let pfx = cms_locale_prefix(locale, default_locale);
+  let candidates = List[string]();
+  push(ref candidates, path);
+  let stripped = cms_strip_locale(path);
+  if stripped != path { push(ref candidates, stripped); }
+  let i = 0;
+  while i < len(candidates) {
+    let from_path = get(ref candidates, i);
+    let params = List[DbValue]();
+    push(ref params, db_text(from_path));
+    let r = pgf_run(conn,
+        "SELECT to_path FROM seedpress_redirects WHERE from_path = $1 AND tenant_id = seedpress_tenant_id() LIMIT 1",
+        params);
+    if db_result_ok(ref r) && db_result_row_count(ref r) == 1 {
+      let target = db_as_text(db_result_value(ref r, 0, 0));
+      if len(pfx) > 0 && len(target) > 0 && byte_at(target, 0) == 47 &&
+         !cms_starts_with(target, pfx + "/") && target != pfx {
+        target = cms_prefix_path(target, pfx);
+      }
+      return cms_reply_redirect(301, "Moved Permanently", target);
+    }
+    i = i + 1;
+  }
+  return cms_reply(404, "Not Found", "text/plain; charset=utf-8", "Not found");
+}
+
 fn cms_public_page(conn: int, context: WebRequestContext, slug: string) -> CmsReply {
   if !cms_slug_valid(slug) {
     return cms_reply(404, "Not Found", "text/html; charset=utf-8", "<h1>404</h1>");
@@ -2566,6 +2640,21 @@ fn cms_public_sitemap(conn: int) -> CmsReply {
     i = i + 1;
   }
   let default_loc = cms_default_locale(conn);
+  let docs_pages = pgf_run(conn,
+      "SELECT version_line, locale, slug, TO_CHAR(TO_TIMESTAMP(COALESCE(updated_at, published_at, created_at)), 'YYYY-MM-DD') FROM seedpress_docs_pages WHERE tenant_id = seedpress_tenant_id() AND status = 'published' AND slug <> 'index' ORDER BY version_line, locale, slug",
+      params);
+  i = 0;
+  while db_result_ok(ref docs_pages) && i < db_result_row_count(ref docs_pages) {
+    let dver = db_as_text(db_result_value(ref docs_pages, i, 0));
+    let dloc = db_as_text(db_result_value(ref docs_pages, i, 1));
+    let dslug = db_as_text(db_result_value(ref docs_pages, i, 2));
+    let dpath = cms_prefix_path("/docs/" + dver + "/" + dslug,
+        cms_locale_prefix(dloc, default_loc));
+    xml = xml + "<url><loc>" + html_escape(base) + html_escape(dpath) +
+        "</loc><lastmod>" + html_escape(db_as_text(db_result_value(ref docs_pages, i, 3))) +
+        "</lastmod></url>" + nl;
+    i = i + 1;
+  }
   let ptr = pgf_run(conn,
       "SELECT t.locale, p.slug, TO_CHAR(TO_TIMESTAMP(COALESCE(t.updated_at, p.updated_at, p.created_at)), 'YYYY-MM-DD') FROM seedpress_page_translations t JOIN seedpress_pages p ON p.id = t.page_id WHERE t.tenant_id = seedpress_tenant_id() AND p.tenant_id = seedpress_tenant_id() AND p.published = 1 AND p.deleted_at IS NULL AND (p.published_at IS NULL OR p.published_at <= CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT))",
       params);

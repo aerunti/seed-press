@@ -219,6 +219,13 @@ prerequisite for the `seed-lang.com` portal:
   routes. Large files use presigned PUT + complete or the generic multipart
   session endpoints then `/admin/library/asset/attach`. Seed Book/SeedPress
   Book are ordinary `book` items.
+- **`docs` optional module** (`src/modules/docs.sd`): minimal version-aware
+  documentation (`0.x`/`1.x`, `en`/`pt-BR`/`es`/`zh-Hans`, Markdown, source
+  metadata, FORCE RLS) with public `/docs`, `/docs/:version`,
+  `/docs/:version/:slug` (and `/pt-br`/`/es` variants), legacy `/docs/:slug`
+  redirect, admin `/admin/docs` save/publish (`docs.manage`/`docs.publish`) and
+  theme-shell rendering. The seed-lang.com portal MVP consumes it with
+  `../seed-lang.com/tools/portal-test.sd`.
 - **`lms`** (`src/modules/lms.sd`, optional per tenant): text-first courses and
   lessons (`body_markdown` required), optional S3 media, single-choice quizzes,
   enrollment/progress and **free verifiable certificates** (public code,

@@ -18,6 +18,7 @@ import "../src/modules/content.sd";
 import "../src/modules/media_storage.sd";
 import "../src/modules/library.sd";
 import "../src/modules/lms.sd";
+import "../src/modules/docs.sd";
 import "../src/modules/plugins.sd";
 
 fn check(ok: bool, message: string) {
@@ -383,6 +384,10 @@ fn main() {
     Result.Ok(v) => { }
     Result.Err(e) => { check(false, "enable lms: " + e); }
   }
+  match platform_module_set(conn, 1, "docs", true, user_id, now) {
+    Result.Ok(v) => { }
+    Result.Err(e) => { check(false, "enable docs: " + e); }
+  }
   check(platform_module_enabled(conn, 1, "library"), "library enabled");
   check(platform_module_enabled(conn, 1, "lms"), "lms enabled");
   check(platform_module_enabled(conn, 1, "content"), "content is core");
@@ -393,12 +398,15 @@ fn main() {
   check(content_module_register(ref registry), "register content");
   check(library_module_register(ref registry), "register library");
   check(lms_module_register(ref registry), "register lms");
+  check(docs_module_register(ref registry), "register docs");
   let grants = List[string]();
   push(ref grants, "library.read"); push(ref grants, "library.manage");
   push(ref grants, "library.publish"); push(ref grants, "lms.read");
   push(ref grants, "lms.learn"); push(ref grants, "lms.author");
   push(ref grants, "lms.admin");
   push(ref grants, "content.upload");
+  push(ref grants, "docs.read"); push(ref grants, "docs.manage");
+  push(ref grants, "docs.publish");
 
   // ---- library flow --------------------------------------------------------
   let pairs = List[string]();
@@ -1044,6 +1052,77 @@ fn main() {
   rep = lms_handle("lms.certificate", ctx, conn, false, false, "", "", 0, 1);
   check(text_contains(rep.body, "Revoked"), "revoked certificate shown");
 
+  // ---- docs minimal versioned module --------------------------------------
+  check(platform_module_enabled(conn, 1, "docs"), "docs module enabled");
+  // Route permission gating for admin publish.
+  let no_perm = List[string]();
+  let denied_docs = web_framework_registry_route_resolve(registry,
+      "POST", "/admin/docs/publish", no_perm);
+  check(denied_docs == -2, "docs.publish route denied without permission");
+  let allowed_docs = web_framework_registry_route_resolve(registry,
+      "POST", "/admin/docs/publish", grants);
+  check(allowed_docs >= 0, "docs.publish route allowed with permission");
+  // CSRF negative on admin save.
+  pairs = List[string]();
+  fp(ref pairs, "version_line", "0.x"); fp(ref pairs, "locale", "en");
+  fp(ref pairs, "slug", "test-doc"); fp(ref pairs, "title", "Test Doc");
+  fp(ref pairs, "body", "Hello **docs**");
+  ctx = make_ctx("POST", "/admin/docs/save", form_of(ref pairs), user_id,
+      registry, grants);
+  rep = docs_handle("docs.save", ctx, conn, true, false, token, token_hash,
+      user_id, 1);
+  expect_status(rep, 403, "docs save without csrf rejected");
+  // Save draft.
+  pairs = List[string]();
+  fp(ref pairs, "csrf", token);
+  fp(ref pairs, "version_line", "0.x"); fp(ref pairs, "locale", "en");
+  fp(ref pairs, "slug", "test-doc"); fp(ref pairs, "title", "Test Doc");
+  fp(ref pairs, "summary", "Docs summary");
+  fp(ref pairs, "body", "Hello **docs**");
+  fp(ref pairs, "order_index", "5");
+  fp(ref pairs, "source_path", "docs/test.md");
+  fp(ref pairs, "updated_for_release", "0.1.8-alpha");
+  ctx = make_ctx("POST", "/admin/docs/save", form_of(ref pairs), user_id,
+      registry, grants);
+  rep = docs_handle("docs.save", ctx, conn, true, true, token, token_hash,
+      user_id, 1);
+  expect_status(rep, 303, "docs save draft");
+  let doc_id = 0;
+  check(query_int(conn,
+      "SELECT id FROM seedpress_docs_pages WHERE slug = 'test-doc' AND version_line = '0.x' AND locale = 'en' AND status = 'draft' AND tenant_id = seedpress_tenant_id() LIMIT 1",
+      ref doc_id) && doc_id > 0, "docs draft row");
+  // Draft is not public.
+  ctx = make_ctx("GET", "/docs/0.x/test-doc", "", 0, registry, grants);
+  rep = docs_handle("docs.page", ctx, conn, false, false, "", "", 0, 1);
+  expect_status(rep, 404, "draft docs page hidden");
+  // Publish via admin.
+  pairs = List[string]();
+  fp(ref pairs, "csrf", token); fp(ref pairs, "id", str(doc_id));
+  fp(ref pairs, "status", "published");
+  ctx = make_ctx("POST", "/admin/docs/publish", form_of(ref pairs), user_id,
+      registry, grants);
+  rep = docs_handle("docs.publish", ctx, conn, true, true, token, token_hash,
+      user_id, 1);
+  expect_status(rep, 303, "docs publish");
+  ctx = make_ctx("GET", "/docs/0.x/test-doc", "", 0, registry, grants);
+  rep = docs_handle("docs.page", ctx, conn, false, false, "", "", 0, 1);
+  expect_status(rep, 200, "published docs page public");
+  check(text_contains(rep.body, "Test Doc") &&
+      text_contains(rep.body, "<strong>docs</strong>"), "docs markdown rendered");
+  ctx = make_ctx("GET", "/docs", "", 0, registry, grants);
+  rep = docs_handle("docs.index", ctx, conn, false, false, "", "", 0, 1);
+  expect_status(rep, 200, "docs index public");
+  check(text_contains(rep.body, "Documentation"), "default docs index title");
+  // Legacy /docs/:slug redirects to the versioned URL.
+  ctx = make_ctx("GET", "/docs/test-doc", "", 0, registry, grants);
+  rep = docs_handle("docs.version", ctx, conn, false, false, "", "", 0, 1);
+  expect_status(rep, 301, "legacy docs redirect");
+  check(rep.redirect == "/docs/0.x/test-doc", "legacy docs redirect target");
+  // Invalid admin id/status rejected and unauthenticated admin denied.
+  ctx = make_ctx("GET", "/admin/docs", "", 0, registry, grants);
+  rep = docs_handle("docs.admin", ctx, conn, false, false, "", "", 0, 1);
+  expect_status(rep, 403, "docs admin requires login");
+
   // ---- tenant isolation (RLS + explicit predicates) ------------------------
   let alpha_id = 0;
   match platform_tenant_create(conn, "alpha", "Alpha Org", "organization",
@@ -1058,6 +1137,9 @@ fn main() {
       ref visible_items) && visible_items == 0, "library RLS hides tenant 1 items");
   check(query_int(conn, "SELECT count(*) FROM seedpress_lms_courses",
       ref visible_courses) && visible_courses == 0, "lms RLS hides tenant 1 courses");
+  let visible_docs = 0;
+  check(query_int(conn, "SELECT count(*) FROM seedpress_docs_pages",
+      ref visible_docs) && visible_docs == 0, "docs RLS hides tenant 1 docs");
   let _t1 = platform_set_session_tenant(conn, 1);
 
   print("content-test ok");

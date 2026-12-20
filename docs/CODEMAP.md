@@ -60,6 +60,12 @@
   - Admin handlers: content CRUD, preview, trash/restore, revisions/restore,
     media upload/alt/delete, taxonomies, menus, users/roles/sessions/reset
     links, settings/theme, analytics, export, import.
+- `src/modules/docs.sd` — optional version-aware documentation MVP: migration
+  `docs-schema` (`seedpress_docs_pages`, FORCE RLS), permissions
+  `docs.read`/`docs.manage`/`docs.publish`, public `/docs` and
+  `/docs/:version[/:slug]` (+ `/pt-br`, `/es` variants, legacy `/docs/:slug`
+  redirect), admin `/admin/docs` save/publish, theme-shell rendering through
+  `cms_public_document_reply`.
 - `src/modules/identity.sd` — `/login` GET/POST, `/logout` POST, optional OIDC
   routes when configured.
 - `src/modules/operations.sd` — `/health/live`, `/health/ready`.
@@ -110,6 +116,9 @@
   fake S3, content-review tool, and HTTP public routes on a real server;
   `tools/s3-endpoint-test.sd` is the optional real HTTPS endpoint gate
   (presigned PUT/GET + multipart + abort + cleanup under an isolated prefix).
+  The seed-lang.com portal MVP consumes this app from
+  `../seed-lang.com/` (theme package, `tools/seed-lang-import.sd` and
+  `tools/portal-test.sd`).
 - `src/<package>/` — vendored SeedWeb/seed-libs snapshot (`seed.lock`,
   `VENDORED`; includes `s3` SigV4 client); do not edit application logic there.
 
@@ -125,6 +134,7 @@
 | `seedpress_tenant_rate_limits` | atomic fixed-minute request counter per tenant |
 | `seedpress_tenant_invitations` | hashed single-use invite tokens, e-mail/role/kind, expiry, accepted/revoked timestamps |
 | `seedpress_platform_limits` | global limits such as `max_tenants` (default 100) |
+| `seedpress_docs_pages` | tenant-scoped versioned docs pages (version line, locale, slug, title/summary/Markdown, order/source metadata, status, release, meta) |
 | `seedpress_content_uploads` / `seedpress_content_upload_parts` | multipart upload sessions (asset key/s3 key/upload id/part size/status/expiry/bytes/sha/creator) and recorded part numbers/ETags/bytes/sha (FORCE RLS) |
 | `seedpress_content_assets` | tenant-scoped S3-only content assets: asset_key, s3_key, MIME, bytes, sha256, kind, language, visibility, alt, license, creator |
 | `seedpress_content_reviews` | editorial review runs: content type/id, locale, content_hash, prompt/model, gates, verdict, confidence, findings, needs_human, duration, reviewer |
@@ -166,6 +176,8 @@
 | `GET /library*`, `/library/:slug/read`, `/library/:slug/chapter/:chapter`, `/library/:slug/download/:asset` | library public catalog/item/read/chapter/download | none |
 | `POST /admin/content/uploads/init|part-url|part-complete|complete|abort`, `GET /admin/content/uploads/:key` | generic multipart upload control/status | `content.upload` |
 | `POST /admin/library/asset/attach`, `/admin/lms/asset/attach` | attach completed asset to library item / lesson | `library.manage` / `lms.admin` |
+| `GET /docs`, `/docs/:version`, `/docs/:version/:slug` (+ `/pt-br`, `/es` variants) | versioned docs index/page with legacy `/docs/:slug` redirects | none (published pages only) |
+| `GET /admin/docs`, `POST /admin/docs/save|publish` | docs admin list/edit/save/publish | `docs.manage` / `docs.publish` |
 | `GET /content-asset/:key` | presigned S3 asset redirect (public/authenticated/private visibility check) | none (handler checks visibility) |
 | `GET /admin/library`, `POST /admin/library/item|chapter|asset|asset/presign|asset/complete|asset/attach|review|publish` | library admin/author/upload/review/publish | `library.manage` / `library.publish` |
 | `GET /learn`, `/learn/:course`, `/learn/:course/:lesson`, `/learn/dashboard`, `/certificates/:code` | LMS catalog/course/lesson/dashboard/certificate verify | none / `lms.learn` / none |

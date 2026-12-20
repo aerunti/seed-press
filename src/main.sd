@@ -15,6 +15,7 @@ import "modules/dns.sd";
 import "modules/content.sd";
 import "modules/library.sd";
 import "modules/lms.sd";
+import "modules/docs.sd";
 import "modules/plugins.sd";
 const AUTH_TTL = 28800;
 const AUTH_SERVER_MAX_WORKERS = 32;
@@ -614,7 +615,20 @@ fn handle(db: int, secure: bool, trusted_proxy: string,
     } else if route_status == 400 {
       status = 400; reason = "Bad Request"; body = "Bad request";
     } else if route_status == 404 {
-      status = 404; reason = "Not Found"; body = "Not found";
+      let redirected = false;
+      if db != 0 && !tenant_denied && (request.method == "GET" ||
+          request.method == "HEAD") {
+        let redirect_result = cms_public_redirect_reply(db, context);
+        if redirect_result.status == 301 {
+          status = redirect_result.status; reason = redirect_result.reason;
+          content_type = redirect_result.content_type; body = redirect_result.body;
+          if redirect_result.redirect != "" {
+            http_header_add(ref headers, "Location", redirect_result.redirect);
+          }
+          redirected = true;
+        }
+      }
+      if !redirected { status = 404; reason = "Not Found"; body = "Not found"; }
     } else if route_status == 403 {
       if signed_in { status = 403; reason = "Forbidden"; body = "Forbidden"; }
       else {
@@ -696,6 +710,14 @@ fn handle(db: int, secure: bool, trusted_proxy: string,
         if len(lms_result.cookie_name) > 0 {
           set_cookie(ref headers, lms_result.cookie_name,
               lms_result.cookie_value, lms_result.cookie_ttl, secure);
+        }
+      } else if docs_handler_known(handler) {
+        let docs_result = docs_handle(handler, context, db, signed_in,
+            have_csrf, csrf, csrf_hash, user_id, tenant_id);
+        status = docs_result.status; reason = docs_result.reason;
+        content_type = docs_result.content_type; body = docs_result.body;
+        if docs_result.redirect != "" {
+          http_header_add(ref headers, "Location", docs_result.redirect);
         }
       } else if handler == "health.live" {
         content_type = "application/json; charset=utf-8";
@@ -1202,6 +1224,11 @@ fn auth_server_apply_migrations(db: int) -> Result[bool, string] {
       ref statement_counts, ref migration_statements) {
     return Result.Err("lms migration registration failed");
   }
+  if !docs_migrations_register(ref migration_names,
+      ref migration_versions, ref migration_keys, ref statement_starts,
+      ref statement_counts, ref migration_statements) {
+    return Result.Err("docs migration registration failed");
+  }
   match web_modules_postgres_libpq_migrate(db, module_order,
       migration_names, migration_versions, migration_keys, statement_starts,
       statement_counts, migration_statements, time_now_seconds()) {
@@ -1472,7 +1499,8 @@ fn auth_server_routes_init(ref registry: WebModuleRegistry,
      !dns_module_register(ref registry) ||
      !content_module_register(ref registry) ||
      !library_module_register(ref registry) ||
-     !lms_module_register(ref registry) {
+     !lms_module_register(ref registry) ||
+     !docs_module_register(ref registry) {
     return false;
   }
   match web_framework_registry_validate(registry, ref startup_order) {

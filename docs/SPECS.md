@@ -851,6 +851,32 @@ dynamic requests remains pending.
   automated.
 
 
+### Generic versioned `docs` module (MVP implemented 2026-12-20)
+
+- Optional module `docs` (depends on platform, identity, content, CMS);
+  migration `docs-schema` v1 creates `seedpress_docs_pages` with FORCE RLS and
+  tenant policy (`version_line` `0.x`/`1.x`, `locale` `en`/`pt-BR`/`es`/`zh-Hans`,
+  unique `(tenant_id, version_line, locale, slug)`, title/summary/Markdown body,
+  order/source metadata, status `draft`/`published`/`archived`,
+  `updated_for_release`, meta fields, timestamps/published_at). Permissions:
+  `docs.read`, `docs.manage`, `docs.publish`.
+- Public routes `GET /docs`, `/docs/:version`, `/docs/:version/:slug` plus
+  `/pt-br/docs...` and `/es/docs...`; invalid `/docs/:slug` values redirect 301
+  to `/docs/0.x/:slug` (locale prefix preserved), `/docs/` redirects via the
+  global `seedpress_redirects` fallback. Published pages render with the active
+  CMS theme via `cms_public_document_reply` (locale links, canonical/OG,
+  JSON-LD, `cms_markdown_html`) and fall back to `en` content when a translation
+  is missing. The CMS sitemap includes published docs pages per version/locale.
+- Admin `GET /admin/docs` (list/edit), `POST /admin/docs/save` (CSRF, draft or
+  preserve status, audit) and `POST /admin/docs/publish` (CSRF, status change,
+  audit). Generic CMS public redirect lookup (`cms_public_redirect_reply`) is
+  applied by the server on unmatched GET/HEAD 404s with locale prefix support.
+- Gate: `tests/content_test.sd` covers route permission gating, CSRF denial,
+  draft-hidden → publish-public, Markdown rendering, legacy redirect and RLS
+  isolation. First consumer is the seed-lang.com portal MVP; its gate is
+  `../seed-lang.com/tools/portal-test.sd` (legacy import, theme package, docs
+  routes, redirects, sitemap/feed and HTTP checks).
+
 ## 15. S3-compatible media storage (implemented 2026-12-18)
 
 - `src/modules/media_storage.sd` abstracts media put/get/delete/list-backup:
@@ -915,8 +941,9 @@ dynamic requests remains pending.
 ## 17. Generic library and LMS modules (implemented MVP, 2026-12-20)
 
 Status: F0 content foundation (including multipart uploads) + generic
-`library` and `lms` MVP implemented; F3 content pipeline and F4 portal remain
-pending. Full plan/limitations:
+`library` and `lms` MVP implemented; F4 portal public MVP slice implemented in
+`../seed-lang.com/` (Seed theme, legacy content import, current-line docs);
+F3 content pipeline and full F4 (KB/search/library/LMS UI) remain pending. Full plan/limitations:
 `docs/LIBRARY-LMS-PLAN.md`; reviewer prompt/SLA:
 `docs/REVIEWER-AGENT-PROMPT.md`. First consumers: `seed-lang.com`
 (`../seed-lang.com/docs/PRD.md`) and `seed-course`.

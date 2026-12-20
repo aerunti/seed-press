@@ -50,8 +50,21 @@ redirect/review gate), `library` (item/chapter/S3 asset, presigned PUT + complet
 multipart init/part URL/part complete/complete/abort/attach, review-blocked
 and approved publish, public pages/download metric), `lms` (course/lesson/quiz,
 S3 lesson media + presigned PUT/complete and attach, free certificate PDF in S3
-with verify/revoke, enrollment, progress, quiz score) and cross-tenant
+with verify/revoke, enrollment, progress, quiz score), the `docs` generic
+module (route permission gating, CSRF denial, draft hidden → publish → public
+Markdown, legacy `/docs/:slug` redirect and RLS isolation) and cross-tenant
 isolation.
+
+The seed-lang.com portal MVP gate lives in the project:
+`seed-apps/seed-lang.com/tools/portal-test.sd` (run from the workspace root or
+any directory below it). It starts disposable PostgreSQL, applies SeedPress
+migrations, imports legacy `site/content` through
+`seed-lang.com/tools/seed-lang-import.sd` (twice for idempotency), starts the
+real SeedPress server with `SEEDPRESS_THEMES_DIR` pointing at the Seed theme
+package, and checks home/theme CSS, install/releases/showcase/community/
+privacy/blog pages, `en`/`pt-BR`, `/docs` + `/docs/0.x/:slug`, legacy 301
+redirects, sitemap docs/pages/translations, robots/feed and admin auth
+redirect. See `seed-apps/seed-lang.com/docs/SPECS.md`.
 
 `tools/s3-endpoint-test.sd` is the optional real S3-compatible endpoint gate
 (not default CI). Source/export a dedicated-bucket env outside the repo

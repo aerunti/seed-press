@@ -193,10 +193,13 @@ portability and exercises Seed in more real scenarios.
   `docs/LIBRARY-LMS-PLAN.md`; reviewer prompt and SLA contract in
   `docs/REVIEWER-AGENT-PROMPT.md`. Core module `content` (`src/modules/content.sd`)
   owns shared S3-only assets/review tables/locales/version lines/asset route;
-  optional modules `library` (`src/modules/library.sd`) and `lms`
-  (`src/modules/lms.sd`) consume them. Keep the generic `library` and `lms`
+  optional modules `library` (`src/modules/library.sd`), `lms`
+  (`src/modules/lms.sd`) and `docs` (`src/modules/docs.sd`, version-aware
+  documentation pages with admin save/publish) consume them. Keep generic
   modules reusable before adding `seed-lang.com` portal specifics
-  (`../seed-lang.com/docs/PRD.md`).
+  (`../seed-lang.com/docs/PRD.md`); the portal MVP lives in
+  `../seed-lang.com/` (theme package, `tools/seed-lang-import.sd`,
+  `tools/portal-test.sd`, `docs/SPECS.md`).
 - `library`/`lms` media are **S3-only** (`seedpress_content_assets` via
   `content.sd`; presigned GET redirect, checksum, language, visibility,
   license); do not use local `MEDIA_DIR` as fallback or the CMS 500 KB upload

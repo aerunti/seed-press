@@ -552,6 +552,20 @@ and updating this document.
   pass on this checkout; `seed.lock` is tool-generated again.
 
 
+## Generic docs module security (2026-12-20)
+
+- Versioned docs live in tenant-scoped `seedpress_docs_pages` with FORCE RLS and
+  explicit tenant predicates; the optional `docs` module requires platform,
+  content and CMS to be enabled. Public routes expose only `status='published'`
+  pages (drafts/archived hidden); Markdown renders through the CMS allowlist
+  renderer, titles/summaries/links are HTML-escaped, and pages reuse the theme
+  layout/canonical handling. Admin list/edit/save require `docs.manage`;
+  publish/status changes require `docs.publish`, CSRF and audit (`docs.save`,
+  `docs.publish`). Legacy `/docs/:slug` redirects are fixed to
+  `/docs/0.x/:slug`; general static redirects come only from the tenant's
+  `seedpress_redirects` table and preserve locale prefixes. No secrets or raw
+  HTML are accepted from docs fields beyond the bounded Markdown body.
+
 ## Generic library/LMS content security (2026-12-20)
 
 - Library/LMS media is S3-only through `seedpress_content_assets` and the

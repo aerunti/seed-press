@@ -402,8 +402,14 @@ version lines max `0.x`/`1.x`, free certificates, no cohorts, no playground.
 - [ ] **Remaining gates after MVP:** MinIO/AWS sign-off + browser CORS + server-side checksum/lifecycle/cleanup for large uploads (fake S3 + live VersityGW presigned/multipart + RLS/flow gates green),
   RBAC/CSRF/tenant isolation, module enable/disable preserving data and issued
   certificates, review gate audit, docs/README/AGENTS/seedpress.md updated.
-- [ ] **After these modules:** implement the `seed-lang.com` portal (docs
-  versioned, KB, search, theme/assets) in `../seed-lang.com/`.
+- [x] **Portal public MVP slice (2026-12-20):** generic versioned `docs`
+  module (`docs-schema`, public/admin routes, RLS, tests) and the
+  `../seed-lang.com/` Seed theme + idempotent legacy importer + HTTP gate
+  (`tools/portal-test.sd`) covering home/static pages/blog/privacy, en/pt-BR,
+  `0.x` docs, legacy 301 redirects and sitemap/feed.
+- [ ] **After these modules:** finish the `seed-lang.com` portal (KB, global
+  search, library/LMS UI, full version selector, complete locales) in
+  `../seed-lang.com/`.
 
 ## 0.5 "Platform" (P2 — only with validated demand)
 

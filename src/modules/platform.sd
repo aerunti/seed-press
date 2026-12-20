@@ -78,7 +78,8 @@ fn platform_core_module(name: string) -> bool {
 }
 
 fn platform_optional_module(name: string) -> bool {
-  return name == "cms" || name == "dns" || name == "library" || name == "lms";
+  return name == "cms" || name == "dns" || name == "library" || name == "lms" ||
+      name == "docs";
 }
 
 fn platform_module_dependency_enabled(conn: int, tenant_id: int,
@@ -88,6 +89,11 @@ fn platform_module_dependency_enabled(conn: int, tenant_id: int,
   if name == "library" || name == "lms" {
     return platform_module_enabled(conn, tenant_id, "platform") &&
         platform_module_enabled(conn, tenant_id, "content");
+  }
+  if name == "docs" {
+    return platform_module_enabled(conn, tenant_id, "platform") &&
+        platform_module_enabled(conn, tenant_id, "content") &&
+        platform_module_enabled(conn, tenant_id, "cms");
   }
   return false;
 }
