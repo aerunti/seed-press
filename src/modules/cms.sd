@@ -6794,7 +6794,7 @@ fn cms_safe_url(url: string) -> bool {
 
 fn cms_md_inline_depth(s: string, depth: int) -> string {
   if depth > 5 { return html_escape(s); }
-  let out = "";
+  let out = Buf();
   let i = 0;
   let seg = 0;
   while i < len(s) {
@@ -6803,8 +6803,10 @@ fn cms_md_inline_depth(s: string, depth: int) -> string {
     if c == 96 {
       let close = cms_find_sub(s, "`", i + 1);
       if close > i + 1 {
-        out = out + html_escape(s[seg..i]) + "<code>" +
-            html_escape(s[i + 1..close]) + "</code>";
+        append_bytes(ref out, html_escape(s[seg..i]));
+        append_bytes(ref out, "<code>");
+        append_bytes(ref out, html_escape(s[i + 1..close]));
+        append_bytes(ref out, "</code>");
         i = close + 1; seg = i; continue;
       }
     }
@@ -6812,8 +6814,10 @@ fn cms_md_inline_depth(s: string, depth: int) -> string {
     if c == 42 && i + 1 < len(s) && byte_at(s, i + 1) == 42 {
       let close = cms_find_sub(s, "**", i + 2);
       if close > i + 2 {
-        out = out + html_escape(s[seg..i]) + "<strong>" +
-            cms_md_inline_depth(s[i + 2..close], depth + 1) + "</strong>";
+        append_bytes(ref out, html_escape(s[seg..i]));
+        append_bytes(ref out, "<strong>");
+        append_bytes(ref out, cms_md_inline_depth(s[i + 2..close], depth + 1));
+        append_bytes(ref out, "</strong>");
         i = close + 2; seg = i; continue;
       }
     }
@@ -6821,8 +6825,10 @@ fn cms_md_inline_depth(s: string, depth: int) -> string {
     if c == 42 {
       let close = cms_find_sub(s, "*", i + 1);
       if close > i + 1 {
-        out = out + html_escape(s[seg..i]) + "<em>" +
-            cms_md_inline_depth(s[i + 1..close], depth + 1) + "</em>";
+        append_bytes(ref out, html_escape(s[seg..i]));
+        append_bytes(ref out, "<em>");
+        append_bytes(ref out, cms_md_inline_depth(s[i + 1..close], depth + 1));
+        append_bytes(ref out, "</em>");
         i = close + 1; seg = i; continue;
       }
     }
@@ -6835,10 +6841,10 @@ fn cms_md_inline_depth(s: string, depth: int) -> string {
         if close_url > close_label + 2 {
           let url = s[close_label + 2..close_url];
           if cms_safe_url(url) {
-            out = out + html_escape(s[seg..i]) + "<img src=\"" +
-                html_escape(url) + "\" alt=\"" +
-                html_escape(s[i + 2..close_label]) +
-                "\" loading=\"lazy\">";
+            append_bytes(ref out, html_escape(s[seg..i]));
+            append_bytes(ref out, "<img src=\"" + html_escape(url) +
+                "\" alt=\"" + html_escape(s[i + 2..close_label]) +
+                "\" loading=\"lazy\">");
             i = close_url + 1; seg = i; continue;
           }
         }
@@ -6853,10 +6859,11 @@ fn cms_md_inline_depth(s: string, depth: int) -> string {
         if close_url > close_label + 2 {
           let url = s[close_label + 2..close_url];
           if cms_safe_url(url) {
-            out = out + html_escape(s[seg..i]) + "<a href=\"" +
-                html_escape(url) + "\" rel=\"noopener\">" +
-                cms_md_inline_depth(s[i + 1..close_label], depth + 1) +
-                "</a>";
+            append_bytes(ref out, html_escape(s[seg..i]));
+            append_bytes(ref out, "<a href=\"" + html_escape(url) +
+                "\" rel=\"noopener\">");
+            append_bytes(ref out, cms_md_inline_depth(s[i + 1..close_label], depth + 1));
+            append_bytes(ref out, "</a>");
             i = close_url + 1; seg = i; continue;
           }
         }
@@ -6864,7 +6871,8 @@ fn cms_md_inline_depth(s: string, depth: int) -> string {
     }
     i = i + 1;
   }
-  return out + html_escape(s[seg..len(s)]);
+  append_bytes(ref out, html_escape(s[seg..len(s)]));
+  return str(bytes(out));
 }
 
 fn cms_md_inline(s: string) -> string {

@@ -115,18 +115,17 @@ x86-64, PostgreSQL, loopback HTTP behind a TLS reverse proxy.
 - **SEO**: per-content meta title/description/OG image, canonical, Open
   Graph/Twitter tags, favicon/site logo/social defaults, JSON-LD for pages and
   articles, sitemap, robots and localized RSS 2.0 feed (`/feed.xml`,
-  `/pt-br/feed.xml`, `/es/feed.xml`).
+  `/pt-br/feed.xml`, `/es/feed.xml`, `/zh-hans/feed.xml`).
 - **Privacy/cookie/LGPD helpers**: localized `/privacy` page rendered from
   editable Markdown (`privacy_text`, localized default notice) and an optional
   cookie notice banner (`cookie_notice_enabled`/`cookie_notice_text`, local
   `/cookie-notice.js`, client-side preference cookie).
 - **i18n**: English is the default original language (`default_locale=en`,
-  `admin_locale=en`); catalogs `i18n/en.tsv`, `i18n/pt-BR.tsv` and
-  `i18n/es.tsv` are complete for public + admin, selectable in
-  `/admin/settings`; admin templates use `t_admin_ui_*` keys. Prefixed routes
-  `/pt-br/...`, `/es/...` and `/en/...` pin a language; unprefixed routes
-  auto-detect from `Accept-Language` (or `seedpress_lang` cookie) and fall
-  back to English.
+  `admin_locale=en`); catalogs `i18n/{en,pt-BR,es,zh-Hans}.tsv` cover the four
+  locales, selectable in `/admin/settings`; `zh-Hans` admin keys currently fall
+  back to English defaults. Prefixed routes `/pt-br/...`, `/es/...`,
+  `/zh-hans/...` and `/en/...` pin a language; unprefixed routes auto-detect
+  from `Accept-Language` (or `seedpress_lang` cookie) and fall back to English.
   (default locale stays unprefixed), content translation tables
   (`seedpress_page_translations`, `seedpress_post_translations`), locale
   editing links in the admin content form, localized lists/archives/search and
@@ -293,9 +292,9 @@ trusted proxy, body/header limits and OIDC. The default body limit is 1 MiB.
   `admin_menus.html`, `admin_users.html`, `admin_revisions.html`,
   `admin_analytics.html`, plus `admin_editor.js`, `admin_media.js`, and
   `style.css`.
-- **i18n catalogs**: `i18n/pt-BR.tsv` and `i18n/en.tsv` (flat `key<TAB>text`,
-  loaded per request; public templates use `{{t_key}}`). Add a locale catalog
-  and prefix routes for new locales.
+- **i18n catalogs**: `i18n/{en,pt-BR,es,zh-Hans}.tsv` (flat `key<TAB>text`,
+  loaded per request; public templates use `{{t_key}}`). Theme packages may
+  override UI strings through `templates/i18n/<locale>.tsv`.
 - **Content** in `/admin`: Markdown in PostgreSQL, seeded with the default
   briefing content; edit translations via the PT-BR/EN links in the content
   form. Add a new migration version instead of editing applied seed SQL for
@@ -385,8 +384,8 @@ while running need an admin action or restart).
   local theme packages with template overrides, ZIP upload/validation,
   compiled-in local plugin hooks, RSS feed, privacy/cookie helpers and
   outbound event webhooks exist. Public locales
-  are pt-BR/en/es with admin templates and validation errors translated in all
-  three; contact/comments are moderated in
+  are en/pt-BR/es/zh-Hans with admin templates and validation errors
+  translated for pt-BR/en/es; contact/comments are moderated in
   `/admin/messages` and `/admin/comments` and can notify via SMTP. 2FA includes 8 single-use hashed
   recovery codes and admin reset for another user in `/admin/users`; TOTP
   secrets are stored in the DB (restrict DB access/encryption at rest).
@@ -395,10 +394,10 @@ while running need an admin action or restart).
   shared page that is invalidated on admin mutations/restart; template edits
   while running are not auto-detected without one. Production-scale validation,
   external security audit and release policy gates remain roadmap items.
-- Public UI/content is available in pt-BR and en; admin UI strings are still
-  Brazilian Portuguese (not yet in the TSV catalog). Locale route prefixes are
-  registered for `/pt-br` and `/en`; adding a new locale requires catalog +
-  route wiring.
+- Public UI/content and theme catalogs are available in en, pt-BR, es and
+  zh-Hans; admin UI strings follow the locale TSV catalogs (zh-Hans admin keys
+  fall back to English defaults). Locale route prefixes are registered for
+  `/en`, `/pt-br`, `/es` and `/zh-hans`.
 - Generic `library` and `lms` modules are implemented at MVP scope; limitations
   are listed in [`docs/LIBRARY-LMS-PLAN.md`](docs/LIBRARY-LMS-PLAN.md)
   (server-side checksum re-verification of very large objects and S3

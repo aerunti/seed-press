@@ -582,7 +582,7 @@ Implemented deviations/details from the target above:
 - Admin handler validation/error literals use `admin_err_*` TSV keys via
   `cms_admin_t(conn,key)` inside admin functions with a connection (validation,
   2FA, taxonomy, settings, media, import errors); smoke checks `Invalid
-  retention (use 1..3650 days)`. No extra locales beyond pt-BR/en.
+  retention (use 1..3650 days)`. Later milestones added `es` and `zh-Hans`.
 
 ### UTM/referrer + external snippet addition (v9, implemented 2026-12-17)
 
