@@ -211,7 +211,26 @@ implemented as the base for future business modules; see
 Visual page builder, e-commerce, subscriptions/billing and an app store. Do not
 start without validated demand. The platform foundation (optional compiled-in
 modules, tenant isolation and cross-tenant scoped RBAC) is already
-implemented; DNS management is the next business module on that contract.
+implemented; DNS management is implemented on that contract.
+
+### Pre-portal — generic content modules `library` and `lms` (planned, 2026-12-20)
+Before building the `seed-lang.com` portal, SeedPress must provide two generic,
+tenant-scoped optional modules:
+
+- **`library`**: catalog and online reader for books/PDF/EPUB/guides, editions
+  and chapters, downloads and metadata; Seed Book and SeedPress Book are
+  ordinary book items, not special code paths.
+- **`lms`**: courses, sections, text-first lessons, exercises/quizzes, simple
+  enrollment, progress and **free certificates** (verification page + PDF in
+  S3); no cohorts/classes.
+
+Confirmed product decisions: all `library`/`lms` media must be served from
+S3-compatible storage (not local disk/500 KB CMS path); lesson text is
+canonical and video/audio are optional derived assets; locales `en`, `pt-BR`,
+`es`, `zh-Hans`; version lines at most `0.x`/`1.x`; publication uses an LLM
+editorial reviewer gate with human escalation. Detailed PRD, data model,
+routes/permissions, milestones and acceptance: `docs/LIBRARY-LMS-PLAN.md`;
+reviewer prompt/SLA: `docs/REVIEWER-AGENT-PROMPT.md`.
 
 ## 7. Analytics: product requirements
 
@@ -287,6 +306,11 @@ screens/templates, business rules).
   Platform-modules/tenancy/scoped-RBAC foundation is implemented ahead of the
   release sequence (tenant 1 default, optional `cms`, `/admin/platform`,
   resource grants and shared resource access).
+- **Pre-portal — generic content modules:** generic `library` and `lms`
+  modules (S3 media, text-first content, locales, free certificates, review
+  agent) before the `seed-lang.com` portal
+  (`../seed-lang.com/docs/PRD.md`). Contract:
+  `docs/LIBRARY-LMS-PLAN.md`.
 
 Technical details: `docs/SPECS.md`. Executable sequence and acceptance
 criteria: `docs/ROADMAP.md`.

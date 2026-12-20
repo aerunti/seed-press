@@ -194,6 +194,19 @@ x86-64, PostgreSQL, loopback HTTP behind a TLS reverse proxy.
   metadata); `seed-dns/tests/integration.sd` also exercises SQLite and LMDB
   control-API persistence.
 
+## Planned generic content modules (`library`, `lms`)
+
+Not implemented yet. The next SeedPress modules are generic `library` (books,
+PDF/EPUB/guides, online reader, downloads) and `lms` (text-first courses,
+quizzes, progress, free certificates, no cohorts). All library/LMS media uses
+S3-compatible object storage; content locales are `en`, `pt-BR`, `es` and
+`zh-Hans`; version lines are at most `0.x`/`1.x`; publication uses an LLM
+reviewer agent gate with human escalation. Contract and acceptance plan:
+[`docs/LIBRARY-LMS-PLAN.md`](docs/LIBRARY-LMS-PLAN.md); reviewer prompt/SLA:
+[`docs/REVIEWER-AGENT-PROMPT.md`](docs/REVIEWER-AGENT-PROMPT.md). These
+modules are prerequisites for the `seed-lang.com` portal
+([`../seed-lang.com/docs/PRD.md`](../seed-lang.com/docs/PRD.md)).
+
 ## Quick start
 
 PostgreSQL must be reachable with the settings in `config/identity.env`
@@ -337,12 +350,17 @@ while running need an admin action or restart).
   Brazilian Portuguese (not yet in the TSV catalog). Locale route prefixes are
   registered for `/pt-br` and `/en`; adding a new locale requires catalog +
   route wiring.
+- Generic `library` and `lms` modules (S3-only media, text-first lessons, free
+  certificates, reviewer agent) are planned in
+  [`docs/LIBRARY-LMS-PLAN.md`](docs/LIBRARY-LMS-PLAN.md), not yet implemented.
 
 ## Documentation
 
 - [`docs/PRD.md`](docs/PRD.md) — product requirements (vision, audience, P0/P1/P2, analytics, reuse policy).
 - [`docs/SPECS.md`](docs/SPECS.md) — technical specification for the 0.2+ evolution.
 - [`docs/ROADMAP.md`](docs/ROADMAP.md) — phased roadmap, seed-libs workstream and gates.
+- [`docs/LIBRARY-LMS-PLAN.md`](docs/LIBRARY-LMS-PLAN.md) — PRD/plan for the generic `library` and `lms` modules (planned).
+- [`docs/REVIEWER-AGENT-PROMPT.md`](docs/REVIEWER-AGENT-PROMPT.md) — editorial reviewer agent prompt and review SLA contract.
 - [`AGENTS.md`](AGENTS.md) — rules for AI agents working on this project.
 - [`seedpress.md`](seedpress.md) — LLM skill (architecture, routes/RBAC, Markdown/WYSIWYG, build, tests and security).
 - [`docs/ADMIN.md`](docs/ADMIN.md) — admin/editor account creation, RBAC roles, reset, backup and operations.

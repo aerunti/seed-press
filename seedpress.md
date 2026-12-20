@@ -14,7 +14,8 @@ not a hardened stable release.
 Read this file, `docs/PRD.md`, `docs/SPECS.md`, `docs/ROADMAP.md` and
 `docs/SECURITY.md` before changing code. Read `docs/ADMIN.md` for
 account/bootstrap/backup operations and `docs/CODEMAP.md` for the file/route
-map.
+map. For the planned generic content modules read `docs/LIBRARY-LMS-PLAN.md`
+and `docs/REVIEWER-AGENT-PROMPT.md`.
 
 ## Project layout
 
@@ -41,6 +42,13 @@ map.
   `platform_authz_can`, tenant audit, request tenant resolution, route/nav
   module gating, `/admin/platform` UI and `/shared/cms/page/:id` route. Never
   bypass this module with ad-hoc role/tenant checks for new modules.
+- Planned generic modules (not implemented yet): `src/modules/library.sd`
+  (books/PDF/EPUB/online reader/downloads) and `src/modules/lms.sd`
+  (text-first courses, optional S3 media, quizzes, progress, free
+  certificates, no cohorts). S3-only media, locales en/pt-BR/es/zh-Hans,
+  version lines 0.x/1.x, reviewer-agent publication gate; plan in
+  `docs/LIBRARY-LMS-PLAN.md` and prompt in `docs/REVIEWER-AGENT-PROMPT.md`.
+  First consumer: `../seed-lang.com/`.
 - `src/modules/cms.sd` — optional CMS module (routes/nav hidden when `cms` is
   disabled for the active tenant):
   - `cms_module_register`: module `cms` (depends on `identity`); permissions

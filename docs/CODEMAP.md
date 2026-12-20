@@ -1,5 +1,11 @@
 # SeedPress code map
 
+Planned modules (**not yet present in `src/modules/`**): `library`
+(`src/modules/library.sd`) and `lms` (`src/modules/lms.sd`), generic S3-media,
+text-first content modules with free certificates and reviewer-agent gate. See
+`docs/LIBRARY-LMS-PLAN.md` and `docs/REVIEWER-AGENT-PROMPT.md`; the first
+consumer is `../seed-lang.com/`.
+
 - `src/main.sd` — server entry point: `analytics-compact [days]` CLI mode,
   applies identity + CMS + platform migrations, validates the module registry
   (identity, operations, cms, platform), accepts connections in the main loop

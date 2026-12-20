@@ -185,3 +185,32 @@ portability and exercises Seed in more real scenarios.
 - DNS control API mutations of offline-signed zones and apex NS deletes are
   refused; keep those guards and their integration tests.
 - Use `src/modules/html_escape.sd`; do not add another HTML escaper.
+
+
+## Generic library/LMS content modules (planned, 2026-12-20)
+
+- Scope/PRD and acceptance live in `docs/LIBRARY-LMS-PLAN.md`; reviewer prompt
+  and SLA contract in `docs/REVIEWER-AGENT-PROMPT.md`. Implement the generic
+  `library` and `lms` modules before the `seed-lang.com` portal
+  (`../seed-lang.com/docs/PRD.md`).
+- `library`/`lms` media are **S3-only** (S3/MinIO assets with presigned/
+  multipart/Range, checksum, language, visibility, license); do not use local
+  `MEDIA_DIR` as fallback or the CMS 500 KB upload path. Missing S3 config
+  must fail closed. Dev/test uses MinIO; keep buckets private.
+- Text first: every LMS lesson requires canonical Markdown text + exercise/
+  quiz; video/audio/subtitles/transcripts are optional derived S3 assets.
+  Seed Book/SeedPress Book are ordinary `library` books, not special modules.
+- Locales `en`, `pt-BR`, `es`, `zh-Hans` (fallback `en`); version lines
+  maximum `0.x`/`1.x` with exact release metadata. LMS MVP has free
+  certificates and public verification, no cohorts/classes/paid certs, no
+  playground yet.
+- Publication requires automated gates + LLM reviewer run stored in
+  `seedpress_content_reviews`; never approve the author's own diff; mandatory
+  human escalation for security/legal/licensing/certification flags; sampled
+  human audit and ≤15 min unpublish path. Reviewer prompt changes require
+  regression samples.
+- Every route: RBAC + CSRF + validation + tenant isolation (explicit tenant
+  predicates + FORCE RLS) + audit + negative tests. Optional module must be
+  added to the platform allowlist/dependency checks and module UI. Docs
+  (`README.md`, `PRD`, `SPECS`, `ROADMAP`, `CODEMAP`, this file,
+  `seedpress.md`) update in the same change. No new `.sh`/`.py` scripts.

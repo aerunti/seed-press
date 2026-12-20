@@ -367,6 +367,35 @@ Plan and contract: `docs/PLATFORM-MODULES-MULTITENANT-PLAN.md`.
   non-blocking DNS control reads, test port allocation races, splitting
   `platform.sd` HTTP UI from data/authz, external security audit (owner gate).
 
+## Generic content modules: `library` + `lms` (planned, before `seed-lang.com` portal)
+
+Plan/PRD and acceptance: `docs/LIBRARY-LMS-PLAN.md`; reviewer prompt/SLA:
+`docs/REVIEWER-AGENT-PROMPT.md`; first portal consumer:
+`../seed-lang.com/docs/PRD.md`. Confirmed scope: S3-only media for library/LMS,
+text-first lessons (video derived), locales `en`/`pt-BR`/`es`/`zh-Hans`,
+version lines max `0.x`/`1.x`, free certificates, no cohorts, no playground.
+
+- [ ] **F0 — Content foundation:** shared S3 content-asset service
+  (presigned/multipart/Range/checksum, public/private, MinIO harness), version
+  line/locale helpers, review-run table + reviewer agent runner/admin queue,
+  fail-closed without S3.
+- [ ] **F1 — Generic `library` module:** migrations, catalog/reader/download,
+  editions/chapters, S3 assets, translations, review/publish, RBAC/tenant/
+  audit, seed/import/export, tests; Seed Book and SeedPress Book as ordinary
+  fixtures after gates.
+- [ ] **F2 — Generic `lms` module:** courses/sections/text-first lessons,
+  optional S3 media/tracks, quizzes, enrollment/progress, free certificates
+  with public verification/PDF S3, admin/instructor UI, review gate, import
+  from `seed-course` shape, tests.
+- [ ] **F3 — Content pipeline:** `seed-course` text-first import (Markdown,
+  examples, exercises, anchors, `toolchain.lock`), clip/video-derived assets
+  later, Seed Book/SeedPress Book content publication.
+- [ ] **Gates:** MinIO/S3 large upload/Range/privacy/checksum/backup-restore,
+  RBAC/CSRF/tenant isolation, module enable/disable preserving data and issued
+  certificates, review gate audit, docs/README/AGENTS/seedpress.md updated.
+- [ ] **After these modules:** implement the `seed-lang.com` portal (docs
+  versioned, KB, search, theme/assets) in `../seed-lang.com/`.
+
 ## 0.5 "Platform" (P2 — only with validated demand)
 
 - [ ] Page builder visual / block editor advanced.
