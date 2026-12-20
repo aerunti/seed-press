@@ -6796,7 +6796,7 @@ fn cms_jsonld_article(title: string, url: string, desc: string) -> string {
   return "<script type=\"application/ld+json\">" + json + "}</script>";
 }
 
-fn cms_markdown_html(body: string) -> string {
+pub fn cms_markdown_html(body: string) -> string {
   let lines = text_lines(body);
   let n = len(lines);
   let out = "";

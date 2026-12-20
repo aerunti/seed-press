@@ -12,6 +12,9 @@ import "modules/cms.sd";
 import "modules/platform.sd";
 import "modules/platform_admin.sd";
 import "modules/dns.sd";
+import "modules/content.sd";
+import "modules/library.sd";
+import "modules/lms.sd";
 import "modules/plugins.sd";
 const AUTH_TTL = 28800;
 const AUTH_SERVER_MAX_WORKERS = 32;
@@ -662,6 +665,38 @@ fn handle(db: int, secure: bool, trusted_proxy: string,
           // the anonymous HTML cache must not outlive that decision.
           cms_cache_invalidate();
         }
+      } else if content_handler_known(handler) {
+        let content_result = content_handle(handler, context, db, signed_in,
+            have_csrf, csrf, csrf_hash, user_id, tenant_id);
+        status = content_result.status; reason = content_result.reason;
+        content_type = content_result.content_type; body = content_result.body;
+        if content_result.redirect != "" {
+          http_header_add(ref headers, "Location", content_result.redirect);
+        }
+      } else if library_handler_known(handler) {
+        let library_result = library_handle(handler, context, db, signed_in,
+            have_csrf, csrf, csrf_hash, user_id, tenant_id);
+        status = library_result.status; reason = library_result.reason;
+        content_type = library_result.content_type; body = library_result.body;
+        if library_result.redirect != "" {
+          http_header_add(ref headers, "Location", library_result.redirect);
+        }
+        if len(library_result.cookie_name) > 0 {
+          set_cookie(ref headers, library_result.cookie_name,
+              library_result.cookie_value, library_result.cookie_ttl, secure);
+        }
+      } else if lms_handler_known(handler) {
+        let lms_result = lms_handle(handler, context, db, signed_in,
+            have_csrf, csrf, csrf_hash, user_id, tenant_id);
+        status = lms_result.status; reason = lms_result.reason;
+        content_type = lms_result.content_type; body = lms_result.body;
+        if lms_result.redirect != "" {
+          http_header_add(ref headers, "Location", lms_result.redirect);
+        }
+        if len(lms_result.cookie_name) > 0 {
+          set_cookie(ref headers, lms_result.cookie_name,
+              lms_result.cookie_value, lms_result.cookie_ttl, secure);
+        }
       } else if handler == "health.live" {
         content_type = "application/json; charset=utf-8";
         body = "{\"status\":\"live\"}";
@@ -1152,6 +1187,21 @@ fn auth_server_apply_migrations(db: int) -> Result[bool, string] {
       ref statement_counts, ref migration_statements) {
     return Result.Err("dns migration registration failed");
   }
+  if !content_migrations_register(ref migration_names,
+      ref migration_versions, ref migration_keys, ref statement_starts,
+      ref statement_counts, ref migration_statements) {
+    return Result.Err("content migration registration failed");
+  }
+  if !library_migrations_register(ref migration_names,
+      ref migration_versions, ref migration_keys, ref statement_starts,
+      ref statement_counts, ref migration_statements) {
+    return Result.Err("library migration registration failed");
+  }
+  if !lms_migrations_register(ref migration_names,
+      ref migration_versions, ref migration_keys, ref statement_starts,
+      ref statement_counts, ref migration_statements) {
+    return Result.Err("lms migration registration failed");
+  }
   match web_modules_postgres_libpq_migrate(db, module_order,
       migration_names, migration_versions, migration_keys, statement_starts,
       statement_counts, migration_statements, time_now_seconds()) {
@@ -1419,7 +1469,10 @@ fn auth_server_routes_init(ref registry: WebModuleRegistry,
      !auth_operations_module_register(ref registry) ||
      !cms_module_register(ref registry) ||
      !platform_module_register(ref registry) ||
-     !dns_module_register(ref registry) {
+     !dns_module_register(ref registry) ||
+     !content_module_register(ref registry) ||
+     !library_module_register(ref registry) ||
+     !lms_module_register(ref registry) {
     return false;
   }
   match web_framework_registry_validate(registry, ref startup_order) {

@@ -1,0 +1,690 @@
+#!/usr/bin/env seed
+// Content foundation + generic library + generic LMS integration test.
+// Run against disposable PostgreSQL in S3 mode with a loopback fake S3.
+import "std.os";
+import "../src/seed_web.sd";
+import "../src/net/src/net.sd";
+import "../src/http/src/http.sd";
+import "../src/fs/src/fs.sd";
+import "../src/text/src/text.sd";
+import "../src/s3/src/s3.sd";
+import "../src/postgres/src/postgres_ffi.sd";
+import "../src/web_auth/src/web_auth.sd";
+import "../src/web_auth/src/web_auth_postgres_libpq.sd";
+import "../src/modules/platform.sd";
+import "../src/modules/cms.sd";
+import "../src/modules/content.sd";
+import "../src/modules/media_storage.sd";
+import "../src/modules/library.sd";
+import "../src/modules/lms.sd";
+import "../src/modules/plugins.sd";
+
+fn check(ok: bool, message: string) {
+  if !ok {
+    print("content-test: FAIL - " + message);
+    exit(1);
+  }
+}
+
+fn urlenc(s: string) -> string {
+  let out = Buf();
+  let hex = "0123456789ABCDEF";
+  let i = 0;
+  while i < len(s) {
+    let c = byte_at(s, i);
+    let safe = (c >= 65 && c <= 90) || (c >= 97 && c <= 122) ||
+        (c >= 48 && c <= 57) || c == 45 || c == 95 || c == 46 || c == 126;
+    if safe {
+      append_u8(ref out, c);
+    } else {
+      append_u8(ref out, 37);
+      append_u8(ref out, byte_at(hex, c >> 4));
+      append_u8(ref out, byte_at(hex, c & 15));
+    }
+    i = i + 1;
+  }
+  return str(bytes(out));
+}
+
+fn form_of(ref pairs: List[string]) -> string {
+  let out = "";
+  let i = 0;
+  while i < len(pairs) {
+    if i > 0 { out = out + "&"; }
+    out = out + get(ref pairs, i);
+    i = i + 1;
+  }
+  return out;
+}
+
+fn fp(ref pairs: List[string], key: string, value: string) {
+  push(ref pairs, urlenc(key) + "=" + urlenc(value));
+}
+
+fn query_int(conn: int, sql: string, ref value: int) -> bool {
+  value = 0;
+  let params = List[DbValue]();
+  let r = pgf_run(conn, sql, params);
+  if !db_result_ok(ref r) || db_result_row_count(ref r) < 1 { return false; }
+  value = db_as_int(db_result_value(ref r, 0, 0));
+  return true;
+}
+
+fn fake_file(dir: string, target: string) -> string {
+  let path = target;
+  let q = text_find(path, "?");
+  if q >= 0 { path = path[0..q]; }
+  let out = Buf();
+  let i = 0;
+  while i < len(path) {
+    let c = byte_at(path, i);
+    if (c >= 65 && c <= 90) || (c >= 97 && c <= 122) ||
+       (c >= 48 && c <= 57) || c == 45 || c == 46 || c == 95 {
+      append_u8(ref out, c);
+    } else {
+      append_u8(ref out, 95);
+    }
+    i = i + 1;
+  }
+  let safe = str(bytes(out));
+  if text_contains(safe, "..") { return ""; }
+  return dir + "/" + safe + ".obj";
+}
+
+fn fake_s3_reply(ref socket: file, status: string, content_type: string,
+    body: string) {
+  let resp = "HTTP/1.1 " + status + "\r\nContent-Type: " + content_type +
+      "\r\nContent-Length: " + str(len(body)) +
+      "\r\nConnection: close\r\n\r\n" + body;
+  let _w = http_write_all(ref socket, resp);
+}
+
+fn fake_s3_serve(port: int, dir: string) -> int {
+  let addr = buffer(4);
+  addr[0] = 127; addr[3] = 1;
+  match net_listen(addr, port) {
+    Result.Err(e) => { print("fake-s3 listen failed: " + e); return 1; }
+    Result.Ok(listener) => {
+      while true {
+        match net_accept(listener) {
+          Result.Err(e) => { return 1; }
+          Result.Ok(socket) => {
+            let req = http_read_request(ref socket);
+            let path = fake_file(dir, req.target);
+            if len(path) == 0 {
+              fake_s3_reply(ref socket, "400 Bad Request", "text/plain", "");
+              close(socket);
+              continue;
+            }
+            if req.method == "PUT" {
+              let _w = write_file(path, bytes(req.body));
+              fake_s3_reply(ref socket, "200 OK", "application/xml", "");
+            } else if req.method == "DELETE" {
+              let _rm = fs_remove(path);
+              fake_s3_reply(ref socket, "204 No Content", "application/xml", "");
+            } else if req.method == "HEAD" {
+              if fs_is_file(path) {
+                fake_s3_reply(ref socket, "200 OK", "application/octet-stream", "");
+              } else {
+                fake_s3_reply(ref socket, "404 Not Found", "application/xml", "");
+              }
+            } else if req.method == "GET" {
+              match try_read_file(path) {
+                Result.Ok(body) => {
+                  fake_s3_reply(ref socket, "200 OK", "application/octet-stream", body);
+                }
+                Result.Err(e) => {
+                  fake_s3_reply(ref socket, "404 Not Found", "application/xml", "");
+                }
+              }
+            } else {
+              fake_s3_reply(ref socket, "405 Method Not Allowed", "text/plain", "");
+            }
+            close(socket);
+          }
+        }
+      }
+    }
+  }
+  return 0;
+}
+
+fn route_resolve(ref ctx: WebRequestContext, registry: WebModuleRegistry,
+    grants: List[string]) {
+  let _r = web_framework_registry_request_resolve(ref ctx, registry, grants);
+}
+
+fn make_ctx(method: string, target: string, body: string, user_id: int,
+    registry: WebModuleRegistry, grants: List[string]) -> WebRequestContext {
+  let req = HttpRequest { method: method, target: target, version: "HTTP/1.1",
+      headers: "Content-Type: application/x-www-form-urlencoded", body: body };
+  let ctx = web_framework_request_context(req, "content-test");
+  if user_id > 0 { let _id = web_framework_request_set_identity(ref ctx, user_id); }
+  route_resolve(ref ctx, registry, grants);
+  return ctx;
+}
+
+fn expect_status(reply: ContentReply, want: int, label: string) {
+  if reply.status != want {
+    print("content-test: " + label + " status " + str(reply.status) +
+        " (want " + str(want) + "): " + reply.body);
+    exit(1);
+  }
+}
+
+fn main() {
+  let a = args();
+  if len(a) != 3 {
+    print("usage: content_test <pg_conninfo> <s3_port> <s3_dir>");
+    exit(2);
+  }
+  let conn = pgf_open(get(ref a, 0));
+  if conn == 0 { die("content-test: cannot open postgres: " + pgf_open_error()); }
+  let s3_port = int(get(ref a, 1));
+  let s3_dir = get(ref a, 2);
+  let _mk = fs_mkdir(s3_dir);
+  spawn fake_s3_serve(s3_port, s3_dir);
+  sleep_ms(120);
+
+  let token = "";
+  match web_auth_token_new() {
+    Result.Ok(v) => { token = v; }
+    Result.Err(e) => { die("token failed"); }
+  }
+  let token_hash = "";
+  match web_auth_token_hash(token) {
+    Result.Ok(v) => { token_hash = v; }
+    Result.Err(e) => { die("token hash failed"); }
+  }
+  let now = time_now_seconds();
+  let _ = platform_set_session_tenant(conn, 1);
+
+  // Roles/users and basic grants (for future HTTP checks and audit).
+  let r = web_auth_postgres_libpq_role_create(conn, "admin", "Admin");
+  let _ = r;
+  let _ = web_auth_postgres_libpq_role_grant(conn, "admin", "library.read", now);
+  let _ = web_auth_postgres_libpq_role_grant(conn, "admin", "library.manage", now);
+  let _ = web_auth_postgres_libpq_role_grant(conn, "admin", "library.publish", now);
+  let _ = web_auth_postgres_libpq_role_grant(conn, "admin", "lms.read", now);
+  let _ = web_auth_postgres_libpq_role_grant(conn, "admin", "lms.learn", now);
+  let _ = web_auth_postgres_libpq_role_grant(conn, "admin", "lms.author", now);
+  let _ = web_auth_postgres_libpq_role_grant(conn, "admin", "lms.admin", now);
+  let user_id = 0;
+  match web_auth_postgres_libpq_user_create(conn, "content-admin@example.test",
+      "Content Admin", "content-test-pass", now) {
+    Result.Ok(v) => { user_id = v; }
+    Result.Err(e) => { check(false, "create user: " + e); }
+  }
+  check(user_id > 0, "admin user created");
+
+  // Enable optional modules for default tenant.
+  match platform_module_set(conn, 1, "library", true, user_id, now) {
+    Result.Ok(v) => { }
+    Result.Err(e) => { check(false, "enable library: " + e); }
+  }
+  match platform_module_set(conn, 1, "lms", true, user_id, now) {
+    Result.Ok(v) => { }
+    Result.Err(e) => { check(false, "enable lms: " + e); }
+  }
+  check(platform_module_enabled(conn, 1, "library"), "library enabled");
+  check(platform_module_enabled(conn, 1, "lms"), "lms enabled");
+  check(platform_module_enabled(conn, 1, "content"), "content is core");
+  check(!platform_module_enabled(conn, 1, "unknown"), "unknown module disabled");
+
+  // Registry for route parameter capture.
+  let registry = web_framework_module_registry();
+  check(content_module_register(ref registry), "register content");
+  check(library_module_register(ref registry), "register library");
+  check(lms_module_register(ref registry), "register lms");
+  let grants = List[string]();
+  push(ref grants, "library.read"); push(ref grants, "library.manage");
+  push(ref grants, "library.publish"); push(ref grants, "lms.read");
+  push(ref grants, "lms.learn"); push(ref grants, "lms.author");
+  push(ref grants, "lms.admin");
+
+  // ---- library flow --------------------------------------------------------
+  let pairs = List[string]();
+  fp(ref pairs, "csrf", token);
+  fp(ref pairs, "id", "0");
+  fp(ref pairs, "slug", "seed-book");
+  fp(ref pairs, "kind", "book");
+  fp(ref pairs, "authors", "Seed");
+  fp(ref pairs, "license", "CC-BY-SA");
+  fp(ref pairs, "version_line", "0.x");
+  fp(ref pairs, "updated_for_release", "0.1.8-alpha");
+  fp(ref pairs, "locale", "en");
+  fp(ref pairs, "title", "Seed Book");
+  fp(ref pairs, "summary", "A book");
+  fp(ref pairs, "description", "Book description");
+  let ctx = make_ctx("POST", "/admin/library/item", form_of(ref pairs), user_id,
+      registry, grants);
+  let rep = library_handle("library.item.save", ctx, conn, true, true, token,
+      token_hash, user_id, 1);
+  expect_status(rep, 303, "library item save");
+  let item_id = 0;
+  check(query_int(conn,
+      "SELECT id FROM seedpress_library_items WHERE slug = 'seed-book' AND tenant_id = seedpress_tenant_id() LIMIT 1",
+      ref item_id) && item_id > 0, "library item row");
+
+  pairs = List[string]();
+  fp(ref pairs, "csrf", token);
+  fp(ref pairs, "item_id", str(item_id));
+  fp(ref pairs, "locale", "en");
+  fp(ref pairs, "slug", "intro");
+  fp(ref pairs, "title", "Introduction");
+  fp(ref pairs, "order_index", "0");
+  fp(ref pairs, "body", "Hello library chapter");
+  ctx = make_ctx("POST", "/admin/library/chapter", form_of(ref pairs), user_id,
+      registry, grants);
+  rep = library_handle("library.chapter.save", ctx, conn, true, true, token,
+      token_hash, user_id, 1);
+  expect_status(rep, 303, "library chapter save");
+
+  // S3 asset upload (small PDF) attached to library item.
+  pairs = List[string]();
+  fp(ref pairs, "csrf", token);
+  fp(ref pairs, "item_id", str(item_id));
+  fp(ref pairs, "locale", "en");
+  fp(ref pairs, "role", "download");
+  fp(ref pairs, "kind", "pdf");
+  fp(ref pairs, "visibility", "public");
+  fp(ref pairs, "language", "en");
+  fp(ref pairs, "filename", "seed-book.pdf");
+  fp(ref pairs, "mime", "application/pdf");
+  fp(ref pairs, "license", "CC-BY-SA");
+  fp(ref pairs, "alt", "Seed Book PDF");
+  fp(ref pairs, "filedata", "255044462d312e3420746573740a");
+  ctx = make_ctx("POST", "/admin/library/asset", form_of(ref pairs), user_id,
+      registry, grants);
+  rep = library_handle("library.asset.upload", ctx, conn, true, true, token,
+      token_hash, user_id, 1);
+  expect_status(rep, 303, "library asset upload");
+  let asset_key = "";
+  let asset_s3_key = "";
+  let qa_params = List[DbValue]();
+  let qa = pgf_run(conn,
+      "SELECT asset_key, s3_key FROM seedpress_content_assets WHERE tenant_id = seedpress_tenant_id() AND original_name = 'seed-book.pdf' LIMIT 1",
+      qa_params);
+  check(db_result_ok(ref qa) && db_result_row_count(ref qa) == 1,
+      "asset metadata row");
+  asset_key = db_as_text(db_result_value(ref qa, 0, 0));
+  asset_s3_key = db_as_text(db_result_value(ref qa, 0, 1));
+  let url = content_asset_presigned_url(asset_s3_key, 300);
+  check(len(url) > 0 && text_contains(url, "X-Amz-Signature="),
+      "presigned S3 URL generated");
+  let lookup_id = 0; let lmime = ""; let lvis = ""; let ls3 = ""; let lkind = "";
+  check(content_asset_lookup(conn, 1, asset_key, ref lookup_id, ref lmime,
+      ref lvis, ref ls3, ref lkind), "asset lookup");
+  check(lmime == "application/pdf" && lvis == "public" && ls3 == asset_s3_key,
+      "asset lookup fields");
+
+  // Publish must be blocked before an approving review exists.
+  pairs = List[string]();
+  fp(ref pairs, "csrf", token);
+  fp(ref pairs, "item_id", str(item_id));
+  fp(ref pairs, "locale", "en");
+  ctx = make_ctx("POST", "/admin/library/publish", form_of(ref pairs), user_id,
+      registry, grants);
+  rep = library_handle("library.item.publish", ctx, conn, true, true, token,
+      token_hash, user_id, 1);
+  expect_status(rep, 422, "publish blocked without review");
+
+  pairs = List[string]();
+  fp(ref pairs, "csrf", token);
+  fp(ref pairs, "item_id", str(item_id));
+  fp(ref pairs, "locale", "en");
+  fp(ref pairs, "verdict", "approve");
+  fp(ref pairs, "confidence", "high");
+  fp(ref pairs, "prompt_version", "reviewer-v1");
+  fp(ref pairs, "model", "test");
+  fp(ref pairs, "summary", "ok");
+  fp(ref pairs, "findings_json", "[]");
+  ctx = make_ctx("POST", "/admin/library/review", form_of(ref pairs), user_id,
+      registry, grants);
+  rep = library_handle("library.review.save", ctx, conn, true, true, token,
+      token_hash, user_id, 1);
+  expect_status(rep, 303, "library review record");
+
+  pairs = List[string]();
+  fp(ref pairs, "csrf", token);
+  fp(ref pairs, "item_id", str(item_id));
+  fp(ref pairs, "locale", "en");
+  ctx = make_ctx("POST", "/admin/library/publish", form_of(ref pairs), user_id,
+      registry, grants);
+  rep = library_handle("library.item.publish", ctx, conn, true, true, token,
+      token_hash, user_id, 1);
+  expect_status(rep, 303, "library publish after review");
+  let item_status = "";
+  let qst_params = List[DbValue]();
+  let qst = pgf_run(conn,
+      "SELECT status FROM seedpress_library_items WHERE id = " + str(item_id) +
+      " AND tenant_id = seedpress_tenant_id()", qst_params);
+  check(db_result_ok(ref qst) && db_result_row_count(ref qst) == 1 &&
+      db_as_text(db_result_value(ref qst, 0, 0)) == "published",
+      "library item is published");
+
+  // Public pages and download/asset path.
+  ctx = make_ctx("GET", "/library?locale=en", "", 0, registry, grants);
+  rep = library_handle("library.catalog", ctx, conn, false, false, "", "", 0, 1);
+  expect_status(rep, 200, "library catalog");
+  check(text_contains(rep.body, "Seed Book"), "catalog contains item");
+  ctx = make_ctx("GET", "/library/seed-book?locale=en", "", 0, registry, grants);
+  rep = library_handle("library.item", ctx, conn, false, false, "", "", 0, 1);
+  expect_status(rep, 200, "library item page");
+  check(text_contains(rep.body, "Seed Book"), "item page title");
+  ctx = make_ctx("GET", "/library/seed-book/chapter/intro?locale=en", "", 0,
+      registry, grants);
+  rep = library_handle("library.chapter", ctx, conn, false, false, "", "", 0, 1);
+  expect_status(rep, 200, "library chapter page");
+  check(text_contains(rep.body, "Hello library chapter"), "chapter body");
+
+  ctx = make_ctx("GET", "/library/seed-book/download/" + asset_key + "?locale=en",
+      "", 0, registry, grants);
+  rep = library_handle("library.download", ctx, conn, false, false, "", "", 0, 1);
+  expect_status(rep, 303, "library download redirect");
+  check(rep.redirect == "/content-asset/" + asset_key, "download redirect target");
+  let downloads = 0;
+  check(query_int(conn,
+      "SELECT count(*) FROM seedpress_library_downloads WHERE tenant_id = seedpress_tenant_id()",
+      ref downloads) && downloads == 1, "download metric recorded");
+
+  ctx = make_ctx("GET", "/content-asset/" + asset_key, "", 0, registry, grants);
+  rep = content_handle("content.asset", ctx, conn, false, false, "", "", 0, 1);
+  expect_status(rep, 303, "content asset redirect");
+  check(text_contains(rep.redirect, "X-Amz-Signature="),
+      "content asset redirect is presigned");
+
+  // ---- LMS flow ------------------------------------------------------------
+  pairs = List[string]();
+  fp(ref pairs, "csrf", token);
+  fp(ref pairs, "id", "0");
+  fp(ref pairs, "slug", "seed-basics");
+  fp(ref pairs, "level", "tutorial");
+  fp(ref pairs, "tags", "intro");
+  fp(ref pairs, "prerequisites", "");
+  fp(ref pairs, "version_line", "0.x");
+  fp(ref pairs, "updated_for_release", "0.1.8-alpha");
+  fp(ref pairs, "certificate_enabled", "1");
+  fp(ref pairs, "certificate_min_score", "70");
+  fp(ref pairs, "locale", "en");
+  fp(ref pairs, "title", "Seed Basics");
+  fp(ref pairs, "summary", "Learn Seed");
+  fp(ref pairs, "description", "Course description");
+  ctx = make_ctx("POST", "/admin/lms/course", form_of(ref pairs), user_id,
+      registry, grants);
+  rep = lms_handle("lms.course.save", ctx, conn, true, true, token, token_hash,
+      user_id, 1);
+  expect_status(rep, 303, "lms course save");
+  let course_id = 0;
+  check(query_int(conn,
+      "SELECT id FROM seedpress_lms_courses WHERE slug = 'seed-basics' AND tenant_id = seedpress_tenant_id() LIMIT 1",
+      ref course_id) && course_id > 0, "lms course row");
+
+  pairs = List[string]();
+  fp(ref pairs, "csrf", token);
+  fp(ref pairs, "id", "0");
+  fp(ref pairs, "course_id", str(course_id));
+  fp(ref pairs, "section_id", "0");
+  fp(ref pairs, "slug", "first-lesson");
+  fp(ref pairs, "order_index", "0");
+  fp(ref pairs, "estimated_minutes", "10");
+  fp(ref pairs, "version_line", "0.x");
+  fp(ref pairs, "locale", "en");
+  fp(ref pairs, "title", "First lesson");
+  fp(ref pairs, "body", "Hello lesson text");
+  fp(ref pairs, "exercise", "Try it");
+  ctx = make_ctx("POST", "/admin/lms/lesson", form_of(ref pairs), user_id,
+      registry, grants);
+  rep = lms_handle("lms.lesson.save", ctx, conn, true, true, token, token_hash,
+      user_id, 1);
+  expect_status(rep, 303, "lms lesson save");
+  let lesson_id = 0;
+  check(query_int(conn,
+      "SELECT id FROM seedpress_lms_lessons WHERE slug = 'first-lesson' AND tenant_id = seedpress_tenant_id() LIMIT 1",
+      ref lesson_id) && lesson_id > 0, "lms lesson row");
+
+  pairs = List[string]();
+  fp(ref pairs, "csrf", token);
+  fp(ref pairs, "id", "0");
+  fp(ref pairs, "course_id", str(course_id));
+  fp(ref pairs, "lesson_id", "0");
+  fp(ref pairs, "title", "Final quiz");
+  fp(ref pairs, "passing_score", "50");
+  fp(ref pairs, "max_attempts", "0");
+  ctx = make_ctx("POST", "/admin/lms/quiz", form_of(ref pairs), user_id,
+      registry, grants);
+  rep = lms_handle("lms.quiz.save", ctx, conn, true, true, token, token_hash,
+      user_id, 1);
+  expect_status(rep, 303, "lms quiz save");
+  let quiz_id = 0;
+  check(query_int(conn,
+      "SELECT id FROM seedpress_lms_quizzes WHERE course_id = " + str(course_id) +
+      " AND tenant_id = seedpress_tenant_id() LIMIT 1", ref quiz_id) &&
+      quiz_id > 0, "lms quiz row");
+
+  pairs = List[string]();
+  fp(ref pairs, "csrf", token);
+  fp(ref pairs, "quiz_id", str(quiz_id));
+  fp(ref pairs, "prompt", "Question one");
+  fp(ref pairs, "option_a", "Correct");
+  fp(ref pairs, "option_b", "Wrong");
+  fp(ref pairs, "option_c", "");
+  fp(ref pairs, "option_d", "");
+  fp(ref pairs, "correct", "1");
+  fp(ref pairs, "explanation", "Because");
+  ctx = make_ctx("POST", "/admin/lms/question", form_of(ref pairs), user_id,
+      registry, grants);
+  rep = lms_handle("lms.question.save", ctx, conn, true, true, token, token_hash,
+      user_id, 1);
+  expect_status(rep, 303, "lms question save");
+  let question_id = 0; let option_id = 0;
+  check(query_int(conn,
+      "SELECT id FROM seedpress_lms_questions WHERE quiz_id = " + str(quiz_id) +
+      " AND tenant_id = seedpress_tenant_id() LIMIT 1", ref question_id) &&
+      question_id > 0, "question row");
+  check(query_int(conn,
+      "SELECT id FROM seedpress_lms_options WHERE question_id = " + str(question_id) +
+      " AND is_correct = 1 AND tenant_id = seedpress_tenant_id() LIMIT 1",
+      ref option_id) && option_id > 0, "option row");
+
+  // Lesson S3 media upload.
+  pairs = List[string]();
+  fp(ref pairs, "csrf", token);
+  fp(ref pairs, "lesson_id", str(lesson_id));
+  fp(ref pairs, "role", "video");
+  fp(ref pairs, "kind", "video");
+  fp(ref pairs, "visibility", "authenticated");
+  fp(ref pairs, "language", "en");
+  fp(ref pairs, "filename", "lesson.mp4");
+  fp(ref pairs, "mime", "video/mp4");
+  fp(ref pairs, "license", "CC-BY");
+  fp(ref pairs, "alt", "Lesson video");
+  fp(ref pairs, "filedata", "66616b65766964656f");
+  ctx = make_ctx("POST", "/admin/lms/asset", form_of(ref pairs), user_id,
+      registry, grants);
+  rep = lms_handle("lms.asset.upload", ctx, conn, true, true, token, token_hash,
+      user_id, 1);
+  expect_status(rep, 303, "lms asset upload");
+  let media_count = 0;
+  check(query_int(conn,
+      "SELECT count(*) FROM seedpress_lms_lesson_assets WHERE lesson_id = " +
+      str(lesson_id) + " AND tenant_id = seedpress_tenant_id()",
+      ref media_count) && media_count == 1, "lesson asset row");
+
+  // Reviews and publish for course + lesson.
+  pairs = List[string]();
+  fp(ref pairs, "csrf", token);
+  fp(ref pairs, "target_type", "lms_course");
+  fp(ref pairs, "target_id", str(course_id));
+  fp(ref pairs, "locale", "en");
+  fp(ref pairs, "verdict", "approve");
+  fp(ref pairs, "confidence", "high");
+  fp(ref pairs, "prompt_version", "reviewer-v1");
+  fp(ref pairs, "model", "test");
+  fp(ref pairs, "summary", "ok");
+  fp(ref pairs, "findings_json", "[]");
+  ctx = make_ctx("POST", "/admin/lms/review", form_of(ref pairs), user_id,
+      registry, grants);
+  rep = lms_handle("lms.review.save", ctx, conn, true, true, token, token_hash,
+      user_id, 1);
+  expect_status(rep, 303, "course review");
+
+  pairs = List[string]();
+  fp(ref pairs, "csrf", token);
+  fp(ref pairs, "target_type", "lms_course");
+  fp(ref pairs, "target_id", str(course_id));
+  fp(ref pairs, "locale", "en");
+  ctx = make_ctx("POST", "/admin/lms/publish", form_of(ref pairs), user_id,
+      registry, grants);
+  rep = lms_handle("lms.publish", ctx, conn, true, true, token, token_hash,
+      user_id, 1);
+  expect_status(rep, 303, "course publish");
+
+  pairs = List[string]();
+  fp(ref pairs, "csrf", token);
+  fp(ref pairs, "target_type", "lms_lesson");
+  fp(ref pairs, "target_id", str(lesson_id));
+  fp(ref pairs, "locale", "en");
+  fp(ref pairs, "verdict", "approve");
+  fp(ref pairs, "confidence", "high");
+  fp(ref pairs, "prompt_version", "reviewer-v1");
+  fp(ref pairs, "model", "test");
+  fp(ref pairs, "summary", "ok");
+  fp(ref pairs, "findings_json", "[]");
+  ctx = make_ctx("POST", "/admin/lms/review", form_of(ref pairs), user_id,
+      registry, grants);
+  rep = lms_handle("lms.review.save", ctx, conn, true, true, token, token_hash,
+      user_id, 1);
+  expect_status(rep, 303, "lesson review");
+
+  pairs = List[string]();
+  fp(ref pairs, "csrf", token);
+  fp(ref pairs, "target_type", "lms_lesson");
+  fp(ref pairs, "target_id", str(lesson_id));
+  fp(ref pairs, "locale", "en");
+  ctx = make_ctx("POST", "/admin/lms/publish", form_of(ref pairs), user_id,
+      registry, grants);
+  rep = lms_handle("lms.publish", ctx, conn, true, true, token, token_hash,
+      user_id, 1);
+  expect_status(rep, 303, "lesson publish");
+
+  // Public pages.
+  ctx = make_ctx("GET", "/learn?locale=en", "", 0, registry, grants);
+  rep = lms_handle("lms.catalog", ctx, conn, false, false, "", "", 0, 1);
+  expect_status(rep, 200, "lms catalog");
+  check(text_contains(rep.body, "Seed Basics"), "catalog has course");
+  ctx = make_ctx("GET", "/learn/seed-basics?locale=en", "", 0, registry, grants);
+  rep = lms_handle("lms.course", ctx, conn, false, false, "", "", 0, 1);
+  expect_status(rep, 200, "course page");
+  ctx = make_ctx("GET", "/learn/seed-basics/first-lesson?locale=en", "", 0,
+      registry, grants);
+  rep = lms_handle("lms.lesson", ctx, conn, false, false, "", "", 0, 1);
+  expect_status(rep, 200, "lesson page");
+  check(text_contains(rep.body, "Hello lesson text"), "lesson text rendered");
+
+  // Learner enroll -> complete lesson -> pass quiz -> free certificate.
+  pairs = List[string]();
+  fp(ref pairs, "csrf", token);
+  ctx = make_ctx("POST", "/learn/seed-basics/enroll", form_of(ref pairs), user_id,
+      registry, grants);
+  rep = lms_handle("lms.enroll", ctx, conn, true, true, token, token_hash,
+      user_id, 1);
+  expect_status(rep, 303, "enroll");
+  let enrollment_id = 0;
+  check(query_int(conn,
+      "SELECT id FROM seedpress_lms_enrollments WHERE course_id = " +
+      str(course_id) + " AND user_id = " + str(user_id) +
+      " AND tenant_id = seedpress_tenant_id() LIMIT 1", ref enrollment_id) &&
+      enrollment_id > 0, "enrollment row");
+
+  pairs = List[string]();
+  fp(ref pairs, "csrf", token);
+  ctx = make_ctx("POST", "/learn/seed-basics/complete/first-lesson",
+      form_of(ref pairs), user_id, registry, grants);
+  rep = lms_handle("lms.lesson.complete", ctx, conn, true, true, token,
+      token_hash, user_id, 1);
+  expect_status(rep, 303, "lesson complete");
+  let progress_count = 0;
+  check(query_int(conn,
+      "SELECT count(*) FROM seedpress_lms_progress WHERE enrollment_id = " +
+      str(enrollment_id) + " AND tenant_id = seedpress_tenant_id()",
+      ref progress_count) && progress_count == 1, "progress row");
+
+  pairs = List[string]();
+  fp(ref pairs, "csrf", token);
+  fp(ref pairs, "q_" + str(question_id), str(option_id));
+  ctx = make_ctx("POST", "/learn/seed-basics/quiz/" + str(quiz_id),
+      form_of(ref pairs), user_id, registry, grants);
+  rep = lms_handle("lms.quiz.submit", ctx, conn, true, true, token, token_hash,
+      user_id, 1);
+  expect_status(rep, 200, "quiz submit");
+  check(text_contains(rep.body, "Score 100%"), "quiz score 100");
+
+  let cert_code = ""; let pdf_asset_id = 0;
+  let qc_params = List[DbValue]();
+  let qc = pgf_run(conn,
+      "SELECT code, pdf_asset_id FROM seedpress_lms_certificates WHERE enrollment_id = " +
+      str(enrollment_id) + " AND tenant_id = seedpress_tenant_id() LIMIT 1",
+      qc_params);
+  check(db_result_ok(ref qc) && db_result_row_count(ref qc) == 1,
+      "certificate issued");
+  cert_code = db_as_text(db_result_value(ref qc, 0, 0));
+  pdf_asset_id = db_as_int(db_result_value(ref qc, 0, 1));
+  check(len(cert_code) > 4 && pdf_asset_id > 0, "certificate code and PDF asset");
+
+  let cert_asset_key = ""; let cert_mime = ""; let cert_vis = ""; let cert_s3 = "";
+  check(content_asset_lookup_by_id(conn, 1, pdf_asset_id, ref cert_asset_key,
+      ref cert_mime, ref cert_vis, ref cert_s3), "certificate PDF asset");
+  let cfg = S3Config { endpoint: "", region: "", bucket: "", access_key: "",
+      secret_key: "", path_style: false, tls_on: 0, ca_pem: "" };
+  let prefix = ""; let cfg_err = "";
+  check(media_storage_s3_config(ref cfg, ref prefix, ref cfg_err),
+      "S3 config valid");
+  let pdf_body = ""; let get_err = "";
+  check(s3_get(ref cfg, cert_s3, ref pdf_body, ref get_err),
+      "certificate PDF in fake S3");
+  check(text_starts_with(pdf_body, "%PDF-1.4"),
+      "certificate PDF header");
+
+  ctx = make_ctx("GET", "/certificates/" + cert_code, "", 0, registry, grants);
+  rep = lms_handle("lms.certificate", ctx, conn, false, false, "", "", 0, 1);
+  expect_status(rep, 200, "certificate verify page");
+  check(text_contains(rep.body, "Content Admin") &&
+      text_contains(rep.body, "Seed Basics"), "certificate page contents");
+
+  ctx = make_ctx("GET", "/learn/dashboard", "", user_id, registry, grants);
+  rep = lms_handle("lms.dashboard", ctx, conn, true, false, "", "", user_id, 1);
+  expect_status(rep, 200, "learner dashboard");
+  check(text_contains(rep.body, cert_code), "dashboard lists certificate");
+
+  pairs = List[string]();
+  fp(ref pairs, "csrf", token);
+  fp(ref pairs, "code", cert_code);
+  ctx = make_ctx("POST", "/admin/lms/certificate/revoke", form_of(ref pairs),
+      user_id, registry, grants);
+  rep = lms_handle("lms.certificate.revoke", ctx, conn, true, true, token,
+      token_hash, user_id, 1);
+  expect_status(rep, 303, "revoke certificate");
+  ctx = make_ctx("GET", "/certificates/" + cert_code, "", 0, registry, grants);
+  rep = lms_handle("lms.certificate", ctx, conn, false, false, "", "", 0, 1);
+  check(text_contains(rep.body, "Revoked"), "revoked certificate shown");
+
+  // ---- tenant isolation (RLS + explicit predicates) ------------------------
+  let alpha_id = 0;
+  match platform_tenant_create(conn, "alpha", "Alpha Org", "organization",
+      user_id, now, ref alpha_id) {
+    Result.Ok(v) => { }
+    Result.Err(e) => { check(false, "create alpha tenant: " + e); }
+  }
+  check(alpha_id > 1, "alpha tenant created");
+  let _t2 = platform_set_session_tenant(conn, alpha_id);
+  let visible_items = 0; let visible_courses = 0;
+  check(query_int(conn, "SELECT count(*) FROM seedpress_library_items",
+      ref visible_items) && visible_items == 0, "library RLS hides tenant 1 items");
+  check(query_int(conn, "SELECT count(*) FROM seedpress_lms_courses",
+      ref visible_courses) && visible_courses == 0, "lms RLS hides tenant 1 courses");
+  let _t1 = platform_set_session_tenant(conn, 1);
+
+  print("content-test ok");
+  exit(0);
+}

@@ -1,0 +1,157 @@
+#!/usr/bin/env seed
+// Content/library/LMS integration runner: disposable PostgreSQL, migrations,
+// non-superuser runtime role (FORCE RLS), fake loopback S3 server in test,
+// and tests/content_test.sd.
+import "std.os";
+import "../src/fs/src/fs.sd";
+import "../src/process/src/process.sd";
+import "../src/testkit/src/testkit.sd";
+import "support/identity_config.sd";
+
+let G_ROOT = "";
+let G_WORK = "";
+let G_CONTAINER = "";
+let G_SEEDC = "";
+
+fn cleanup() {
+  if len(G_CONTAINER) > 0 {
+    let a = List[string]();
+    push(ref a, "podman"); push(ref a, "rm"); push(ref a, "-f");
+    push(ref a, G_CONTAINER);
+    let o = proc_options_new();
+    let _r = proc_capture(a, ref o);
+    G_CONTAINER = "";
+  }
+  if len(G_WORK) > 0 {
+    tk_rm_rf(G_WORK);
+    G_WORK = "";
+  }
+}
+
+fn fail(msg: string) {
+  print("content-test: FAIL - " + msg);
+  cleanup();
+  exit(1);
+}
+
+fn capture(args: List[string], ref out: string, ref err: string,
+    ref status: int) {
+  let o = proc_options_new();
+  o.cap = 4194304;
+  let r = proc_capture(args, ref o);
+  out = r.stdout; err = r.stderr; status = r.status;
+}
+
+fn run_ok(args: List[string], label: string) {
+  let out = ""; let err = ""; let status = 0;
+  capture(args, ref out, ref err, ref status);
+  if status != 0 {
+    fail(label + " failed (status " + str(status) + "): " + out + err);
+  }
+}
+
+fn compile_bin(source: string, output: string) {
+  let a = List[string]();
+  push(ref a, G_SEEDC); push(ref a, source); push(ref a, output);
+  let out = ""; let err = ""; let status = 0;
+  capture(a, ref out, ref err, ref status);
+  if status != 0 { fail("compile " + source + ": " + out + err); }
+  let ch = List[string]();
+  push(ref ch, "chmod"); push(ref ch, "+x"); push(ref ch, output);
+  run_ok(ch, "chmod " + output);
+}
+
+fn main() {
+  G_ROOT = identity_find_root();
+  if len(G_ROOT) == 0 { die("content-test: seed.toml not found"); }
+  let _cd = chdir(G_ROOT);
+  let lang = env("SEED_LANG");
+  if len(lang) == 0 { lang = G_ROOT + "/../../seed-lang"; }
+  G_SEEDC = env("SEEDC");
+  if len(G_SEEDC) == 0 { G_SEEDC = lang + "/.build/seedc"; }
+  if !fs_is_file(G_SEEDC) { die("content-test: seedc not found at " + G_SEEDC); }
+  G_WORK = tk_temp_dir("seedpress-content-");
+  let p = pid();
+  let pg_port = 21000 + (p % 400);
+  let s3_port = 22000 + (p % 400);
+  let s3_dir = G_WORK + "/s3";
+  let _mk = fs_mkdir(s3_dir);
+  G_CONTAINER = "seedpress-content-pg-" + str(p);
+  let run = List[string]();
+  push(ref run, "podman"); push(ref run, "run"); push(ref run, "-d");
+  push(ref run, "--name"); push(ref run, G_CONTAINER);
+  push(ref run, "-e"); push(ref run, "POSTGRES_USER=seedpress");
+  push(ref run, "-e"); push(ref run, "POSTGRES_PASSWORD=seed");
+  push(ref run, "-e"); push(ref run, "POSTGRES_DB=seedpress");
+  push(ref run, "-p"); push(ref run, "127.0.0.1:" + str(pg_port) + ":5432");
+  push(ref run, "docker.io/library/postgres:16-alpine");
+  run_ok(run, "start postgres");
+  let ready = false;
+  let tries = 0;
+  while tries < 90 && !ready {
+    let chk = List[string]();
+    push(ref chk, "podman"); push(ref chk, "exec"); push(ref chk, G_CONTAINER);
+    push(ref chk, "pg_isready"); push(ref chk, "-U"); push(ref chk, "seedpress");
+    push(ref chk, "-d"); push(ref chk, "seedpress");
+    let out = ""; let err = ""; let status = 0;
+    capture(chk, ref out, ref err, ref status);
+    if status == 0 { ready = true; } else { sleep_ms(500); tries = tries + 1; }
+  }
+  if !ready { fail("postgres did not become ready"); }
+  let owner_conn = "host=127.0.0.1 port=" + str(pg_port) +
+      " dbname=seedpress user=seedpress password=seed sslmode=disable connect_timeout=3";
+  let app_conn = "host=127.0.0.1 port=" + str(pg_port) +
+      " dbname=seedpress user=seedpress_app password=app sslmode=disable connect_timeout=3";
+  let main_bin = G_WORK + "/seedpress";
+  let test_bin = G_WORK + "/content_test";
+  compile_bin(G_ROOT + "/src/main.sd", main_bin);
+  compile_bin(G_ROOT + "/tests/content_test.sd", test_bin);
+  let mig = List[string]();
+  push(ref mig, main_bin); push(ref mig, "migrate"); push(ref mig, owner_conn);
+  run_ok(mig, "migrate");
+  let sql = "CREATE ROLE seedpress_app LOGIN PASSWORD 'app' NOSUPERUSER; GRANT ALL ON SCHEMA public TO seedpress_app; GRANT ALL ON ALL TABLES IN SCHEMA public TO seedpress_app; GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO seedpress_app;";
+  let grant = List[string]();
+  push(ref grant, "podman"); push(ref grant, "exec"); push(ref grant, G_CONTAINER);
+  push(ref grant, "psql"); push(ref grant, "-U"); push(ref grant, "seedpress");
+  push(ref grant, "-d"); push(ref grant, "seedpress");
+  push(ref grant, "-c"); push(ref grant, sql);
+  run_ok(grant, "create app role");
+  let out_path = G_WORK + "/test.out";
+  let err_path = G_WORK + "/test.err";
+  let o = proc_spawn_options_new();
+  o.cwd = G_ROOT;
+  o.stdout = out_path;
+  o.stderr = err_path;
+  push(ref o.env, "SEEDPRESS_MEDIA_STORAGE=s3");
+  push(ref o.env, "SEEDPRESS_S3_ENDPOINT=127.0.0.1:" + str(s3_port));
+  push(ref o.env, "SEEDPRESS_S3_REGION=us-east-1");
+  push(ref o.env, "SEEDPRESS_S3_BUCKET=seedpress-content-test");
+  push(ref o.env, "SEEDPRESS_S3_ACCESS_KEY=test-key");
+  push(ref o.env, "SEEDPRESS_S3_SECRET_KEY=test-secret");
+  push(ref o.env, "SEEDPRESS_S3_PATH_STYLE=1");
+  push(ref o.env, "SEEDPRESS_S3_TLS=0");
+  push(ref o.env, "SEEDPRESS_S3_PREFIX=media/");
+  let test_args = List[string]();
+  push(ref test_args, test_bin); push(ref test_args, app_conn);
+  push(ref test_args, str(s3_port)); push(ref test_args, s3_dir);
+  match proc_spawn(test_args, ref o) {
+    Result.Ok(pid) => {
+      let rc = proc_wait_timeout(pid, 120000);
+      let out = "";
+      match try_read_file(out_path) { Result.Ok(v) => { out = v; } Result.Err(e) => { } }
+      let err = "";
+      match try_read_file(err_path) { Result.Ok(v) => { err = v; } Result.Err(e) => { } }
+      if rc != 0 {
+        print(out);
+        print(err);
+        fail("content tests exit " + str(rc));
+      }
+      let report = "seedpress content test " + text_trim(out) + "\n";
+      let _mkb = fs_mkdir(G_ROOT + "/build");
+      let _w = fs_write_text(G_ROOT + "/build/content-latest.txt", report);
+      print(text_trim(report));
+    }
+    Result.Err(error) => { fail("spawn content test: " + error); }
+  }
+  cleanup();
+}

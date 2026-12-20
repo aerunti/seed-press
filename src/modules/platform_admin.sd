@@ -132,6 +132,12 @@ fn platform_admin_page_with_invite(conn: int, csrf: string, tenant_id: int,
   if platform_module_enabled(conn, tenant_id, "dns") {
     html = html + "<p><a class=\"text-link\" href=\"/app/dns\">Gerenciar DNS</a></p>";
   }
+  if platform_module_enabled(conn, tenant_id, "library") {
+    html = html + "<p><a class=\"text-link\" href=\"/admin/library\">Gerenciar Library</a></p>";
+  }
+  if platform_module_enabled(conn, tenant_id, "lms") {
+    html = html + "<p><a class=\"text-link\" href=\"/admin/lms\">Gerenciar LMS</a></p>";
+  }
   if len(error) > 0 {
     html = html + "<p class=\"alert error\">" + html_escape(error) + "</p>";
   }
@@ -166,6 +172,8 @@ fn platform_admin_page_with_invite(conn: int, csrf: string, tenant_id: int,
   let opt_mods = List[string]();
   push(ref opt_mods, "cms");
   push(ref opt_mods, "dns");
+  push(ref opt_mods, "library");
+  push(ref opt_mods, "lms");
   let mi = 0;
   while mi < len(opt_mods) {
     let mod_key = get(ref opt_mods, mi);
@@ -531,7 +539,8 @@ pub fn platform_handle(handler: string, context: WebRequestContext,
           platform_admin_page(conn, csrf, tenant_id, user_id,
               "Módulo inválido."));
     }
-    if module_key != "cms" && module_key != "dns" {
+    if module_key != "cms" && module_key != "dns" &&
+       module_key != "library" && module_key != "lms" {
       return platform_reply(422, "Unprocessable Entity",
           platform_admin_page(conn, csrf, tenant_id, user_id,
               "Módulo não disponível."));

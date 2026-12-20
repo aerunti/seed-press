@@ -29,6 +29,13 @@ fn setup_role(conn: int, role_key: string, display_name: string,
   if admin && !grant(conn, role_key, "dns.zone.write") { return false; }
   if admin && !grant(conn, role_key, "dns.dnssec.manage") { return false; }
   if admin && !grant(conn, role_key, "dns.keys.manage") { return false; }
+  if !grant(conn, role_key, "library.read") { return false; }
+  if writer && !grant(conn, role_key, "library.manage") { return false; }
+  if admin && !grant(conn, role_key, "library.publish") { return false; }
+  if !grant(conn, role_key, "lms.read") { return false; }
+  if writer && !grant(conn, role_key, "lms.learn") { return false; }
+  if writer && !grant(conn, role_key, "lms.author") { return false; }
+  if admin && !grant(conn, role_key, "lms.admin") { return false; }
   return true;
 }
 

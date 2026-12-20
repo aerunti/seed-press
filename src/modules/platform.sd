@@ -74,17 +74,21 @@ fn platform_member_status_valid(value: string) -> bool {
 }
 
 fn platform_core_module(name: string) -> bool {
-  return name == "identity" || name == "operations" || name == "platform";
+  return name == "identity" || name == "operations" || name == "platform" || name == "content";
 }
 
 fn platform_optional_module(name: string) -> bool {
-  return name == "cms" || name == "dns";
+  return name == "cms" || name == "dns" || name == "library" || name == "lms";
 }
 
 fn platform_module_dependency_enabled(conn: int, tenant_id: int,
     name: string) -> bool {
   if name == "cms" { return platform_module_enabled(conn, tenant_id, "identity"); }
   if name == "dns" { return platform_module_enabled(conn, tenant_id, "platform"); }
+  if name == "library" || name == "lms" {
+    return platform_module_enabled(conn, tenant_id, "platform") &&
+        platform_module_enabled(conn, tenant_id, "content");
+  }
   return false;
 }
 

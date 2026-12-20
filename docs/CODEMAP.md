@@ -1,14 +1,9 @@
 # SeedPress code map
 
-Planned modules (**not yet present in `src/modules/`**): `library`
-(`src/modules/library.sd`) and `lms` (`src/modules/lms.sd`), generic S3-media,
-text-first content modules with free certificates and reviewer-agent gate. See
-`docs/LIBRARY-LMS-PLAN.md` and `docs/REVIEWER-AGENT-PROMPT.md`; the first
-consumer is `../seed-lang.com/`.
-
 - `src/main.sd` — server entry point: `analytics-compact [days]` CLI mode,
   applies identity + CMS + platform migrations, validates the module registry
-  (identity, operations, cms, platform), accepts connections in the main loop
+  (identity, operations, cms, platform, dns, content, library, lms), accepts
+  connections in the main loop
   and spawns per-request tasks (max 32) that borrow a PostgreSQL connection
   from the idle pool (`auth_server_request_child`, liveness probe/reconnect,
   handles returned to pool; cache hits avoid DB), resolves the active tenant
@@ -90,8 +85,9 @@ consumer is `../seed-lang.com/`.
 - `src/sync/` — vendored `seed-libs/sync` shared memory/atomics used by the
   template/i18n shared cache and connection pool primitives.
 - `examples/auth_server/bootstrap.sd` — account bootstrap and role setup
-  (`admin`: CMS read/write/settings/users + platform permissions; `editor`:
-  read/write; `viewer`: CMS read; password 12..1024 bytes from stdin).
+  (`admin`: CMS read/write/settings/users + platform/DNS/library/LMS
+  permissions; `editor`: read/write + library manage + LMS learn/author;
+  `viewer`: read-only; password 12..1024 bytes from stdin).
 - `examples/auth_server/link_identity.sd` — explicit OIDC identity linking.
 - `themes/` — local theme packages (`themes/default/theme.toml` bundled;
   active theme selected by `theme_slug`).
@@ -102,11 +98,14 @@ consumer is `../seed-lang.com/`.
   token + hashed HTML entries (old `.html` entries pruned on bump).
 - `tools/` — Seed tool scripts (`build.sd`, `serve.sd`, `migrate.sd`,
   `auth-bootstrap.sd`, `auth-link-identity.sd`, `smoke-test.sd`,
-  `platform-test.sd`, `dns-test.sd`, `s3-media-test.sd`, `smtp-test.sd`, `load-test.sd`, `load_client.sd`,
+  `platform-test.sd`, `dns-test.sd`, `content-test.sd`, `s3-media-test.sd`,
+  `smtp-test.sd`, `load-test.sd`, `load_client.sd`,
   `hook_test_server.sd`, `smtp_test_server.sd`, `static_test_server.sd`,
   `backup.sd`, `restore.sd`, `backup-drill.sd`, `support/identity_config.sd`,
   `support/backup_lib.sd`); `analytics-compact` is a `build/seedpress`
-  subcommand. `tests/platform_test.sd` covers the tenant/authz matrix.
+  subcommand. `tests/platform_test.sd` covers the tenant/authz matrix;
+  `tests/content_test.sd` covers content assets/review gate/library/LMS +
+  certificate/RLS with a loopback fake S3.
 - `src/<package>/` — vendored SeedWeb/seed-libs snapshot (`seed.lock`,
   `VENDORED`; includes `s3` SigV4 client); do not edit application logic there.
 
@@ -122,6 +121,12 @@ consumer is `../seed-lang.com/`.
 | `seedpress_tenant_rate_limits` | atomic fixed-minute request counter per tenant |
 | `seedpress_tenant_invitations` | hashed single-use invite tokens, e-mail/role/kind, expiry, accepted/revoked timestamps |
 | `seedpress_platform_limits` | global limits such as `max_tenants` (default 100) |
+| `seedpress_content_assets` | tenant-scoped S3-only content assets: asset_key, s3_key, MIME, bytes, sha256, kind, language, visibility, alt, license, creator |
+| `seedpress_content_reviews` | editorial review runs: content type/id, locale, content_hash, prompt/model, gates, verdict, confidence, findings, needs_human, duration, reviewer |
+| `seedpress_library_items`, `_item_locales`, `_chapters`, `_item_assets`, `_downloads` | library items (book/pdf/guide/...), locale metadata, Markdown chapters, attached S3 assets, download metrics (FORCE RLS) |
+| `seedpress_lms_courses`, `_course_locales`, `_sections`, `_lessons`, `_lesson_locales`, `_lesson_assets` | text-first courses/sections/lessons, locales, optional S3 media/attachment assets (FORCE RLS) |
+| `seedpress_lms_quizzes`, `_questions`, `_options` | single-choice quizzes/questions/options (FORCE RLS) |
+| `seedpress_lms_enrollments`, `_progress`, `_attempts`, `_certificates` | enrollment, lesson progress, quiz attempts, free verifiable certificates with S3 PDF (FORCE RLS) |
 | `seedpress_dns_zones` | per-tenant DNS zone metadata (origin unique, backend kind/ref, serial, DNSSEC/NSEC3 flags, status, timestamps); records live only in dns-auth |
 | `seedpress_pages` | tenant_id + page content/Markdown + slug unique per tenant, published, `published_at`, `deleted_at`, meta title/description/OG image, author/timestamps |
 | `seedpress_posts` | post content/excerpt/Markdown + same fields + `featured_media_id` |
@@ -153,6 +158,12 @@ consumer is `../seed-lang.com/`.
 | `GET/POST /contact`, `/en/contact`, `/pt-br/contact` | public contact form + CSRF/antispam (handled in `main.sd` with `cms_contact_*`) | public (CSRF cookie) |
 | `POST /blog/:slug/comments` (and `/en/...`, `/pt-br/...`) | public comment submit (handled in `main.sd` with `cms_comment_store`) | public (CSRF cookie) |
 | `GET/POST /reset-password` | one-time token reset | public (capability token) |
+| `GET /library*`, `/library/:slug/read`, `/library/:slug/chapter/:chapter`, `/library/:slug/download/:asset` | library public catalog/item/read/chapter/download | none |
+| `GET /content-asset/:key` | presigned S3 asset redirect (public/authenticated/private visibility check) | none (handler checks visibility) |
+| `GET /admin/library`, `POST /admin/library/item|chapter|asset|review|publish` | library admin/author/review/publish | `library.manage` / `library.publish` |
+| `GET /learn`, `/learn/:course`, `/learn/:course/:lesson`, `/learn/dashboard`, `/certificates/:code` | LMS catalog/course/lesson/dashboard/certificate verify | none / `lms.learn` / none |
+| `POST /learn/:course/enroll`, `/learn/:course/complete/:lesson`, `/learn/:course/quiz/:quiz` | LMS enrollment/progress/quiz | `lms.learn` |
+| `GET /admin/lms`, `POST /admin/lms/course|section|lesson|quiz|question|asset|review|publish|certificate/revoke` | LMS admin/author/review/publish/revoke | `lms.admin` |
 | `GET /health/live`, `/health/ready` | operations | none |
 | `GET /admin` | dashboard | `cms.read` |
 | `GET/POST /admin/pages*`, `/admin/posts*` (incl. delete/restore, preview, revisions) | content lifecycle | `cms.write` |

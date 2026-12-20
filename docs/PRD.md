@@ -213,9 +213,11 @@ start without validated demand. The platform foundation (optional compiled-in
 modules, tenant isolation and cross-tenant scoped RBAC) is already
 implemented; DNS management is implemented on that contract.
 
-### Pre-portal — generic content modules `library` and `lms` (planned, 2026-12-20)
-Before building the `seed-lang.com` portal, SeedPress must provide two generic,
-tenant-scoped optional modules:
+### Pre-portal — generic content modules `library` and `lms` (MVP implemented 2026-12-20)
+Before building the `seed-lang.com` portal, SeedPress provides two generic,
+tenant-scoped optional modules (MVP implemented with S3-only assets, review
+gate, locales/version lines, free certificates and tests; remaining follow-ups
+in `docs/LIBRARY-LMS-PLAN.md`):
 
 - **`library`**: catalog and online reader for books/PDF/EPUB/guides, editions
   and chapters, downloads and metadata; Seed Book and SeedPress Book are

@@ -1,11 +1,75 @@
 # SeedPress — Generic Library and LMS modules (PRD and technical plan)
 
-Status: proposed (2026-12-20), not implemented  
-Scope: reusable SeedPress modules `library` and `lms`  
+Status: F0 foundation + generic `library` and `lms` MVP implemented (2026-12-20); F3 content pipeline and F4 portal pending
+Scope: reusable SeedPress modules `content`, `library` and `lms`
 First consumers: `seed-apps/seed-lang.com` portal and `seed-apps/seed-course`  
 Related: [`docs/PRD.md`](PRD.md), [`docs/SPECS.md`](SPECS.md),
 [`docs/ROADMAP.md`](ROADMAP.md), [`docs/REVIEWER-AGENT-PROMPT.md`](REVIEWER-AGENT-PROMPT.md),
 [`../../seed-lang.com/docs/PRD.md`](../../seed-lang.com/docs/PRD.md)
+
+## 0. Implemented slice (2026-12-20)
+
+Implemented and verified (tools/content-test.sd, plus platform-test/smoke):
+
+- **Core module `content`** (`src/modules/content.sd`): module `content`
+  (always active, depends on `platform`), migration `content-assets-reviews`
+  creating `seedpress_content_assets` and `seedpress_content_reviews` with
+  FORCE RLS, shared locale/version-line/slug/hash helpers, HTML shell, CSRF/form
+  helpers, S3-only asset service (`content_asset_store`, `content_asset_lookup`,
+  `content_asset_presigned_url` GET) and asset-serving route
+  `GET /content-asset/:key` (`content.asset`, public/authenticated/private
+  visibility check, redirect to presigned S3 URL).
+- **`library` module** (`src/modules/library.sd`): migration
+  `library-schema` (`seedpress_library_items`, `_item_locales`, `_chapters`,
+  `_item_assets`, `_downloads`, FORCE RLS, role grants); permissions
+  `library.read/manage/publish`; public routes `/library`, `/library/:slug`,
+  `/library/:slug/read`, `/library/:slug/chapter/:chapter`,
+  `/library/:slug/download/:asset`; admin routes `/admin/library`,
+  `/admin/library/item|chapter|asset|review|publish`; chapters Markdown,
+  item locales en/pt-BR/es/zh-Hans, version lines 0.x/1.x, downloads metric,
+  asset metadata/attachment, publication blocked until latest review matches
+  the item content hash (metadata + locale + chapters + attached assets).
+- **`lms` module** (`src/modules/lms.sd`): migration `lms-schema` (courses,
+  course locales, sections, text-first lessons with `body_markdown NOT NULL`,
+  lesson locales, lesson assets, quizzes/questions/options, enrollments,
+  progress, attempts, certificates, FORCE RLS, role grants); permissions
+  `lms.read/learn/author/admin`; public/learner routes `/learn`, `/learn/:course`,
+  `/learn/:course/:lesson`, POST enroll/complete/quiz, `/learn/dashboard`,
+  `/certificates/:code`; admin routes `/admin/lms`,
+  `/admin/lms/course|section|lesson|quiz|question|asset|review|publish|certificate/revoke`;
+  text-first lesson publishing requires non-empty text and matching approving
+  review (hash includes course/lesson metadata, locale text, lesson exercises
+  and attached quiz questions/options); single-choice quizzes with attempts,
+  progress and idempotent **free certificates** (public code, immutable
+  snapshot, revocable, simple PDF stored in S3 via content assets); no cohorts,
+  classes, payments or playground.
+- **Platform/bootstrap/pages**: `content` is core; `library` and `lms` are
+  optional per-tenant modules in platform allowlist/dependency checks and
+  `/admin/platform/module`; bootstrap grants the new read/write/publish/admin
+  permissions; `src/main.sd` registers modules/migrations and dispatches
+  content/library/lms handlers.
+- **Tests/docs**: `tests/content_test.sd` + `tools/content-test.sd` (disposable
+  PostgreSQL with non-superuser role + loopback fake S3; cover S3 presigned
+  URL, asset lookup/upload, review gate reject/approve, public pages, download
+  metric, course/lesson/quiz, S3 lesson asset, enrollment/progress, quiz score,
+  PDF certificate in S3 + verify/revoke, tenant RLS isolation). Platform-test
+  and smoke-test remain green; docs/README/AGENTS/seedpress.md/CODEMAP/SPECS/
+  ROADMAP updated.
+
+Known MVP limitations to finish in F0/F1/F2 follow-ups:
+
+- Admin uploads use a bounded hex form (small files); direct-to-S3 presigned
+  PUT/multipart upload, large-video workflow and checksum verification after
+  client upload are not wired yet (presigned GET serving works).
+- Reviewer agent runner/LLM call queue is not wired; `seedpress_content_reviews`
+  stores review verdicts through the admin endpoints/helper (prompt/SLA in
+  `docs/REVIEWER-AGENT-PROMPT.md`) and enforces the approval gate.
+- No separate `seedpress_library_editions` table yet; version_line/release is on
+  item/chapter/course/lesson. `library` items are not yet linked into LMS
+  lessons beyond shared S3 assets; learning paths and asset-level tenant/user
+  grants beyond visibility (`public/authenticated/private`) remain future work.
+- Certificate PDF is a minimal single-page PDF; template/branding and signing
+  policy remain open. No malware/AV scan or media transcoding.
 
 ## 1. Purpose and scope
 
@@ -362,19 +426,19 @@ to calibrate after the first pilot month.
 
 ## 6. Delivery phases and gates
 
-### F0 — Content foundation (planned)
+### F0 — Content foundation (implemented 2026-12-20; upload/agent follow-ups)
 - Shared `content_assets` S3 service (presigned/multipart/Range/checksum,
   public/private), MinIO test harness;
 - version line + locale helpers, review run table/prompt runner/admin queue;
 - no local fallback for library/lms media; docs/env contract.
 
-### F1 — `library` module (planned)
+### F1 — `library` module (MVP implemented 2026-12-20; editions/upload follow-ups)
 - Migrations, models, public catalog/reader/download, admin CRUD/assets/
   translations/review/publish, RBAC/tenant/audit, import/export, tests;
 - Seed Book and SeedPress Book imported as ordinary fixtures after module
   gates pass.
 
-### F2 — `lms` module (planned)
+### F2 — `lms` module (MVP implemented 2026-12-20; LLM runner/learning paths follow-ups)
 - Migrations, courses/sections/lessons/lesson assets/quizzes/enrollment/
   progress/free certificates, public/learner/admin routes, S3 media, reviewer
   gate, import from `seed-course`, tests (including certificate verification).

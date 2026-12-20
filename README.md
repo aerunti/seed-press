@@ -63,6 +63,12 @@ x86-64, PostgreSQL, loopback HTTP behind a TLS reverse proxy.
   granted zone. Permissions: `dns.zone.read`, `dns.zone.write`,
   `dns.record.read`, `dns.record.write`, `dns.dnssec.manage`,
   `dns.keys.manage`. Gated by per-tenant `dns` activation and audited.
+- **Generic content modules** (`content`, `library`, `lms`): S3-only content
+  assets and presigned serving, generic library for books/PDFs/EPUBs/guides
+  (online reader, downloads, locales, version lines), generic LMS for
+  text-first courses/lessons with optional S3 media, quizzes, progress and
+  free verifiable certificates; all publication is gated by recorded editorial
+  review hashes; tenant-scoped with FORCE RLS.
 - **Platform modules, tenancy and scoped RBAC**: the mandatory kernel module
   `platform` (`src/modules/platform.sd`) provides tenants (default tenant `1`
   keeps single-site behavior), tenant memberships with roles, per-tenant
@@ -194,18 +200,30 @@ x86-64, PostgreSQL, loopback HTTP behind a TLS reverse proxy.
   metadata); `seed-dns/tests/integration.sd` also exercises SQLite and LMDB
   control-API persistence.
 
-## Planned generic content modules (`library`, `lms`)
+## Generic content modules (`library`, `lms`)
 
-Not implemented yet. The next SeedPress modules are generic `library` (books,
-PDF/EPUB/guides, online reader, downloads) and `lms` (text-first courses,
-quizzes, progress, free certificates, no cohorts). All library/LMS media uses
-S3-compatible object storage; content locales are `en`, `pt-BR`, `es` and
-`zh-Hans`; version lines are at most `0.x`/`1.x`; publication uses an LLM
-reviewer agent gate with human escalation. Contract and acceptance plan:
-[`docs/LIBRARY-LMS-PLAN.md`](docs/LIBRARY-LMS-PLAN.md); reviewer prompt/SLA:
-[`docs/REVIEWER-AGENT-PROMPT.md`](docs/REVIEWER-AGENT-PROMPT.md). These
-modules are prerequisites for the `seed-lang.com` portal
-([`../seed-lang.com/docs/PRD.md`](../seed-lang.com/docs/PRD.md)).
+Implemented generic modules (MVP 2026-12-20), reusable by any SeedPress site and
+prerequisite for the `seed-lang.com` portal:
+
+- **`content` core** (`src/modules/content.sd`): S3-only content assets
+  (`seedpress_content_assets`, presigned GET redirect `/content-asset/:key`),
+  editorial review records (`seedpress_content_reviews`), locales
+  `en`/`pt-BR`/`es`/`zh-Hans` and version lines `0.x`/`1.x`.
+- **`library`** (`src/modules/library.sd`, optional per tenant): catalog,
+  item/chapter reader, PDF/EPUB/other S3 assets, downloads metric, locales,
+  version lines and review-gated publication; `/library`, item/read/chapter/
+  download pages and `/admin/library` with item/chapter/asset/review/publish
+  routes. Seed Book/SeedPress Book are ordinary `book` items.
+- **`lms`** (`src/modules/lms.sd`, optional per tenant): text-first courses and
+  lessons (`body_markdown` required), optional S3 media, single-choice quizzes,
+  enrollment/progress and **free verifiable certificates** (public code,
+  revocable, PDF in S3); `/learn`, course/lesson/dashboard, quiz submit,
+  `/certificates/:code` and `/admin/lms` authoring/routes; no cohorts/classes
+  or playground.
+
+Details/limitations: [`docs/LIBRARY-LMS-PLAN.md`](docs/LIBRARY-LMS-PLAN.md);
+reviewer prompt/SLA: [`docs/REVIEWER-AGENT-PROMPT.md`](docs/REVIEWER-AGENT-PROMPT.md);
+first consumer: [`../seed-lang.com/docs/PRD.md`](../seed-lang.com/docs/PRD.md).
 
 ## Quick start
 
@@ -268,6 +286,14 @@ trusted proxy, body/header limits and OIDC. The default body limit is 1 MiB.
 - `src/modules/cms.sd` — optional CMS module: tenant-scoped schema migrations,
   public rendering, Markdown, admin CRUD/media/taxonomies/menus/users/analytics/
   export, validation, audit and shared-page handler.
+- `src/modules/content.sd` — core content foundation: S3-only assets and
+  presigned asset route, review records, locales/version-line helpers, HTML
+  shell/CSRF helpers.
+- `src/modules/library.sd` — optional library module: books/PDFs/guides,
+  chapters/reader, S3 assets/downloads, admin and review-gated publish.
+- `src/modules/lms.sd` — optional LMS module: text-first courses/lessons,
+  S3 media, quizzes, enrollment/progress, free certificates, admin and
+  review-gated publish.
 - `src/modules/dns.sd` — optional DNS module: dns-auth control API client,
   tenant zone metadata/migrations, `/app/dns` UI and `/shared/dns` grant views.
 - `src/modules/platform.sd` — kernel platform module: tenants/memberships,
@@ -293,6 +319,7 @@ seed tools/smoke-test.sd             # full functional/security flow
 seed tools/platform-test.sd          # tenancy/modules/grants isolation matrix
 seed tools/dns-test.sd               # real dns-auth + DNS module + quotas
 # analytics-compact accepts an optional tenant: build/seedpress analytics-compact 30 2
+seed tools/content-test.sd           # content/library/LMS MVP + fake S3 + RLS
 seed tools/s3-media-test.sd          # real MinIO + S3 media/backup integration
 seed tools/load-test.sd 32 250 /     # 32 clients x 250 requests against /
 seed tools/backup-drill.sd           # disposable PostgreSQL backup/restore
@@ -350,16 +377,18 @@ while running need an admin action or restart).
   Brazilian Portuguese (not yet in the TSV catalog). Locale route prefixes are
   registered for `/pt-br` and `/en`; adding a new locale requires catalog +
   route wiring.
-- Generic `library` and `lms` modules (S3-only media, text-first lessons, free
-  certificates, reviewer agent) are planned in
-  [`docs/LIBRARY-LMS-PLAN.md`](docs/LIBRARY-LMS-PLAN.md), not yet implemented.
+- Generic `library` and `lms` modules are implemented at MVP scope; limitations
+  are listed in [`docs/LIBRARY-LMS-PLAN.md`](docs/LIBRARY-LMS-PLAN.md) (small
+  hex admin uploads pending direct-to-S3 presigned/multipart, reviewer agent
+  runner not wired, no learning paths/cohorts/playground, minimal certificate
+  PDF, no editions table/AV scan).
 
 ## Documentation
 
 - [`docs/PRD.md`](docs/PRD.md) — product requirements (vision, audience, P0/P1/P2, analytics, reuse policy).
 - [`docs/SPECS.md`](docs/SPECS.md) — technical specification for the 0.2+ evolution.
 - [`docs/ROADMAP.md`](docs/ROADMAP.md) — phased roadmap, seed-libs workstream and gates.
-- [`docs/LIBRARY-LMS-PLAN.md`](docs/LIBRARY-LMS-PLAN.md) — PRD/plan for the generic `library` and `lms` modules (planned).
+- [`docs/LIBRARY-LMS-PLAN.md`](docs/LIBRARY-LMS-PLAN.md) — PRD/plan and implemented MVP/limitations for the generic `content`, `library` and `lms` modules.
 - [`docs/REVIEWER-AGENT-PROMPT.md`](docs/REVIEWER-AGENT-PROMPT.md) — editorial reviewer agent prompt and review SLA contract.
 - [`AGENTS.md`](AGENTS.md) — rules for AI agents working on this project.
 - [`seedpress.md`](seedpress.md) — LLM skill (architecture, routes/RBAC, Markdown/WYSIWYG, build, tests and security).

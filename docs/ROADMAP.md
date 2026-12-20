@@ -367,7 +367,7 @@ Plan and contract: `docs/PLATFORM-MODULES-MULTITENANT-PLAN.md`.
   non-blocking DNS control reads, test port allocation races, splitting
   `platform.sd` HTTP UI from data/authz, external security audit (owner gate).
 
-## Generic content modules: `library` + `lms` (planned, before `seed-lang.com` portal)
+## Generic content modules: `library` + `lms` (MVP implemented 2026-12-20; before `seed-lang.com` portal)
 
 Plan/PRD and acceptance: `docs/LIBRARY-LMS-PLAN.md`; reviewer prompt/SLA:
 `docs/REVIEWER-AGENT-PROMPT.md`; first portal consumer:
@@ -375,22 +375,27 @@ Plan/PRD and acceptance: `docs/LIBRARY-LMS-PLAN.md`; reviewer prompt/SLA:
 text-first lessons (video derived), locales `en`/`pt-BR`/`es`/`zh-Hans`,
 version lines max `0.x`/`1.x`, free certificates, no cohorts, no playground.
 
-- [ ] **F0 — Content foundation:** shared S3 content-asset service
-  (presigned/multipart/Range/checksum, public/private, MinIO harness), version
-  line/locale helpers, review-run table + reviewer agent runner/admin queue,
-  fail-closed without S3.
-- [ ] **F1 — Generic `library` module:** migrations, catalog/reader/download,
-  editions/chapters, S3 assets, translations, review/publish, RBAC/tenant/
-  audit, seed/import/export, tests; Seed Book and SeedPress Book as ordinary
-  fixtures after gates.
-- [ ] **F2 — Generic `lms` module:** courses/sections/text-first lessons,
-  optional S3 media/tracks, quizzes, enrollment/progress, free certificates
-  with public verification/PDF S3, admin/instructor UI, review gate, import
-  from `seed-course` shape, tests.
+- [x] **F0 — Content foundation (MVP):** core `content` module; shared S3
+  content-asset service (presigned GET redirect, public/authenticated/private
+  visibility, checksum, fake-S3 harness), version-line/locale helpers,
+  `seedpress_content_reviews` + admin review records, fail-closed without S3.
+  Follow-ups: direct-to-S3 presigned PUT/multipart large upload, LLM reviewer
+  runner queue, real MinIO/AWS upload validation.
+- [x] **F1 — Generic `library` module (MVP):** migrations, catalog/reader/
+  chapters/download, S3 assets, 4 locales, version lines, review/publish gate,
+  RBAC/tenant/audit, downloads metric, fake-S3 + RLS tests. Follow-ups:
+  editions table, seed/import/export, large direct uploads, Seed Book/
+  SeedPress Book content fixtures after portal pipeline.
+- [x] **F2 — Generic `lms` module (MVP):** courses/sections/text-first lessons
+  (`body_markdown` required), optional S3 media, single-choice quizzes,
+  enrollment/progress, free certificates with public verification/code and
+  minimal PDF in S3 + revoke, admin UI, review gate, fake-S3 + RLS tests.
+  Follow-ups: LLM reviewer runner, learning paths, optional library links,
+  richer quiz/media types, `seed-course` import pipeline.
 - [ ] **F3 — Content pipeline:** `seed-course` text-first import (Markdown,
   examples, exercises, anchors, `toolchain.lock`), clip/video-derived assets
   later, Seed Book/SeedPress Book content publication.
-- [ ] **Gates:** MinIO/S3 large upload/Range/privacy/checksum/backup-restore,
+- [ ] **Remaining gates after MVP:** real MinIO/S3 large upload/Range/checksum/backup-restore (fake S3 + presigned URL/RLS/flow gates green),
   RBAC/CSRF/tenant isolation, module enable/disable preserving data and issued
   certificates, review gate audit, docs/README/AGENTS/seedpress.md updated.
 - [ ] **After these modules:** implement the `seed-lang.com` portal (docs

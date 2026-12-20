@@ -550,3 +550,38 @@ and updating this document.
   instead of silently stopping after 100 pages. The vendored dependency store
   limit was raised to 8 MiB upstream so `seed pkg verify`/`tools/build.sd`
   pass on this checkout; `seed.lock` is tool-generated again.
+
+
+## Generic library/LMS content security (2026-12-20)
+
+- Library/LMS media is S3-only through `seedpress_content_assets` and the
+  `content` module; missing/invalid S3 config fails closed (503/error), never
+  falling back to local `MEDIA_DIR` or the CMS 500 KB path. Objects are served
+  by short-lived SigV4 presigned GET redirects from `/content-asset/:key` after
+  tenant lookup; `authenticated`/`private` assets require a signed-in request
+  (visibility currently checks signed-in only, not per-course enrollment or
+  resource grants — keep private material out of these visibilities until
+  resource-level authorization lands).
+- Asset metadata/MIME/filename are validated, SHA-256 is stored, object write
+  failure/DB failure cleans up best-effort; admin uploads are bounded hex forms
+  (direct presigned/multipart large upload remains a follow-up with server-side
+  checksum verification). Bucket must stay private; S3 credentials remain env/
+  secret-file only and are never logged.
+- Publication gate: library item hash covers metadata/locale fields/chapters/
+  attached asset metadata; LMS course/lesson hash covers metadata/locale text/
+  exercises and attached quiz questions/options. Publish requires latest
+  `seedpress_content_reviews` row `approve` with `needs_human_review=0` and
+  matching hash; reject/needs_human blocks. The LLM reviewer runner is not
+  wired yet: admin review endpoints record verdicts under `library.publish` /
+  `lms.admin`; keep those permissions restricted and add prompt/version/model
+  audit when the runner lands (`docs/REVIEWER-AGENT-PROMPT.md`).
+- Certificates: free completion credential only (not regulated certification),
+  public random code, immutable snapshots of learner/course/version/date,
+  minimal PDF in S3, revoke audit; public verification page exposes only
+  course/learner/version/date/status/PDF link. Verify CSRF/RBAC on admin
+  mutations and tenant RLS (FORCE RLS + explicit predicates) on all content
+  tables; `tools/content-test.sd` covers the flow with a non-superuser role.
+- Residual: no AV/malware scan, no media transcoding/HLS/DASH, no direct-to-S3
+  large upload yet, no per-resource/enrollment asset authorization, no human
+  review UI queue beyond admin review form/table; external security audit gate
+  remains open.

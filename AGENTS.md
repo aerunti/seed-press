@@ -187,16 +187,23 @@ portability and exercises Seed in more real scenarios.
 - Use `src/modules/html_escape.sd`; do not add another HTML escaper.
 
 
-## Generic library/LMS content modules (planned, 2026-12-20)
+## Generic library/LMS content modules (MVP implemented 2026-12-20)
 
-- Scope/PRD and acceptance live in `docs/LIBRARY-LMS-PLAN.md`; reviewer prompt
-  and SLA contract in `docs/REVIEWER-AGENT-PROMPT.md`. Implement the generic
-  `library` and `lms` modules before the `seed-lang.com` portal
+- Scope/PRD, implemented MVP details and remaining limitations live in
+  `docs/LIBRARY-LMS-PLAN.md`; reviewer prompt and SLA contract in
+  `docs/REVIEWER-AGENT-PROMPT.md`. Core module `content` (`src/modules/content.sd`)
+  owns shared S3-only assets/review tables/locales/version lines/asset route;
+  optional modules `library` (`src/modules/library.sd`) and `lms`
+  (`src/modules/lms.sd`) consume them. Keep the generic `library` and `lms`
+  modules reusable before adding `seed-lang.com` portal specifics
   (`../seed-lang.com/docs/PRD.md`).
-- `library`/`lms` media are **S3-only** (S3/MinIO assets with presigned/
-  multipart/Range, checksum, language, visibility, license); do not use local
-  `MEDIA_DIR` as fallback or the CMS 500 KB upload path. Missing S3 config
-  must fail closed. Dev/test uses MinIO; keep buckets private.
+- `library`/`lms` media are **S3-only** (`seedpress_content_assets` via
+  `content.sd`; presigned GET redirect, checksum, language, visibility,
+  license); do not use local `MEDIA_DIR` as fallback or the CMS 500 KB upload
+  path. Missing S3 config must fail closed. Dev/test uses MinIO or the fake
+  loopback S3 in `tests/content_test.sd`; keep buckets private. Admin uploads
+  currently use bounded hex forms; direct presigned/multipart large upload is
+  a documented follow-up.
 - Text first: every LMS lesson requires canonical Markdown text + exercise/
   quiz; video/audio/subtitles/transcripts are optional derived S3 assets.
   Seed Book/SeedPress Book are ordinary `library` books, not special modules.
@@ -204,13 +211,21 @@ portability and exercises Seed in more real scenarios.
   maximum `0.x`/`1.x` with exact release metadata. LMS MVP has free
   certificates and public verification, no cohorts/classes/paid certs, no
   playground yet.
-- Publication requires automated gates + LLM reviewer run stored in
-  `seedpress_content_reviews`; never approve the author's own diff; mandatory
-  human escalation for security/legal/licensing/certification flags; sampled
-  human audit and ≤15 min unpublish path. Reviewer prompt changes require
-  regression samples.
+- Publication requires an `approve` review in `seedpress_content_reviews`
+  matching the current content hash (plus automated gates); never approve the
+  author's own diff; mandatory human escalation for security/legal/licensing/
+  certification flags; sampled human audit and ≤15 min unpublish path. The
+  LLM agent runner is not wired yet; admin review endpoints/helper record
+  verdicts and the prompt/SLA contract is in `docs/REVIEWER-AGENT-PROMPT.md`.
+  Content hashes include library metadata/chapters/asset metadata and LMS
+  course/lesson metadata/text/exercises + attached quiz questions/options —
+  keep them in sync when adding publishable fields.
 - Every route: RBAC + CSRF + validation + tenant isolation (explicit tenant
   predicates + FORCE RLS) + audit + negative tests. Optional module must be
-  added to the platform allowlist/dependency checks and module UI. Docs
-  (`README.md`, `PRD`, `SPECS`, `ROADMAP`, `CODEMAP`, this file,
-  `seedpress.md`) update in the same change. No new `.sh`/`.py` scripts.
+  added to the platform allowlist/dependency checks and module UI. Tests:
+  `seed tools/content-test.sd` (fake S3 + non-superuser RLS) plus
+  platform-test/smoke-test. Certificates are free completion credentials with
+  public code, immutable snapshots, S3 PDF and revoke audit; no cohorts,
+  classes, payments or playground in this module. Docs (`README.md`, `PRD`,
+  `SPECS`, `ROADMAP`, `CODEMAP`, this file, `seedpress.md`, `SECURITY.md`)
+  update in the same change. No new `.sh`/`.py` scripts.

@@ -38,3 +38,13 @@ tenant theme directory isolation, shared-page media inlining, tenant-admin
 denial on global `/admin/users`, and cache invalidation when `cms` is disabled;
 `seed-dns/tests/integration.sd` covers the DNS control API guards (offline
 signed zone, apex NS, SOA, malformed JSON, CNAME conflict).
+
+
+`tools/content-test.sd` + `tests/content_test.sd` is the generic content gate:
+disposable PostgreSQL with a non-superuser runtime role (FORCE RLS), a loopback
+fake S3 server configured through the `SEEDPRESS_S3_*` env contract, and direct
+handler/route coverage for the `content` core (asset store/lookup/presigned GET
+redirect/review gate), `library` (item/chapter/S3 asset, review-blocked and
+approved publish, public pages/download metric), `lms` (course/lesson/quiz,
+S3 lesson media, free certificate PDF in S3 with verify/revoke, enrollment,
+progress, quiz score) and cross-tenant isolation.
