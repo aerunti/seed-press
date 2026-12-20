@@ -1,6 +1,9 @@
 #!/usr/bin/env seed
 // Backup SeedPress PostgreSQL database + media directory with checksums.
 // Usage: seed tools/backup.sd [OUTPUT_DIR]
+// Without OUTPUT_DIR, SEEDPRESS_BACKUP_DIR (or <project>/backups) is used with
+// a timestamped subdirectory. SEEDPRESS_CONNINFO and MEDIA_DIR override the
+// project identity/media defaults, so a deployed binary needs no seed.toml.
 import "support/identity_config.sd";
 import "support/backup_lib.sd";
 import "../src/process/src/process.sd";
@@ -10,29 +13,39 @@ import "std.os";
 
 fn main() {
   let root = identity_find_root();
-  if len(root) == 0 { die("backup: seed.toml not found"); }
   let a = args();
   let out = "";
   if len(a) > 0 {
     out = a[0];
   } else {
+    let base = env("SEEDPRESS_BACKUP_DIR");
+    if len(base) == 0 && len(root) > 0 { base = root + "/backups"; }
+    if len(base) == 0 {
+      die("backup: pass OUTPUT_DIR or set SEEDPRESS_BACKUP_DIR");
+    }
     let d = List[string]();
     push(ref d, "date"); push(ref d, "+%Y%m%d-%H%M%S");
     let o = ""; let e = ""; let st = 0;
-    bk_capture(d, root, ref o, ref e, ref st);
+    let cwd = root;
+    if len(cwd) == 0 { cwd = "/"; }
+    bk_capture(d, cwd, ref o, ref e, ref st);
     let stamp = bk_trim(o);
     if len(stamp) == 0 { stamp = str(clock_epoch_ms()); }
-    out = root + "/backups/" + stamp;
+    out = base + "/" + stamp;
   }
   let conn = env("SEEDPRESS_CONNINFO");
   if len(conn) == 0 {
+    if len(root) == 0 { die("backup: SEEDPRESS_CONNINFO required"); }
     let cfg = ic_default();
     let err = "";
     if !identity_load_config(root + "/config/identity.env", ref cfg, ref err) { die(err); }
     conn = identity_pg_conninfo(cfg);
   }
   let media = env("MEDIA_DIR");
-  if len(media) == 0 { media = root + "/data/media"; }
+  if len(media) == 0 {
+    if len(root) == 0 { die("backup: MEDIA_DIR required"); }
+    media = root + "/data/media";
+  }
   let err = "";
   if !backup_run(root, out, conn, media, ref err) { die("backup: " + err); }
   print("backup: " + out);
