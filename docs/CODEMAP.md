@@ -100,14 +100,16 @@
   `auth-bootstrap.sd`, `auth-link-identity.sd`, `smoke-test.sd`,
   `platform-test.sd`, `dns-test.sd`, `content-test.sd`,
   `content-review.sd` (list/packet/record review queue helper),
-  `s3-media-test.sd`, `smtp-test.sd`, `load-test.sd`, `load_client.sd`,
+  `s3-media-test.sd`, `s3-endpoint-test.sd`, `smtp-test.sd`, `load-test.sd`, `load_client.sd`,
   `hook_test_server.sd`, `smtp_test_server.sd`, `static_test_server.sd`,
   `backup.sd`, `restore.sd`, `backup-drill.sd`, `support/identity_config.sd`,
   `support/backup_lib.sd`); `analytics-compact` is a `build/seedpress`
   subcommand. `tests/platform_test.sd` covers the tenant/authz matrix;
   `tests/content_test.sd` + `tools/content-test.sd` cover content assets/
   review gate/library/LMS + certificate/RLS + presigned uploads with a loopback
-  fake S3, content-review tool, and HTTP public routes on a real server.
+  fake S3, content-review tool, and HTTP public routes on a real server;
+  `tools/s3-endpoint-test.sd` is the optional real HTTPS endpoint gate
+  (presigned PUT/GET + multipart + abort + cleanup under an isolated prefix).
 - `src/<package>/` — vendored SeedWeb/seed-libs snapshot (`seed.lock`,
   `VENDORED`; includes `s3` SigV4 client); do not edit application logic there.
 

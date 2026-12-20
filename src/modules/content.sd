@@ -730,6 +730,24 @@ pub fn content_upload_init(conn: int, tenant_id: int, mime: string,
   return true;
 }
 
+// Presign a direct-to-S3 UploadPart PUT URL (server-side control plane only;
+// the client sends the part bytes to S3, never to SeedPress).
+pub fn content_upload_part_presign(s3_key: string, upload_id: string,
+    part_number: int, expires_sec: int, ref url: string, ref err: string)
+    -> bool {
+  url = ""; err = "";
+  if len(s3_key) == 0 || len(upload_id) == 0 ||
+     part_number < 1 || part_number > 10000 ||
+     expires_sec < 60 || expires_sec > 3600 {
+    err = "invalid part request"; return false;
+  }
+  let extra = "partNumber=" + str(part_number) + "&uploadId=" +
+      content_uri_encode(upload_id, false);
+  url = content_presign("PUT", s3_key, "", expires_sec, extra);
+  if len(url) == 0 { err = "S3 storage unavailable"; return false; }
+  return true;
+}
+
 pub fn content_upload_part_url(conn: int, tenant_id: int, upload_key: string,
     part_number: int, expires_sec: int, ref url: string, ref err: string)
     -> bool {
@@ -746,11 +764,8 @@ pub fn content_upload_part_url(conn: int, tenant_id: int, upload_key: string,
   if u.expires_at <= time_now_seconds() {
     err = "upload session expired"; return false;
   }
-  let extra = "partNumber=" + str(part_number) + "&uploadId=" +
-      content_uri_encode(u.upload_id, false);
-  url = content_presign("PUT", u.s3_key, "", expires_sec, extra);
-  if len(url) == 0 { err = "S3 storage unavailable"; return false; }
-  return true;
+  return content_upload_part_presign(u.s3_key, u.upload_id, part_number,
+      expires_sec, ref url, ref err);
 }
 
 pub fn content_upload_record_part(conn: int, tenant_id: int,

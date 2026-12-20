@@ -52,3 +52,15 @@ and approved publish, public pages/download metric), `lms` (course/lesson/quiz,
 S3 lesson media + presigned PUT/complete and attach, free certificate PDF in S3
 with verify/revoke, enrollment, progress, quiz score) and cross-tenant
 isolation.
+
+`tools/s3-endpoint-test.sd` is the optional real S3-compatible endpoint gate
+(not default CI). Source/export a dedicated-bucket env outside the repo
+(`SEEDPRESS_MEDIA_STORAGE=s3`, `SEEDPRESS_S3_ENDPOINT`, `_REGION`, `_BUCKET`,
+`_ACCESS_KEY`, `_SECRET_KEY`, `_TLS=1`, `_PATH_STYLE=1`, `_CA_FILE=<root PEM>`,
+`_PREFIX=tests/`) and run it. It writes only under `<prefix>/run-<epoch-ms>-<pid>/`,
+validates TLS, PUT/GET/HEAD/Range/List, content presigned PUT/GET, multipart
+part upload via signed client + presigned UploadPart URL, complete/hash,
+abort, wrong-credential rejection, and deletes its objects on success/failure.
+A live VersityGW 1.11.0 endpoint passed with a dedicated `user` role bucket and
+ISRG Root X1 CA anchor; keep credentials out of git and never reuse root/app
+keys.

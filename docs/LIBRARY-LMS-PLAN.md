@@ -68,6 +68,14 @@ Implemented and verified (tools/content-test.sd, plus platform-test/smoke):
   verdict JSON in `findings_json` with prompt/model env metadata and records
   `approve/approve_with_changes/reject/needs_human_review`. The actual LLM API
   call is intentionally external/pluggable.
+- **Real S3 endpoint gate**: `tools/s3-endpoint-test.sd` (optional, not
+  default CI) runs against a dedicated bucket/prefix over HTTPS using
+  `SEEDPRESS_S3_*` + `SEEDPRESS_S3_CA_FILE`; validates TLS chain verification,
+  PUT/GET/HEAD/Range/List, content presigned PUT/GET, multipart with a signed
+  5 MiB part plus presigned UploadPart URL, complete/hash check, abort,
+  wrong-credential rejection, and cleanup under an isolated `run-*` prefix.
+  A real endpoint (VersityGW 1.11.0, path-style, Let's Encrypt root anchor)
+  passed; bucket remains private and dedicated to tests.
 - **Tests/docs**: `tests/content_test.sd` + `tools/content-test.sd` (disposable
   PostgreSQL with non-superuser role + loopback fake S3 + real SeedPress HTTP
   server check; cover S3 presigned GET/PUT, multipart init/part URLs/complete/
@@ -88,8 +96,10 @@ Known MVP limitations to finish in F0/F1/F2 follow-ups:
   presigned UploadPart URLs, complete/abort/status/resume metadata. Server-side
   checksum re-verification of very large objects and media transcoding/HLS
   remain follow-ups (S3 part ETags + HEAD + client-declared size/SHA are
-  stored; S3 lifecycle should abort incomplete multipart uploads). Presigned
-  GET serving works.
+  stored; S3 lifecycle should abort incomplete multipart uploads). Browser
+  direct upload still needs bucket CORS configured for the admin origins;
+  server-side endpoint validation passed against VersityGW 1.11.0, while
+  MinIO/AWS-specific sign-off remains optional. Presigned GET serving works.
 - The LLM API/client call itself is not bundled; `tools/content-review.sd`
   exposes the list/packet/record queue contract for an external reviewer agent
   runner (prompt/SLA in `docs/REVIEWER-AGENT-PROMPT.md`), while admin review
@@ -498,9 +508,10 @@ to calibrate after the first pilot month.
 
 ## 8. Open decisions / risks
 
-- Exact S3 presigned implementation in Seed's pure HTTP client (query signing,
-  expiry, PUT completion, streaming proxy fallback) must be validated with
-  MinIO/AWS before production claims (fake S3 covers flow structure).
+- S3 presigned/multipart implementation passed fake S3 and a live VersityGW
+  1.11.0 endpoint gate (`tools/s3-endpoint-test.sd`); configure bucket CORS
+  for browser uploads and run MinIO/AWS sign-off before production claims if
+  those backends are used (TLS CA root anchor required).
 - PDF/EPUB generation and metadata tooling (external dependency vs pure
   library) and whether generated PDFs are stored immutably in S3.
 - Video processing (transcoding, HLS/DASH vs progressive MP4 with Range) and

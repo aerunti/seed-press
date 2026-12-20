@@ -230,7 +230,10 @@ portability and exercises Seed in more real scenarios.
   predicates + FORCE RLS) + audit + negative tests. Optional module must be
   added to the platform allowlist/dependency checks and module UI. Tests:
   `seed tools/content-test.sd` (fake S3 + non-superuser RLS) plus
-  platform-test/smoke-test. Certificates are free completion credentials with
+  platform-test/smoke-test; optional real S3-compatible endpoint gate is
+  `seed tools/s3-endpoint-test.sd` with `SEEDPRESS_S3_*` exported from a
+  dedicated-bucket secret file (isolated `tests/run-*` prefix, cleaned up).
+  Certificates are free completion credentials with
   public code, immutable snapshots, S3 PDF and revoke audit; no cohorts,
   classes, payments or playground in this module. Docs (`README.md`, `PRD`,
   `SPECS`, `ROADMAP`, `CODEMAP`, this file, `seedpress.md`, `SECURITY.md`)

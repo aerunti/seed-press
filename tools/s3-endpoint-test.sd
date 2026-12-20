@@ -1,0 +1,291 @@
+#!/usr/bin/env seed
+// Optional real S3-compatible endpoint gate (not run by default): validates
+// SeedPress's vendored S3 client, TLS verification, content presigned PUT/GET
+// and presigned UploadPart URLs against a dedicated bucket.
+//
+// Usage:
+//   set -a; . "$HOME/.config/seedpress/s3-test.env"; set +a
+//   seed tools/s3-endpoint-test.sd
+//
+// Required env: SEEDPRESS_MEDIA_STORAGE=s3, SEEDPRESS_S3_ENDPOINT, _BUCKET,
+// _ACCESS_KEY, _SECRET_KEY, _TLS (1), _PATH_STYLE (1), _CA_FILE (PEM root) and
+// optionally _PREFIX (base prefix, default tests/). Every run writes only
+// under <base>/run-<epoch-ms>-<pid>/ and deletes its objects on success/failure.
+import "std.os";
+import "../src/fs/src/fs.sd";
+import "../src/text/src/text.sd";
+import "../src/crypto/src/crypto.sd";
+import "../src/process/src/process.sd";
+import "../src/s3/src/s3.sd";
+import "../src/mem/src/mem.sd";
+import "../src/modules/media_storage.sd";
+import "../src/modules/content.sd";
+
+let G_PREFIX = "";
+let G_CLEAN = 0;
+
+fn ep_cleanup_prefix() {
+  if G_CLEAN == 0 { return; }
+  G_CLEAN = 0;
+  let cfg = S3Config { endpoint: "", region: "", bucket: "", access_key: "",
+      secret_key: "", path_style: false, tls_on: 0, ca_pem: "" };
+  let prefix = "";
+  let cfg_err = "";
+  if !media_storage_s3_config(ref cfg, ref prefix, ref cfg_err) { return; }
+  let keys = List[string]();
+  let next = "";
+  let err = "";
+  let guard = 0;
+  while guard < 100 {
+    guard = guard + 1;
+    let batch = List[string]();
+    let next2 = "";
+    if !s3_list(ref cfg, G_PREFIX, next, ref batch, ref next2, ref err) {
+      return;
+    }
+    let i = 0;
+    while i < len(batch) {
+      push(ref keys, get(ref batch, i));
+      i = i + 1;
+    }
+    if len(next2) == 0 { break; }
+    next = next2;
+  }
+  let j = 0;
+  while j < len(keys) {
+    let derr = "";
+    let _ok = s3_delete(ref cfg, get(ref keys, j), ref derr);
+    j = j + 1;
+  }
+}
+
+fn ep_fail(message: string) {
+  print("s3-endpoint-test: FAIL - " + message);
+  ep_cleanup_prefix();
+  exit(1);
+}
+
+fn ep_check(ok: bool, message: string) {
+  if !ok { ep_fail(message); }
+}
+
+fn ep_curl_do(method: string, url: string, content_type: string, data: string,
+    ref body: string, ref headers: string, ref status_code: int) -> bool {
+  body = ""; headers = ""; status_code = 0;
+  let args = List[string]();
+  push(ref args, "curl");
+  push(ref args, "-sS");
+  push(ref args, "-i");
+  push(ref args, "--max-time");
+  push(ref args, "90");
+  push(ref args, "-X");
+  push(ref args, method);
+  if len(content_type) > 0 {
+    push(ref args, "-H");
+    push(ref args, "Content-Type: " + content_type);
+  }
+  if method == "PUT" {
+    push(ref args, "--data-binary");
+    push(ref args, data);
+  }
+  push(ref args, url);
+  let o = proc_options_new();
+  o.cap = 2097152;
+  let r = proc_capture(args, ref o);
+  if r.status != 0 { return false; }
+  let sep = text_find(r.stdout, "\r\n\r\n");
+  if sep < 0 { return false; }
+  headers = r.stdout[0..sep];
+  body = r.stdout[sep + 4..len(r.stdout)];
+  let lines = text_lines(headers);
+  if len(lines) == 0 { return false; }
+  let parts = text_split_all(get(ref lines, 0), " ");
+  if len(parts) < 2 { return false; }
+  match text_to_int(text_trim(get(ref parts, 1))) {
+    Option.Some(n) => { status_code = n; }
+    Option.None => { return false; }
+  }
+  return status_code > 0;
+}
+
+fn ep_lower_ascii(s: string) -> string {
+  let out = Buf();
+  let i = 0;
+  while i < len(s) {
+    let c = byte_at(s, i);
+    if c >= 65 && c <= 90 { c = c + 32; }
+    append_u8(ref out, c);
+    i = i + 1;
+  }
+  return str(bytes(out));
+}
+
+fn ep_response_etag(headers: string) -> string {
+  let lines = text_lines(headers);
+  let i = 0;
+  while i < len(lines) {
+    let line = text_trim(get(ref lines, i));
+    if text_starts_with(ep_lower_ascii(line), "etag:") {
+      return text_trim(line[5..len(line)]);
+    }
+    i = i + 1;
+  }
+  return "";
+}
+
+fn ep_list_has_key(keys: List[string], key: string) -> bool {
+  let i = 0;
+  while i < len(keys) {
+    if get(ref keys, i) == key { return true; }
+    i = i + 1;
+  }
+  return false;
+}
+
+fn main() {
+  if len(env("SEEDPRESS_S3_ENDPOINT")) == 0 ||
+     len(env("SEEDPRESS_S3_BUCKET")) == 0 ||
+     len(env("SEEDPRESS_S3_ACCESS_KEY")) == 0 ||
+     len(env("SEEDPRESS_S3_SECRET_KEY")) == 0 {
+    die("s3-endpoint-test: export SEEDPRESS_S3_* env first");
+  }
+  if env("SEEDPRESS_MEDIA_STORAGE") != "s3" {
+    die("s3-endpoint-test: SEEDPRESS_MEDIA_STORAGE=s3 is required");
+  }
+  let base_prefix = env("SEEDPRESS_S3_PREFIX");
+  if len(base_prefix) == 0 { base_prefix = "tests/"; }
+  base_prefix = text_trim(base_prefix);
+  if len(base_prefix) == 0 { base_prefix = "tests/"; }
+  if byte_at(base_prefix, len(base_prefix) - 1) != 47 {
+    base_prefix = base_prefix + "/";
+  }
+  if byte_at(base_prefix, 0) == 47 { base_prefix = base_prefix[1..len(base_prefix)]; }
+  let run_prefix = base_prefix + "run-" + str(clock_epoch_ms()) + "-" +
+      str(pid()) + "/";
+  let cfg = S3Config { endpoint: "", region: "", bucket: "", access_key: "",
+      secret_key: "", path_style: false, tls_on: 0, ca_pem: "" };
+  let ignored_prefix = "";
+  let cfg_err = "";
+  if !media_storage_s3_config(ref cfg, ref ignored_prefix, ref cfg_err) {
+    die("s3-endpoint-test: S3 config invalid: " + cfg_err);
+  }
+  if cfg.tls_on == 0 {
+    die("s3-endpoint-test: HTTPS/TLS endpoint required");
+  }
+  G_PREFIX = run_prefix;
+  G_CLEAN = 1;
+  print("s3-endpoint-test: endpoint " + cfg.endpoint + " bucket " + cfg.bucket +
+      " prefix " + run_prefix);
+
+  let err = "";
+  // Basic PUT/GET/HEAD/Range/List/Delete.
+  let basic_key = run_prefix + "basic.txt";
+  let payload = "hello real s3 endpoint";
+  ep_check(s3_put(ref cfg, basic_key, bytes(payload), "text/plain", ref err),
+      "put: " + err);
+  ep_check(s3_head(ref cfg, basic_key, ref err), "head: " + err);
+  let got = "";
+  ep_check(s3_get(ref cfg, basic_key, ref got, ref err), "get: " + err);
+  ep_check(got == payload, "get body mismatch");
+  let range_part = "";
+  ep_check(s3_get_range(ref cfg, basic_key, 6, 4, ref range_part, ref err),
+      "range get: " + err);
+  ep_check(range_part == "real", "range body mismatch");
+  let listed = List[string]();
+  let next = "";
+  ep_check(s3_list(ref cfg, run_prefix, "", ref listed, ref next, ref err),
+      "list: " + err);
+  ep_check(ep_list_has_key(listed, basic_key), "list missing basic key");
+
+  // Single presigned PUT and GET (content module signing + real TLS endpoint).
+  let pkey = run_prefix + "presigned.txt";
+  let pdata = "presigned put body";
+  let put_url = "";
+  ep_check(content_asset_presign_put(pkey, "text/plain", 900, ref put_url, ref err),
+      "presign put: " + err);
+  ep_check(text_starts_with(put_url, "https://"), "presign put not https");
+  let resp_body = "";
+  let resp_headers = "";
+  let status_code = 0;
+  ep_check(ep_curl_do("PUT", put_url, "text/plain", pdata, ref resp_body,
+      ref resp_headers, ref status_code), "curl presigned put");
+  ep_check(status_code == 200, "presigned put status " + str(status_code));
+  let get_url = content_asset_presigned_url(pkey, 300);
+  ep_check(text_starts_with(get_url, "https://"), "presign get not https");
+  ep_check(ep_curl_do("GET", get_url, "", "", ref resp_body, ref resp_headers,
+      ref status_code), "curl presigned get");
+  ep_check(status_code == 200 && resp_body == pdata,
+      "presigned get mismatch status " + str(status_code));
+
+  // Multipart: signed part 1 (>= 5 MiB), presigned UploadPart URL for part 2,
+  // complete, verify assembled bytes, then abort a separate session.
+  let mkey = run_prefix + "multipart.bin";
+  let upload_id = "";
+  ep_check(s3_initiate_multipart(ref cfg, mkey, "application/octet-stream",
+      ref upload_id, ref err), "multipart init: " + err);
+  ep_check(len(upload_id) > 0, "multipart upload id empty");
+  let big = buffer(5242880);
+  let _filled = mem_fill_at(ref big, 0, 65, len(big));
+  let etag1 = "";
+  ep_check(s3_upload_part(ref cfg, mkey, upload_id, 1, big, ref etag1, ref err),
+      "multipart part 1: " + err);
+  ep_check(len(etag1) > 0, "multipart part 1 etag empty");
+  let tail = "tail-part-two";
+  let part_url = "";
+  ep_check(content_upload_part_presign(mkey, upload_id, 2, 900, ref part_url,
+      ref err), "multipart part presign: " + err);
+  ep_check(text_starts_with(part_url, "https://"), "part URL not https");
+  ep_check(ep_curl_do("PUT", part_url, "application/octet-stream", tail,
+      ref resp_body, ref resp_headers, ref status_code), "curl part 2");
+  ep_check(status_code == 200, "part 2 status " + str(status_code));
+  let etag2 = ep_response_etag(resp_headers);
+  ep_check(len(etag2) > 0, "part 2 response missing ETag");
+  let part_numbers = List[int]();
+  push(ref part_numbers, 1);
+  push(ref part_numbers, 2);
+  let part_etags = List[string]();
+  push(ref part_etags, etag1);
+  push(ref part_etags, etag2);
+  ep_check(s3_complete_multipart(ref cfg, mkey, upload_id, part_numbers,
+      part_etags, ref err), "multipart complete: " + err);
+  ep_check(s3_head(ref cfg, mkey, ref err), "multipart head: " + err);
+  let assembled = "";
+  ep_check(s3_get(ref cfg, mkey, ref assembled, ref err), "multipart get: " + err);
+  ep_check(len(assembled) == 5242880 + len(tail),
+      "multipart size " + str(len(assembled)));
+  let expected = str(big) + tail;
+  ep_check(text_hex_encode_string(sha256(bytes(assembled))) ==
+      text_hex_encode_string(sha256(bytes(expected))), "multipart hash mismatch");
+
+  let akey = run_prefix + "aborted.bin";
+  let abort_id = "";
+  ep_check(s3_initiate_multipart(ref cfg, akey, "application/octet-stream",
+      ref abort_id, ref err), "abort init: " + err);
+  ep_check(s3_abort_multipart(ref cfg, akey, abort_id, ref err),
+      "abort multipart: " + err);
+  let aborted_etag = "";
+  let upload_after_abort = s3_upload_part(ref cfg, akey, abort_id, 1,
+      bytes("x"), ref aborted_etag, ref err);
+  ep_check(!upload_after_abort, "upload part succeeded after abort");
+  ep_check(!s3_head(ref cfg, akey, ref err), "aborted key exists");
+
+  // Wrong credentials must be rejected by the endpoint.
+  let badcfg = S3Config { endpoint: cfg.endpoint, region: cfg.region,
+      bucket: cfg.bucket, access_key: "invalid-key",
+      secret_key: "invalid-secret", path_style: cfg.path_style,
+      tls_on: cfg.tls_on, ca_pem: cfg.ca_pem };
+  let bad_err = "";
+  let bad_put = s3_put(ref badcfg, run_prefix + "denied.txt", bytes("no"),
+      "text/plain", ref bad_err);
+  ep_check(!bad_put, "wrong credentials accepted");
+
+  ep_cleanup_prefix();
+  let remaining = List[string]();
+  let next2 = "";
+  let list_err = "";
+  ep_check(s3_list(ref cfg, run_prefix, "", ref remaining, ref next2, ref list_err),
+      "post-cleanup list: " + list_err);
+  ep_check(len(remaining) == 0, "cleanup left " + str(len(remaining)) + " objects");
+  G_CLEAN = 0;
+  print("s3-endpoint-test ok");
+}

@@ -332,6 +332,8 @@ seed tools/dns-test.sd               # real dns-auth + DNS module + quotas
 # analytics-compact accepts an optional tenant: build/seedpress analytics-compact 30 2
 seed tools/content-test.sd           # content/library/LMS + multipart S3 + RLS + HTTP + review tool
 seed tools/s3-media-test.sd          # real MinIO + S3 media/backup integration
+# optional real S3-compatible endpoint gate (dedicated bucket; source env with SEEDPRESS_S3_* first)
+seed tools/s3-endpoint-test.sd
 seed tools/load-test.sd 32 250 /     # 32 clients x 250 requests against /
 seed tools/backup-drill.sd           # disposable PostgreSQL backup/restore
 seed tools/backup.sd [OUT_DIR]       # database dump + media archive + checksums

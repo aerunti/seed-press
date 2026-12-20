@@ -256,6 +256,8 @@ seed tools/serve.sd    # default http://127.0.0.1:8081
 seed tools/platform-test.sd   # tenancy / modules / grants isolation matrix
 seed tools/dns-test.sd        # real dns-auth + DNS module + DNS quotas/rate limit
 seed tools/s3-media-test.sd   # real MinIO + S3 media upload/delete/backup
+# optional real S3 endpoint gate: export dedicated-bucket SEEDPRESS_S3_* env, then
+seed tools/s3-endpoint-test.sd  # TLS + presigned PUT/GET + multipart + abort + cleanup
 # Phase 6 DB tests run in tools/platform-test.sd (quotas/invites/rate/audit);
 # smoke covers invitation UI/quota forms; backup-drill covers multi-tenant volume.
 seed tools/smoke-test.sd     # disposable PostgreSQL; full P0/security flow

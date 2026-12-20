@@ -563,10 +563,15 @@ and updating this document.
   resource grants — keep private material out of these visibilities until
   resource-level authorization lands).
 - Asset metadata/MIME/filename are validated, SHA-256 is stored, object write
-  failure/DB failure cleans up best-effort; admin uploads are bounded hex forms
-  (direct presigned/multipart large upload remains a follow-up with server-side
-  checksum verification). Bucket must stay private; S3 credentials remain env/
-  secret-file only and are never logged.
+  failure/DB failure cleans up best-effort; admin uploads support bounded hex
+  forms, presigned PUT + completion and multipart sessions (8 MiB presigned
+  UploadPart URLs, contiguous ETag checks, abort/status, attach routes).
+  Server-side checksum re-verification of very large objects and automated
+  expired-session cleanup remain follow-ups; bucket must stay private, S3
+  lifecycle should abort incomplete multipart uploads, and browser direct
+  uploads require bucket CORS restricted to admin origins. S3 credentials
+  remain env/secret-file only and are never logged; HTTPS requires the issuing
+  root PEM in `SEEDPRESS_S3_CA_FILE`.
 - Publication gate: library item hash covers metadata/locale fields/chapters/
   attached asset metadata; LMS course/lesson hash covers metadata/locale text/
   exercises and attached quiz questions/options. Publish requires latest
@@ -586,6 +591,7 @@ and updating this document.
   tables; `tools/content-test.sd` covers the flow with a non-superuser role.
 - Residual: no AV/malware scan, no media transcoding/HLS/DASH, no server-side
   checksum verification of large uploads, no automated expired-session cleanup
-  job yet (24h expiry + S3 lifecycle expected), no per-resource/enrollment
-  asset authorization, no human review UI queue beyond admin review form/table;
-  external security audit gate remains open.
+  job yet (24h expiry + S3 lifecycle expected), browser upload CORS not yet
+  configured, no per-resource/enrollment asset authorization, no human review
+  UI queue beyond admin review form/table; external security audit gate remains
+  open.

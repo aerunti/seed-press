@@ -381,8 +381,10 @@ version lines max `0.x`/`1.x`, free certificates, no cohorts, no playground.
   `seedpress_content_reviews` + admin review records, fail-closed without S3.
   Follow-ups: server-side checksum re-verification of very large objects,
   S3 lifecycle/cleanup job for expired sessions, external LLM API runner
-  (content-review list/packet/record helper implemented), real MinIO/AWS
-  upload validation (presigned GET/PUT/multipart implemented).
+  (content-review list/packet/record helper implemented), bucket CORS for
+  browser upload, server-side re-verification/lifecycle cleanup; presigned
+  GET/PUT/multipart validated against fake S3 and a live VersityGW 1.11.0
+  endpoint via `tools/s3-endpoint-test.sd` (MinIO/AWS sign-off optional).
 - [x] **F1 — Generic `library` module (MVP):** migrations, catalog/reader/
   chapters/download, S3 assets, 4 locales, version lines, review/publish gate,
   RBAC/tenant/audit, downloads metric, fake-S3 + RLS tests. Follow-ups:
@@ -397,7 +399,7 @@ version lines max `0.x`/`1.x`, free certificates, no cohorts, no playground.
 - [ ] **F3 — Content pipeline:** `seed-course` text-first import (Markdown,
   examples, exercises, anchors, `toolchain.lock`), clip/video-derived assets
   later, Seed Book/SeedPress Book content publication.
-- [ ] **Remaining gates after MVP:** real MinIO/S3 large upload/Range/checksum/backup-restore (fake S3 + presigned URL/RLS/flow gates green),
+- [ ] **Remaining gates after MVP:** MinIO/AWS sign-off + browser CORS + server-side checksum/lifecycle/cleanup for large uploads (fake S3 + live VersityGW presigned/multipart + RLS/flow gates green),
   RBAC/CSRF/tenant isolation, module enable/disable preserving data and issued
   certificates, review gate audit, docs/README/AGENTS/seedpress.md updated.
 - [ ] **After these modules:** implement the `seed-lang.com` portal (docs

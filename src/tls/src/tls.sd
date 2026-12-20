@@ -780,7 +780,12 @@ fn tls_wait(ref s: bytes, for_write: bool, deadline: int) -> int {
     ep = io_epoll_new();
     if ep < 0 { return fail(ref s, "tls: epoll_create1 failed"); }
     si(ref s, S_EP, ep);
-    io_epoll_add(ep, gi(ref s, S_FD), true, true, 0);
+    io_epoll_add(ep, gi(ref s, S_FD), for_write == false, for_write, 0);
+  } else {
+    // Arm only the direction this wait needs: leaving the socket writable
+    // makes epoll_wait return immediately on a fresh connection and spins
+    // out the whole wait loop in ~70 ms instead of waiting for the deadline.
+    io_epoll_mod(ep, gi(ref s, S_FD), for_write == false, for_write, 0);
   }
   let spins = 0;
   while spins < 65536 {

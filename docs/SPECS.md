@@ -876,7 +876,12 @@ dynamic requests remains pending.
 - Gate: `tools/s3-media-test.sd` runs real MinIO (loopback), disposable
   PostgreSQL, SeedPress server in S3 mode, PNG+PDF upload/serve/delete,
   object verification, local-dir non-use, S3 backup/restore; `s3_test.sd`
-  and seed-dns unaffected. Buckets must exist and stay private.
+  and seed-dns unaffected. Optional `tools/s3-endpoint-test.sd` targets a
+  dedicated real S3-compatible bucket over HTTPS with exported
+  `SEEDPRESS_S3_*`/`SEEDPRESS_S3_CA_FILE`, isolated `run-*` prefix and cleanup
+  (PUT/GET/HEAD/Range/List, presigned PUT/GET, multipart init/part/complete/
+  abort, wrong credentials). Buckets must exist and stay private; for HTTPS
+  public endpoints `SEEDPRESS_S3_CA_FILE` must hold the issuing root PEM.
 
 
 ## 16. Tenancy/isolation fix round (2026-12-18)
@@ -979,5 +984,7 @@ pending. Full plan/limitations:
   complete/status/abort/attach, certificate PDF verify/revoke,
   `tools/content-review.sd` list/packet/record, and real SeedPress HTTP server
   checks for public routes/content-asset redirect/certificate/disabled-module
-  404); `tools/platform-test.sd` and `tools/smoke-test.sd` remain green. No
-  `.sh`/`.py` tools.
+  404); optional `tools/s3-endpoint-test.sd` validates the S3 client/presigned/
+  multipart flow against a dedicated real HTTPS bucket (VersityGW 1.11.0
+  passed). `tools/platform-test.sd` and `tools/smoke-test.sd` remain green.
+  No `.sh`/`.py` tools.
