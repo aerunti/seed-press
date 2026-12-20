@@ -173,6 +173,26 @@ pub fn cms_module_register(ref registry: WebModuleRegistry) -> bool {
       "/pt-br/contact", "contact", "") ||
      !web_framework_registry_route_add(ref registry, "cms", "POST",
       "/pt-br/contact", "contact.submit", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET", "/zh-hans",
+      "cms.home", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/zh-hans/blog", "cms.blog", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/zh-hans/blog/:slug", "cms.post", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "POST",
+      "/zh-hans/blog/:slug/comments", "comment.submit", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/zh-hans/pages/:slug", "cms.page", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/zh-hans/search", "cms.search", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/zh-hans/category/:slug", "cms.category", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/zh-hans/tag/:slug", "cms.tag", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/zh-hans/contact", "contact", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "POST",
+      "/zh-hans/contact", "contact.submit", "") ||
      !web_framework_registry_route_add(ref registry, "cms", "GET",
       "/contact", "contact", "") ||
      !web_framework_registry_route_add(ref registry, "cms", "POST",
@@ -216,6 +236,8 @@ pub fn cms_module_register(ref registry: WebModuleRegistry) -> bool {
      !web_framework_registry_route_add(ref registry, "cms", "GET",
       "/pt-br/feed.xml", "cms.feed", "") ||
      !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/zh-hans/feed.xml", "cms.feed", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
       "/privacy", "cms.privacy", "") ||
      !web_framework_registry_route_add(ref registry, "cms", "GET",
       "/en/privacy", "cms.privacy", "") ||
@@ -223,6 +245,8 @@ pub fn cms_module_register(ref registry: WebModuleRegistry) -> bool {
       "/es/privacy", "cms.privacy", "") ||
      !web_framework_registry_route_add(ref registry, "cms", "GET",
       "/pt-br/privacy", "cms.privacy", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/zh-hans/privacy", "cms.privacy", "") ||
      !web_framework_registry_route_add(ref registry, "cms", "GET",
       "/cookie-notice.js", "cms.cookie.js", "") ||
      !web_framework_registry_route_add(ref registry, "cms", "GET",
@@ -729,11 +753,13 @@ fn cms_settings_load(conn: int, ref keys: List[string], ref values: List[string]
 }
 
 fn cms_locale_valid(locale: string) -> bool {
-  return locale == "pt-BR" || locale == "en" || locale == "es";
+  return locale == "pt-BR" || locale == "en" || locale == "es" ||
+      locale == "zh-Hans";
 }
 
 fn cms_admin_locale_valid(locale: string) -> bool {
-  return locale == "pt-BR" || locale == "en" || locale == "es";
+  return locale == "pt-BR" || locale == "en" || locale == "es" ||
+      locale == "zh-Hans";
 }
 
 fn cms_setting_get(conn: int, key: string, fallback: string) -> string {
@@ -1152,10 +1178,46 @@ fn cms_ui_load(locale: string, ref keys: List[string], ref values: List[string])
   return true;
 }
 
+fn cms_theme_ui_load(conn: int, locale: string, ref keys: List[string],
+    ref values: List[string]) -> bool {
+  let theme = cms_setting_get(conn, "theme_slug", "default");
+  if !cms_theme_slug_valid(theme) || theme == "default" { return false; }
+  let tenant_id = cms_tenant_id(conn);
+  let dir = cms_themes_dir_for(tenant_id) + "/" + theme + "/templates/i18n/";
+  let locales = List[string]();
+  push(ref locales, "en");
+  if locale != "en" { push(ref locales, locale); }
+  let li = 0;
+  while li < len(locales) {
+    let path = dir + get(ref locales, li) + ".tsv";
+    match try_read_file(path) {
+      Result.Ok(text) => {
+        let lines = text_lines(text);
+        let i = 0;
+        while i < len(lines) {
+          let line = get(ref lines, i);
+          if len(line) > 0 && byte_at(line, 0) != 35 {
+            let tab = cms_find_sub(line, "\t", 0);
+            if tab > 0 {
+              cms_set_ctx(ref keys, ref values, "t_" + line[0..tab],
+                  line[tab + 1..len(line)]);
+            }
+          }
+          i = i + 1;
+        }
+      }
+      Result.Err(error) => { }
+    }
+    li = li + 1;
+  }
+  return true;
+}
+
 fn cms_path_locale(path: string) -> string {
   if path == "/en" || cms_starts_with(path, "/en/") { return "en"; }
   if path == "/pt-br" || cms_starts_with(path, "/pt-br/") { return "pt-BR"; }
   if path == "/es" || cms_starts_with(path, "/es/") { return "es"; }
+  if path == "/zh-hans" || cms_starts_with(path, "/zh-hans/") { return "zh-Hans"; }
   return "";
 }
 
@@ -1203,6 +1265,8 @@ fn cms_accept_language_locale(header: string, supported: List[string]) -> string
         if cms_list_has(supported, "pt-BR") { return "pt-BR"; }
       } else if cms_starts_with(lang, "es") {
         if cms_list_has(supported, "es") { return "es"; }
+      } else if cms_starts_with(lang, "zh") {
+        if cms_list_has(supported, "zh-Hans") { return "zh-Hans"; }
       } else if cms_starts_with(lang, "en") {
         if cms_list_has(supported, "en") { return "en"; }
       }
@@ -1254,6 +1318,8 @@ fn cms_strip_locale(path: string) -> string {
   if cms_starts_with(path, "/pt-br/") { return path[6..len(path)]; }
   if path == "/es" { return "/"; }
   if cms_starts_with(path, "/es/") { return path[3..len(path)]; }
+  if path == "/zh-hans" { return "/"; }
+  if cms_starts_with(path, "/zh-hans/") { return path[8..len(path)]; }
   return path;
 }
 
@@ -1262,6 +1328,7 @@ fn cms_locale_prefix(locale: string, default_locale: string) -> string {
   if locale == "en" { return "/en"; }
   if locale == "pt-BR" { return "/pt-br"; }
   if locale == "es" { return "/es"; }
+  if locale == "zh-Hans" { return "/zh-hans"; }
   return "";
 }
 
@@ -1291,21 +1358,27 @@ fn cms_set_lang_links(path: string, locale: string, default_locale: string,
   let lang_pt = cms_prefix_path(base_path, cms_locale_prefix("pt-BR", default_locale));
   let lang_en = cms_prefix_path(base_path, cms_locale_prefix("en", default_locale));
   let lang_es = cms_prefix_path(base_path, cms_locale_prefix("es", default_locale));
+  let lang_zh = cms_prefix_path(base_path, cms_locale_prefix("zh-Hans", default_locale));
   cms_set_ctx(ref keys, ref values, "lang_ptbr_url", lang_pt);
   cms_set_ctx(ref keys, ref values, "lang_en_url", lang_en);
   cms_set_ctx(ref keys, ref values, "lang_es_url", lang_es);
+  cms_set_ctx(ref keys, ref values, "lang_zhhans_url", lang_zh);
   cms_set_ctx(ref keys, ref values, "has_ptbr", "0");
   cms_set_ctx(ref keys, ref values, "has_en", "0");
   cms_set_ctx(ref keys, ref values, "has_es", "0");
+  cms_set_ctx(ref keys, ref values, "has_zhhans", "0");
   if cms_list_has(supported, "pt-BR") { cms_set_ctx(ref keys, ref values, "has_ptbr", "1"); }
   if cms_list_has(supported, "en") { cms_set_ctx(ref keys, ref values, "has_en", "1"); }
   if cms_list_has(supported, "es") { cms_set_ctx(ref keys, ref values, "has_es", "1"); }
+  if cms_list_has(supported, "zh-Hans") { cms_set_ctx(ref keys, ref values, "has_zhhans", "1"); }
   cms_set_ctx(ref keys, ref values, "lang_ptbr_active", "0");
   cms_set_ctx(ref keys, ref values, "lang_en_active", "0");
   cms_set_ctx(ref keys, ref values, "lang_es_active", "0");
+  cms_set_ctx(ref keys, ref values, "lang_zhhans_active", "0");
   if locale == "pt-BR" { cms_set_ctx(ref keys, ref values, "lang_ptbr_active", "1"); }
   if locale == "en" { cms_set_ctx(ref keys, ref values, "lang_en_active", "1"); }
   if locale == "es" { cms_set_ctx(ref keys, ref values, "lang_es_active", "1"); }
+  if locale == "zh-Hans" { cms_set_ctx(ref keys, ref values, "lang_zhhans_active", "1"); }
 }
 
 fn cms_base_context_locale(conn: int, locale: string, path: string,
@@ -1345,6 +1418,7 @@ fn cms_base_context_locale(conn: int, locale: string, path: string,
   cms_set_ctx(ref keys, ref values, "html_lang", locale);
   cms_set_ctx(ref keys, ref values, "default_locale", default_locale);
   let _ui = cms_ui_load(locale, ref keys, ref values);
+  let _theme_ui = cms_theme_ui_load(conn, locale, ref keys, ref values);
   let site_name = cms_get_value(keys, values, "site_name");
   let tagline = cms_get_value(keys, values, "tagline");
   let def_title = site_name;
@@ -1572,6 +1646,7 @@ fn cms_cache_eligible(path: string) -> bool {
   if cms_starts_with(path, "/en/") { stripped = path[3..len(path)]; }
   else if cms_starts_with(path, "/pt-br/") { stripped = path[6..len(path)]; }
   else if cms_starts_with(path, "/es/") { stripped = path[3..len(path)]; }
+  else if cms_starts_with(path, "/zh-hans/") { stripped = path[8..len(path)]; }
   if stripped == "/blog" || stripped == "/privacy" { return true; }
   return cms_starts_with(stripped, "/blog/") ||
       cms_starts_with(stripped, "/pages/") ||
@@ -3710,6 +3785,11 @@ fn cms_theme_entry_allowed(entry: string) -> bool {
   if !cms_starts_with(entry, "templates/") { return false; }
   let name = entry[10..len(entry)];
   if len(name) == 0 || len(name) > 80 { return false; }
+  if cms_starts_with(name, "i18n/") {
+    let tsv = name[5..len(name)];
+    return tsv == "en.tsv" || tsv == "pt-BR.tsv" || tsv == "es.tsv" ||
+        tsv == "zh-Hans.tsv";
+  }
   return cms_theme_template_name_allowed(name);
 }
 
@@ -6888,94 +6968,103 @@ fn cms_jsonld_article(title: string, url: string, desc: string) -> string {
 pub fn cms_markdown_html(body: string) -> string {
   let lines = text_lines(body);
   let n = len(lines);
-  let out = "";
+  let out = Buf();
   let i = 0;
   while i < n {
     let t = cms_trim_ws(get(ref lines, i));
     if len(t) == 0 { i = i + 1; continue; }
     if cms_starts_with(t, "```") {
       i = i + 1;
-      let code = "";
+      let code = Buf();
       while i < n && !cms_starts_with(cms_trim_ws(get(ref lines, i)), "```") {
-        code = code + html_escape(get(ref lines, i)) + "\n";
+        append_bytes(ref code, html_escape(get(ref lines, i)));
+        append_bytes(ref code, "\n");
         i = i + 1;
       }
       if i < n { i = i + 1; }
-      out = out + "<pre><code>" + code + "</code></pre>";
+      append_bytes(ref out, "<pre><code>");
+      append_bytes(ref out, str(bytes(code)));
+      append_bytes(ref out, "</code></pre>");
       continue;
     }
     let level = cms_heading_level(t);
     if level > 0 {
       if level > 4 { level = 4; }
-      out = out + "<h" + str(level) + ">" +
-          cms_md_inline(cms_trim_ws(t[level..len(t)])) +
-          "</h" + str(level) + ">";
+      append_bytes(ref out, "<h" + str(level) + ">");
+      append_bytes(ref out, cms_md_inline(cms_trim_ws(t[level..len(t)])));
+      append_bytes(ref out, "</h" + str(level) + ">");
       i = i + 1;
       continue;
     }
     if t == "---" || t == "***" {
-      out = out + "<hr>";
+      append_bytes(ref out, "<hr>");
       i = i + 1;
       continue;
     }
     if cms_starts_with(t, "- ") || cms_starts_with(t, "* ") {
-      out = out + "<ul>";
+      append_bytes(ref out, "<ul>");
       while i < n {
         let item = cms_trim_ws(get(ref lines, i));
         if !cms_starts_with(item, "- ") && !cms_starts_with(item, "* ") {
           break;
         }
-        out = out + "<li>" + cms_md_inline(cms_trim_ws(item[2..len(item)])) +
-            "</li>";
+        append_bytes(ref out, "<li>");
+        append_bytes(ref out, cms_md_inline(cms_trim_ws(item[2..len(item)])));
+        append_bytes(ref out, "</li>");
         i = i + 1;
       }
-      out = out + "</ul>";
+      append_bytes(ref out, "</ul>");
       continue;
     }
     let olen = cms_ordered_marker_len(t);
     if olen > 0 {
-      out = out + "<ol>";
+      append_bytes(ref out, "<ol>");
       while i < n {
         let item = cms_trim_ws(get(ref lines, i));
         let mark = cms_ordered_marker_len(item);
         if mark == 0 { break; }
-        out = out + "<li>" + cms_md_inline(cms_trim_ws(item[mark..len(item)])) +
-            "</li>";
+        append_bytes(ref out, "<li>");
+        append_bytes(ref out, cms_md_inline(cms_trim_ws(item[mark..len(item)])));
+        append_bytes(ref out, "</li>");
         i = i + 1;
       }
-      out = out + "</ol>";
+      append_bytes(ref out, "</ol>");
       continue;
     }
     if cms_starts_with(t, "> ") || t == ">" {
-      out = out + "<blockquote><p>";
+      append_bytes(ref out, "<blockquote><p>");
       let first = true;
       while i < n {
         let q = cms_trim_ws(get(ref lines, i));
         if !cms_starts_with(q, ">") { break; }
         let text = "";
         if len(q) > 1 { text = cms_trim_ws(q[1..len(q)]); }
-        if !first { out = out + "<br>"; }
-        out = out + cms_md_inline(text);
+        if !first { append_bytes(ref out, "<br>"); }
+        append_bytes(ref out, cms_md_inline(text));
         first = false;
         i = i + 1;
       }
-      out = out + "</p></blockquote>";
+      append_bytes(ref out, "</p></blockquote>");
       continue;
     }
-    let para = "";
+    let para = Buf();
     let first_line = true;
     while i < n {
       let raw = get(ref lines, i);
       let cur = cms_trim_ws(raw);
       if len(cur) == 0 || cms_is_block_start(raw) { break; }
-      if !first_line { para = para + "<br>"; }
-      para = para + cms_md_inline(cur);
+      if !first_line { append_bytes(ref para, "<br>"); }
+      append_bytes(ref para, cms_md_inline(cur));
       first_line = false;
       i = i + 1;
     }
-    if len(para) > 0 { out = out + "<p>" + para + "</p>"; }
+    if len(para) > 0 {
+      append_bytes(ref out, "<p>");
+      append_bytes(ref out, str(bytes(para)));
+      append_bytes(ref out, "</p>");
+    }
   }
-  return out;
+  return str(bytes(out));
 }
 
 fn cms_render_body_template(conn: int, name: string, keys: List[string],

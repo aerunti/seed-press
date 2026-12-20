@@ -56,6 +56,12 @@ pub fn docs_module_register(ref registry: WebModuleRegistry) -> bool {
      !web_framework_registry_route_add(ref registry, "docs", "GET",
       "/es/docs/:version/:slug", "docs.page", "") ||
      !web_framework_registry_route_add(ref registry, "docs", "GET",
+      "/zh-hans/docs", "docs.index", "") ||
+     !web_framework_registry_route_add(ref registry, "docs", "GET",
+      "/zh-hans/docs/:version", "docs.version", "") ||
+     !web_framework_registry_route_add(ref registry, "docs", "GET",
+      "/zh-hans/docs/:version/:slug", "docs.page", "") ||
+     !web_framework_registry_route_add(ref registry, "docs", "GET",
       "/admin/docs", "docs.admin", "docs.manage") ||
      !web_framework_registry_route_add(ref registry, "docs", "POST",
       "/admin/docs/save", "docs.save", "docs.manage") ||
@@ -116,6 +122,9 @@ fn docs_locale_for_context(context: WebRequestContext) -> string {
   if context.path == "/es" || content_starts_with(context.path, "/es/") {
     return "es";
   }
+  if context.path == "/zh-hans" || content_starts_with(context.path, "/zh-hans/") {
+    return "zh-Hans";
+  }
   return "en";
 }
 
@@ -123,6 +132,29 @@ fn docs_prefix_for_context(context: WebRequestContext) -> string {
   let locale = docs_locale_for_context(context);
   if locale == "pt-BR" { return "/pt-br"; }
   if locale == "es" { return "/es"; }
+  if locale == "zh-Hans" { return "/zh-hans"; }
+  return "";
+}
+
+fn docs_t(locale: string, key: string) -> string {
+  if key == "updated_for" {
+    if locale == "pt-BR" { return "Atualizado para "; }
+    if locale == "es" { return "Actualizado para "; }
+    if locale == "zh-Hans" { return "更新于 "; }
+    return "Updated for ";
+  }
+  if key == "docs_list_aria" {
+    if locale == "pt-BR" { return "Documentação"; }
+    if locale == "es" { return "Documentación"; }
+    if locale == "zh-Hans" { return "文档"; }
+    return "Documentation";
+  }
+  if key == "documentation" {
+    if locale == "pt-BR" { return "Documentação"; }
+    if locale == "es" { return "Documentación"; }
+    if locale == "zh-Hans" { return "文档"; }
+    return "Documentation";
+  }
   return "";
 }
 
@@ -176,8 +208,9 @@ fn docs_public_index(conn: int, context: WebRequestContext,
         ref idx_title, ref idx_summary, ref idx_body, ref idx_release,
         ref idx_meta, ref idx_desc);
   }
-  if !have_index { idx_title = "Documentation"; }
-  let list = "<nav class=\"docs-list\" aria-label=\"Documentation\"><ul>";
+  if !have_index { idx_title = docs_t(locale, "documentation"); }
+  let list = "<nav class=\"docs-list\" aria-label=\"" +
+      docs_t(locale, "docs_list_aria") + "\"><ul>";
   let params = List[DbValue]();
   push(ref params, db_text(version));
   push(ref params, db_text(locale));
@@ -203,8 +236,9 @@ fn docs_public_index(conn: int, context: WebRequestContext,
   list = list + "</ul></nav>";
   let meta_line = "";
   if len(idx_release) > 0 {
-    meta_line = "<p class=\"docs-release\">Updated for " +
-        html_escape(version) + " at " + html_escape(idx_release) + "</p>";
+    meta_line = "<p class=\"docs-release\">" +
+        docs_t(locale, "updated_for") + html_escape(version) + " at " +
+        html_escape(idx_release) + "</p>";
   }
   let body_html = meta_line + cms_markdown_html(idx_body) + list;
   let meta_desc = idx_desc;
@@ -235,8 +269,8 @@ fn docs_public_page(conn: int, context: WebRequestContext, version: string,
   }
   let meta_line = "";
   if len(release) > 0 {
-    meta_line = "<p class=\"docs-release\">Updated for " + html_escape(version) +
-        " at " + html_escape(release) + "</p>";
+    meta_line = "<p class=\"docs-release\">" + docs_t(locale, "updated_for") +
+        html_escape(version) + " at " + html_escape(release) + "</p>";
   }
   let body_html = meta_line + cms_markdown_html(body);
   let description = meta_desc;
@@ -318,23 +352,53 @@ pub fn docs_upsert_page(conn: int, version: string, locale: string,
 pub fn docs_publish_page(conn: int, page_id: int, status: string,
     user_id: int, ref err: string) -> bool {
   err = "";
-  if conn == 0 || page_id <= 0 || (status != "published" && status != "draft" && status != "archived") {
+  if conn == 0 || page_id <= 0 ||
+     (status != "published" && status != "draft" && status != "archived") {
     err = "invalid publish fields"; return false;
+  }
+  let lookup = List[DbValue]();
+  push(ref lookup, db_int(page_id));
+  let row = pgf_run(conn,
+      "SELECT version_line, slug FROM seedpress_docs_pages WHERE tenant_id = seedpress_tenant_id() AND id = $1 LIMIT 1",
+      lookup);
+  if !db_result_ok(ref row) || db_result_row_count(ref row) != 1 {
+    err = "documentation page not found"; return false;
+  }
+  let version = db_as_text(db_result_value(ref row, 0, 0));
+  let slug = db_as_text(db_result_value(ref row, 0, 1));
+  if status == "published" {
+    let required = List[string]();
+    push(ref required, "en"); push(ref required, "pt-BR");
+    push(ref required, "es"); push(ref required, "zh-Hans");
+    let ri = 0;
+    while ri < len(required) {
+      let loc = get(ref required, ri);
+      let qp = List[DbValue]();
+      push(ref qp, db_text(version)); push(ref qp, db_text(slug));
+      push(ref qp, db_text(loc));
+      let qr = pgf_run(conn,
+          "SELECT id FROM seedpress_docs_pages WHERE tenant_id = seedpress_tenant_id() AND version_line = $1 AND slug = $2 AND locale = $3 AND length(trim(title)) > 0 AND length(trim(body)) > 0 LIMIT 1",
+          qp);
+      if !db_result_ok(ref qr) || db_result_row_count(ref qr) != 1 {
+        err = "all locales (en, pt-BR, es, zh-Hans) required before publish; missing " + loc;
+        return false;
+      }
+      ri = ri + 1;
+    }
   }
   let now = time_now_seconds();
   let params = List[DbValue]();
   push(ref params, db_text(status));
   push(ref params, db_int(now));
   push(ref params, db_int(now));
-  if status == "published" { push(ref params, db_int(now)); }
-  else { push(ref params, db_int(0)); }
   if user_id > 0 { push(ref params, db_int(user_id)); }
   else { push(ref params, db_null()); }
-  push(ref params, db_int(page_id));
+  push(ref params, db_text(version));
+  push(ref params, db_text(slug));
   let r = pgf_run(conn,
-      "UPDATE seedpress_docs_pages SET status = $1, updated_at = $2, published_at = CASE WHEN $1 = 'published' THEN $3 ELSE published_at END, updated_by = $5 WHERE tenant_id = seedpress_tenant_id() AND id = $6 RETURNING id",
+      "UPDATE seedpress_docs_pages SET status = $1, updated_at = $2, published_at = CASE WHEN $1 = 'published' THEN $3 ELSE published_at END, updated_by = $4 WHERE tenant_id = seedpress_tenant_id() AND version_line = $5 AND slug = $6 RETURNING id",
       params);
-  if !db_result_ok(ref r) || db_result_row_count(ref r) != 1 {
+  if !db_result_ok(ref r) || db_result_row_count(ref r) < 1 {
     err = "documentation page not found"; return false;
   }
   return true;
@@ -524,7 +588,8 @@ fn docs_admin_publish(context: WebRequestContext, conn: int,
   }
   let err = "";
   if !docs_publish_page(conn, id, status, user_id, ref err) {
-    return docs_admin_page(conn, csrf, id, err);
+    let page = docs_admin_page(conn, csrf, id, err);
+    return content_html(422, "Unprocessable Entity", page.body);
   }
   let tid = content_current_tenant_id(conn);
   let _audit = platform_audit(conn, user_id, tid, tid, "docs.publish",

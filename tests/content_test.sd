@@ -1095,10 +1095,30 @@ fn main() {
   ctx = make_ctx("GET", "/docs/0.x/test-doc", "", 0, registry, grants);
   rep = docs_handle("docs.page", ctx, conn, false, false, "", "", 0, 1);
   expect_status(rep, 404, "draft docs page hidden");
-  // Publish via admin.
+  // Publishing requires all four locales before the group goes public.
   pairs = List[string]();
   fp(ref pairs, "csrf", token); fp(ref pairs, "id", str(doc_id));
   fp(ref pairs, "status", "published");
+  ctx = make_ctx("POST", "/admin/docs/publish", form_of(ref pairs), user_id,
+      registry, grants);
+  rep = docs_handle("docs.publish", ctx, conn, true, true, token, token_hash,
+      user_id, 1);
+  expect_status(rep, 422, "docs publish blocked without all locales");
+  let locs = List[string]();
+  push(ref locs, "pt-BR"); push(ref locs, "es"); push(ref locs, "zh-Hans");
+  let lti = 0;
+  while lti < len(locs) {
+    let loc = get(ref locs, lti);
+    let loc_title = "Test Doc " + loc;
+    let loc_body = "Hello **docs** " + loc;
+    if loc == "zh-Hans" { loc_title = "文档测试"; loc_body = "你好 **docs**"; }
+    let lpid = 0; let lerr = "";
+    check(docs_upsert_page(conn, "0.x", loc, "test-doc", loc_title,
+        "Docs summary", loc_body, 5, "docs/test.md", "", "0.1.8-alpha",
+        "", "Docs summary", "draft", user_id, ref lpid, ref lerr),
+        "docs translation row " + loc + ": " + lerr);
+    lti = lti + 1;
+  }
   ctx = make_ctx("POST", "/admin/docs/publish", form_of(ref pairs), user_id,
       registry, grants);
   rep = docs_handle("docs.publish", ctx, conn, true, true, token, token_hash,
@@ -1109,6 +1129,21 @@ fn main() {
   expect_status(rep, 200, "published docs page public");
   check(text_contains(rep.body, "Test Doc") &&
       text_contains(rep.body, "<strong>docs</strong>"), "docs markdown rendered");
+  let zh_ctx = make_ctx("GET", "/zh-hans/docs/0.x/test-doc", "", 0, registry,
+      grants);
+  zh_ctx.path = "/zh-hans/docs/0.x/test-doc";
+  rep = docs_handle("docs.page", zh_ctx, conn, false, false, "", "", 0, 1);
+  expect_status(rep, 200, "zh-Hans docs page public");
+  check(text_contains(rep.body, "文档测试") &&
+      text_contains(rep.body, "你好") && text_contains(rep.body, "更新于 "),
+      "zh-Hans docs page localized");
+  let zh_leg = make_ctx("GET", "/zh-hans/docs/test-doc", "", 0, registry,
+      grants);
+  zh_leg.path = "/zh-hans/docs/test-doc";
+  rep = docs_handle("docs.version", zh_leg, conn, false, false, "", "", 0, 1);
+  expect_status(rep, 301, "zh-Hans legacy docs redirect");
+  check(rep.redirect == "/zh-hans/docs/0.x/test-doc",
+      "zh-Hans legacy redirect target");
   ctx = make_ctx("GET", "/docs", "", 0, registry, grants);
   rep = docs_handle("docs.index", ctx, conn, false, false, "", "", 0, 1);
   expect_status(rep, 200, "docs index public");

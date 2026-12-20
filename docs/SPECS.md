@@ -861,15 +861,20 @@ dynamic requests remains pending.
   `updated_for_release`, meta fields, timestamps/published_at). Permissions:
   `docs.read`, `docs.manage`, `docs.publish`.
 - Public routes `GET /docs`, `/docs/:version`, `/docs/:version/:slug` plus
-  `/pt-br/docs...` and `/es/docs...`; invalid `/docs/:slug` values redirect 301
-  to `/docs/0.x/:slug` (locale prefix preserved), `/docs/` redirects via the
-  global `seedpress_redirects` fallback. Published pages render with the active
+  `/pt-br/docs...`, `/es/docs...` and `/zh-hans/docs...`; invalid `/docs/:slug`
+  values redirect 301 to `/docs/0.x/:slug` (locale prefix preserved), `/docs/`
+  redirects via the global `seedpress_redirects` fallback. CMS locale routes
+  include `/zh-hans` (`pages`, `blog`, `search`, `contact`, `privacy`,
+  `feed.xml`, taxonomies) and theme UI catalogs override base `t_*` strings
+  from `templates/i18n/<locale>.tsv`. Publishing a docs group requires
+  non-empty `en`, `pt-BR`, `es` and `zh-Hans` rows and publishes all sibling
+  locales together. Published pages render with the active
   CMS theme via `cms_public_document_reply` (locale links, canonical/OG,
   JSON-LD, `cms_markdown_html`) and fall back to `en` content when a translation
   is missing. The CMS sitemap includes published docs pages per version/locale.
 - Admin `GET /admin/docs` (list/edit), `POST /admin/docs/save` (CSRF, draft or
-  preserve status, audit) and `POST /admin/docs/publish` (CSRF, status change,
-  audit). Generic CMS public redirect lookup (`cms_public_redirect_reply`) is
+  preserve status, audit) and `POST /admin/docs/publish` (CSRF, all-locale
+  completeness check, group status change, audit). Generic CMS public redirect lookup (`cms_public_redirect_reply`) is
   applied by the server on unmatched GET/HEAD 404s with locale prefix support.
 - Gate: `tests/content_test.sd` covers route permission gating, CSRF denial,
   draft-hidden → publish-public, Markdown rendering, legacy redirect and RLS

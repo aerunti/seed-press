@@ -222,9 +222,11 @@ prerequisite for the `seed-lang.com` portal:
 - **`docs` optional module** (`src/modules/docs.sd`): minimal version-aware
   documentation (`0.x`/`1.x`, `en`/`pt-BR`/`es`/`zh-Hans`, Markdown, source
   metadata, FORCE RLS) with public `/docs`, `/docs/:version`,
-  `/docs/:version/:slug` (and `/pt-br`/`/es` variants), legacy `/docs/:slug`
-  redirect, admin `/admin/docs` save/publish (`docs.manage`/`docs.publish`) and
-  theme-shell rendering. The seed-lang.com portal MVP consumes it with
+  `/docs/:version/:slug` (and `/pt-br`, `/es`, `/zh-hans` variants), legacy
+  `/docs/:slug` redirect, admin `/admin/docs` save/publish
+  (`docs.manage`/`docs.publish`; publishing requires all four locale rows) and
+  theme-shell rendering. The CMS supports `zh-Hans` public routes and theme
+  packages can supply `templates/i18n/{en,pt-BR,es,zh-Hans}.tsv` UI overrides. The seed-lang.com portal MVP consumes it with
   `../seed-lang.com/tools/portal-test.sd`.
 - **`lms`** (`src/modules/lms.sd`, optional per tenant): text-first courses and
   lessons (`body_markdown` required), optional S3 media, single-choice quizzes,
