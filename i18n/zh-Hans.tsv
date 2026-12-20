@@ -544,3 +544,89 @@ docs_admin_err_publish_validation	发布校验无效
 docs_admin_err_login	需要登录
 admin_err_invalid_id	ID 无效
 admin_err_login_required	需要登录
+library_admin_title	图书馆
+library_admin_desc	通用书籍、PDF、指南和在线阅读器
+library_admin_items	条目
+library_admin_create_item	创建/更新条目
+library_admin_id_new	ID（0 = 新建）
+library_admin_kind	类型
+library_admin_authors	作者
+library_admin_license	许可证
+library_admin_all	全部
+library_admin_description_md	描述（Markdown）
+library_admin_save_item	保存条目
+library_admin_add_chapter	添加章节
+library_admin_item_id	条目 ID
+library_admin_chapter_slug	章节 slug
+library_admin_save_chapter	保存章节
+library_admin_upload_asset	上传 S3 资源
+library_admin_role	角色
+library_admin_visibility	可见性
+library_admin_language	语言
+library_admin_filename	文件名
+library_admin_mime	MIME
+library_admin_alt_text	替代文本
+library_admin_file_hex	文件十六进制
+library_admin_upload_s3	上传到 S3
+library_admin_upload_help	大文件：POST /admin/library/asset/presign（csrf, mime）获取 asset_key/s3_key/upload_url，使用相同的 Content-Type 通过 PUT 将字节上传到 upload_url，然后以 asset_key、bytes、sha256 和元数据 POST /admin/library/asset/complete。
+library_admin_record_review	记录审核
+library_admin_verdict	结论
+library_admin_confidence	置信度
+library_admin_prompt_version	提示词版本
+library_admin_model	模型
+library_admin_findings_json	发现结果 JSON
+library_admin_publish_item	发布条目
+library_admin_publish	发布
+library_admin_page_title	图书馆管理
+library_admin_item_not_found_dup	未找到条目或 slug 重复
+lms_admin_title	LMS
+lms_admin_desc	通用课程、课时、测验、S3 媒体和免费证书
+lms_admin_courses	课程
+lms_admin_lessons	课时
+lms_admin_cert_abbr	cert
+lms_admin_course_prefix	课程 #
+lms_admin_create_course	创建/更新课程
+lms_admin_level	级别
+lms_admin_prerequisites	先修要求
+lms_admin_cert_enabled	启用证书
+lms_admin_cert_min_score	证书最低分数
+lms_admin_save_course	保存课程
+lms_admin_add_section	添加小节
+lms_admin_course_id	课程 ID
+lms_admin_save_section	保存小节
+lms_admin_create_lesson	创建/更新文本优先的课时
+lms_admin_section_id	小节 ID（0 = 无）
+lms_admin_estimated_minutes	预计分钟数
+lms_admin_lesson_text	课时文本（Markdown，必填）
+lms_admin_exercise	练习（Markdown）
+lms_admin_save_lesson	保存课时
+lms_admin_save_quiz	保存测验
+lms_admin_lesson_id_final	课时 ID（0 = 最终测验）
+lms_admin_passing_score	及格分数
+lms_admin_max_attempts	最大尝试次数（0 = 不限）
+lms_admin_add_question	添加测验题目
+lms_admin_quiz_id	测验 ID
+lms_admin_prompt	提示词（Markdown）
+lms_admin_option_1	选项 1
+lms_admin_option_2	选项 2
+lms_admin_option_3	选项 3
+lms_admin_option_4	选项 4
+lms_admin_correct	正确答案（1-4）
+lms_admin_explanation	解析
+lms_admin_upload_media	上传课时 S3 媒体
+lms_admin_lesson_id	课时 ID
+lms_admin_upload_help	大视频/文件：POST /admin/lms/asset/presign（csrf, mime）获取 asset_key/s3_key/upload_url，使用相同的 Content-Type 通过 PUT 将字节上传到 upload_url，然后以 lesson_id、asset_key、bytes、sha256 和元数据 POST /admin/lms/asset/complete。
+lms_admin_target	目标
+lms_admin_target_id	目标 ID
+lms_admin_revoke_cert	撤销证书
+lms_admin_cert_code	证书代码
+lms_admin_revoke	撤销
+lms_admin_page_title	LMS 管理
+res_err_create_item	无法创建条目（slug 可能已存在）
+res_err_publication_blocked	发布被阻止：此内容哈希的最新审核未通过
+res_err_publish_failed	发布失败
+res_err_invalid_mime	MIME 类型无效
+res_err_s3_unavailable	S3 不可用: 
+res_err_s3_presign_failed	S3 预签名失败: 
+res_err_storage_failed	资源存储失败: 
+res_err_upload_reg_failed	上传注册失败: 

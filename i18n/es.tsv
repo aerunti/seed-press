@@ -544,3 +544,89 @@ docs_admin_err_publish_validation	Validación de publicación no válida
 docs_admin_err_login	Inicio de sesión requerido
 admin_err_invalid_id	ID no válido
 admin_err_login_required	Inicio de sesión requerido
+library_admin_title	Biblioteca
+library_admin_desc	Libros genéricos, PDFs, guías y lector en línea
+library_admin_items	Elementos
+library_admin_create_item	Crear/actualizar elemento
+library_admin_id_new	ID (0 = nuevo)
+library_admin_kind	Tipo
+library_admin_authors	Autores
+library_admin_license	Licencia
+library_admin_all	todos
+library_admin_description_md	Descripción (Markdown)
+library_admin_save_item	Guardar elemento
+library_admin_add_chapter	Añadir capítulo
+library_admin_item_id	ID del elemento
+library_admin_chapter_slug	Slug del capítulo
+library_admin_save_chapter	Guardar capítulo
+library_admin_upload_asset	Subir recurso S3
+library_admin_role	Rol
+library_admin_visibility	Visibilidad
+library_admin_language	Idioma
+library_admin_filename	Nombre de archivo
+library_admin_mime	MIME
+library_admin_alt_text	Texto alternativo
+library_admin_file_hex	Hex del archivo
+library_admin_upload_s3	Subir a S3
+library_admin_upload_help	Archivos grandes: POST /admin/library/asset/presign (csrf, mime) para obtener asset_key/s3_key/upload_url, envía los bytes con PUT a upload_url con el mismo Content-Type, luego POST /admin/library/asset/complete con asset_key, bytes, sha256 y metadatos.
+library_admin_record_review	Registrar revisión
+library_admin_verdict	Veredicto
+library_admin_confidence	Confianza
+library_admin_prompt_version	Versión del prompt
+library_admin_model	Modelo
+library_admin_findings_json	JSON de hallazgos
+library_admin_publish_item	Publicar elemento
+library_admin_publish	Publicar
+library_admin_page_title	Admin — biblioteca
+library_admin_item_not_found_dup	Elemento no encontrado o slug duplicado
+lms_admin_title	LMS
+lms_admin_desc	Cursos genéricos, lecciones, cuestionarios, medios en S3 y certificados gratuitos
+lms_admin_courses	Cursos
+lms_admin_lessons	Lecciones
+lms_admin_cert_abbr	cert
+lms_admin_course_prefix	curso #
+lms_admin_create_course	Crear/actualizar curso
+lms_admin_level	Nivel
+lms_admin_prerequisites	Requisitos previos
+lms_admin_cert_enabled	Certificado habilitado
+lms_admin_cert_min_score	Puntuación mínima del certificado
+lms_admin_save_course	Guardar curso
+lms_admin_add_section	Añadir sección
+lms_admin_course_id	ID del curso
+lms_admin_save_section	Guardar sección
+lms_admin_create_lesson	Crear/actualizar lección basada en texto
+lms_admin_section_id	ID de la sección (0 = ninguna)
+lms_admin_estimated_minutes	Minutos estimados
+lms_admin_lesson_text	Texto de la lección (Markdown, obligatorio)
+lms_admin_exercise	Ejercicio (Markdown)
+lms_admin_save_lesson	Guardar lección
+lms_admin_save_quiz	Guardar cuestionario
+lms_admin_lesson_id_final	ID de la lección (0 = cuestionario final)
+lms_admin_passing_score	Puntuación de aprobado
+lms_admin_max_attempts	Máximo de intentos (0 ilimitado)
+lms_admin_add_question	Añadir pregunta al cuestionario
+lms_admin_quiz_id	ID del cuestionario
+lms_admin_prompt	Prompt (Markdown)
+lms_admin_option_1	Opción 1
+lms_admin_option_2	Opción 2
+lms_admin_option_3	Opción 3
+lms_admin_option_4	Opción 4
+lms_admin_correct	Correcta (1-4)
+lms_admin_explanation	Explicación
+lms_admin_upload_media	Subir medios de la lección a S3
+lms_admin_lesson_id	ID de la lección
+lms_admin_upload_help	Vídeos/archivos grandes: POST /admin/lms/asset/presign (csrf, mime) para obtener asset_key/s3_key/upload_url, envía los bytes con PUT a upload_url con el mismo Content-Type, luego POST /admin/lms/asset/complete con lesson_id, asset_key, bytes, sha256 y metadatos.
+lms_admin_target	Objetivo
+lms_admin_target_id	ID del objetivo
+lms_admin_revoke_cert	Revocar certificado
+lms_admin_cert_code	Código del certificado
+lms_admin_revoke	Revocar
+lms_admin_page_title	Admin — LMS
+res_err_create_item	No se pudo crear el elemento (el slug ya puede existir)
+res_err_publication_blocked	Publicación bloqueada: la revisión más reciente de este hash de contenido no está aprobada
+res_err_publish_failed	Error al publicar
+res_err_invalid_mime	Tipo MIME no válido
+res_err_s3_unavailable	S3 no disponible: 
+res_err_s3_presign_failed	Error al prefirmar en S3: 
+res_err_storage_failed	Error al almacenar el recurso: 
+res_err_upload_reg_failed	Error al registrar la subida: 

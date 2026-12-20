@@ -544,3 +544,89 @@ docs_admin_err_publish_validation	Validação de publicação inválida
 docs_admin_err_login	Login necessário
 admin_err_invalid_id	ID inválido
 admin_err_login_required	Login necessário
+library_admin_title	Biblioteca
+library_admin_desc	Livros genéricos, PDFs, guias e leitor online
+library_admin_items	Itens
+library_admin_create_item	Criar/atualizar item
+library_admin_id_new	ID (0 = novo)
+library_admin_kind	Tipo
+library_admin_authors	Autores
+library_admin_license	Licença
+library_admin_all	todos
+library_admin_description_md	Descrição (Markdown)
+library_admin_save_item	Salvar item
+library_admin_add_chapter	Adicionar capítulo
+library_admin_item_id	ID do item
+library_admin_chapter_slug	Slug do capítulo
+library_admin_save_chapter	Salvar capítulo
+library_admin_upload_asset	Enviar asset do S3
+library_admin_role	Papel
+library_admin_visibility	Visibilidade
+library_admin_language	Idioma
+library_admin_filename	Nome do arquivo
+library_admin_mime	MIME
+library_admin_alt_text	Texto alternativo
+library_admin_file_hex	Hex do arquivo
+library_admin_upload_s3	Enviar para o S3
+library_admin_upload_help	Arquivos grandes: POST /admin/library/asset/presign (csrf, mime) para obter asset_key/s3_key/upload_url, envie os bytes com PUT para upload_url com o mesmo Content-Type, depois POST /admin/library/asset/complete com asset_key, bytes, sha256 e metadados.
+library_admin_record_review	Registrar revisão
+library_admin_verdict	Veredito
+library_admin_confidence	Confiança
+library_admin_prompt_version	Versão do prompt
+library_admin_model	Modelo
+library_admin_findings_json	JSON de achados
+library_admin_publish_item	Publicar item
+library_admin_publish	Publicar
+library_admin_page_title	Admin — biblioteca
+library_admin_item_not_found_dup	Item não encontrado ou slug duplicado
+lms_admin_title	LMS
+lms_admin_desc	Cursos genéricos, aulas, questionários, mídia no S3 e certificados gratuitos
+lms_admin_courses	Cursos
+lms_admin_lessons	Aulas
+lms_admin_cert_abbr	cert
+lms_admin_course_prefix	curso #
+lms_admin_create_course	Criar/atualizar curso
+lms_admin_level	Nível
+lms_admin_prerequisites	Pré-requisitos
+lms_admin_cert_enabled	Certificado habilitado
+lms_admin_cert_min_score	Nota mínima do certificado
+lms_admin_save_course	Salvar curso
+lms_admin_add_section	Adicionar seção
+lms_admin_course_id	ID do curso
+lms_admin_save_section	Salvar seção
+lms_admin_create_lesson	Criar/atualizar aula baseada em texto
+lms_admin_section_id	ID da seção (0 = nenhuma)
+lms_admin_estimated_minutes	Minutos estimados
+lms_admin_lesson_text	Texto da aula (Markdown, obrigatório)
+lms_admin_exercise	Exercício (Markdown)
+lms_admin_save_lesson	Salvar aula
+lms_admin_save_quiz	Salvar questionário
+lms_admin_lesson_id_final	ID da aula (0 = questionário final)
+lms_admin_passing_score	Nota de aprovação
+lms_admin_max_attempts	Máximo de tentativas (0 ilimitado)
+lms_admin_add_question	Adicionar pergunta ao questionário
+lms_admin_quiz_id	ID do questionário
+lms_admin_prompt	Prompt (Markdown)
+lms_admin_option_1	Opção 1
+lms_admin_option_2	Opção 2
+lms_admin_option_3	Opção 3
+lms_admin_option_4	Opção 4
+lms_admin_correct	Correta (1-4)
+lms_admin_explanation	Explicação
+lms_admin_upload_media	Enviar mídia da aula para o S3
+lms_admin_lesson_id	ID da aula
+lms_admin_upload_help	Vídeos/arquivos grandes: POST /admin/lms/asset/presign (csrf, mime) para obter asset_key/s3_key/upload_url, envie os bytes com PUT para upload_url com o mesmo Content-Type, depois POST /admin/lms/asset/complete com lesson_id, asset_key, bytes, sha256 e metadados.
+lms_admin_target	Alvo
+lms_admin_target_id	ID do alvo
+lms_admin_revoke_cert	Revogar certificado
+lms_admin_cert_code	Código do certificado
+lms_admin_revoke	Revogar
+lms_admin_page_title	Admin — LMS
+res_err_create_item	Não foi possível criar o item (o slug já pode existir)
+res_err_publication_blocked	Publicação bloqueada: a revisão mais recente deste hash de conteúdo não está aprovada
+res_err_publish_failed	Falha ao publicar
+res_err_invalid_mime	Tipo MIME inválido
+res_err_s3_unavailable	S3 indisponível: 
+res_err_s3_presign_failed	Falha na pré-assinatura do S3: 
+res_err_storage_failed	Falha ao armazenar o asset: 
+res_err_upload_reg_failed	Falha ao registrar o upload: 

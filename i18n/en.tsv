@@ -544,3 +544,89 @@ docs_admin_err_publish_validation	Invalid publish validation
 docs_admin_err_login	Login required
 admin_err_invalid_id	Invalid id
 admin_err_login_required	Login required
+library_admin_title	Library
+library_admin_desc	Generic books, PDFs, guides and online reader
+library_admin_items	Items
+library_admin_create_item	Create/update item
+library_admin_id_new	ID (0 = new)
+library_admin_kind	Kind
+library_admin_authors	Authors
+library_admin_license	License
+library_admin_all	all
+library_admin_description_md	Description (Markdown)
+library_admin_save_item	Save item
+library_admin_add_chapter	Add chapter
+library_admin_item_id	Item ID
+library_admin_chapter_slug	Chapter slug
+library_admin_save_chapter	Save chapter
+library_admin_upload_asset	Upload S3 asset
+library_admin_role	Role
+library_admin_visibility	Visibility
+library_admin_language	Language
+library_admin_filename	Filename
+library_admin_mime	MIME
+library_admin_alt_text	Alt text
+library_admin_file_hex	File hex
+library_admin_upload_s3	Upload to S3
+library_admin_upload_help	Large files: POST /admin/library/asset/presign (csrf, mime) to get asset_key/s3_key/upload_url, PUT bytes to upload_url with the same Content-Type, then POST /admin/library/asset/complete with asset_key, bytes, sha256 and metadata.
+library_admin_record_review	Record review
+library_admin_verdict	Verdict
+library_admin_confidence	Confidence
+library_admin_prompt_version	Prompt version
+library_admin_model	Model
+library_admin_findings_json	Findings JSON
+library_admin_publish_item	Publish item
+library_admin_publish	Publish
+library_admin_page_title	Admin library
+library_admin_item_not_found_dup	Item not found or duplicate slug
+lms_admin_title	LMS
+lms_admin_desc	Generic courses, lessons, quizzes, S3 media and free certificates
+lms_admin_courses	Courses
+lms_admin_lessons	Lessons
+lms_admin_cert_abbr	cert
+lms_admin_course_prefix	course #
+lms_admin_create_course	Create/update course
+lms_admin_level	Level
+lms_admin_prerequisites	Prerequisites
+lms_admin_cert_enabled	Certificate enabled
+lms_admin_cert_min_score	Certificate min score
+lms_admin_save_course	Save course
+lms_admin_add_section	Add section
+lms_admin_course_id	Course ID
+lms_admin_save_section	Save section
+lms_admin_create_lesson	Create/update text-first lesson
+lms_admin_section_id	Section ID (0 = none)
+lms_admin_estimated_minutes	Estimated minutes
+lms_admin_lesson_text	Lesson text (Markdown, required)
+lms_admin_exercise	Exercise (Markdown)
+lms_admin_save_lesson	Save lesson
+lms_admin_save_quiz	Save quiz
+lms_admin_lesson_id_final	Lesson ID (0 = final quiz)
+lms_admin_passing_score	Passing score
+lms_admin_max_attempts	Max attempts (0 unlimited)
+lms_admin_add_question	Add quiz question
+lms_admin_quiz_id	Quiz ID
+lms_admin_prompt	Prompt (Markdown)
+lms_admin_option_1	Option 1
+lms_admin_option_2	Option 2
+lms_admin_option_3	Option 3
+lms_admin_option_4	Option 4
+lms_admin_correct	Correct (1-4)
+lms_admin_explanation	Explanation
+lms_admin_upload_media	Upload lesson S3 media
+lms_admin_lesson_id	Lesson ID
+lms_admin_upload_help	Large video/files: POST /admin/lms/asset/presign (csrf, mime) to get asset_key/s3_key/upload_url, PUT bytes to upload_url with the same Content-Type, then POST /admin/lms/asset/complete with lesson_id, asset_key, bytes, sha256 and metadata.
+lms_admin_target	Target
+lms_admin_target_id	Target ID
+lms_admin_revoke_cert	Revoke certificate
+lms_admin_cert_code	Certificate code
+lms_admin_revoke	Revoke
+lms_admin_page_title	Admin LMS
+res_err_create_item	Could not create item (slug may already exist)
+res_err_publication_blocked	Publication blocked: latest review for this content hash is not approve
+res_err_publish_failed	Publish failed
+res_err_invalid_mime	Invalid MIME type
+res_err_s3_unavailable	S3 unavailable: 
+res_err_s3_presign_failed	S3 presign failed: 
+res_err_storage_failed	Asset storage failed: 
+res_err_upload_reg_failed	Upload registration failed: 

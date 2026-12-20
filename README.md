@@ -178,7 +178,7 @@ x86-64, PostgreSQL, loopback HTTP behind a TLS reverse proxy.
   connections idle and lends one to each request task (liveness probe +
   reconnect on failure; cache hits do not touch the DB). Dynamic DB-backed
   requests improved 497 → 1338 req/s (2.7x) in the lab test.
-- **Template/i18n shared cache**: `seed-libs/sync` shared page (1 MiB) with
+- **Template/i18n shared cache**: `seed-libs/sync` shared page (2 MiB) with
   fixed slots caches templates and `i18n/*.tsv` across request tasks; admin
   mutations bump the generation (`cms_cache_bump`) to invalidate; overflow
   falls back to disk. `SEEDPRESS_TEMPLATE_DIR`/`SEEDPRESS_I18N_DIR` override

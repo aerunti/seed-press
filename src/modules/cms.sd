@@ -9,13 +9,13 @@ import "media_storage.sd";
 extern fn setenv(name: ptr u8, value: ptr u8, overwrite: int) -> int from "libc.so.6";
 extern fn getenv(name: ptr u8) -> int from "libc.so.6";
 
-// Shared-memory cache for templates and UI catalogs (1 MiB page):
+// Shared-memory cache for templates and UI catalogs (2 MiB page):
 // byte offsets 0/8: generation counter + lock word; 4096+: fixed slots of
-// 24576 bytes, each with 8-byte length, 8-byte generation, then UTF-8 bytes.
-const CMS_SHARED_BYTES = 1048576;
+// 32768 bytes, each with 8-byte length, 8-byte generation, then UTF-8 bytes.
+const CMS_SHARED_BYTES = 2097152;
 const CMS_SHARED_HEADER = 4096;
 const CMS_SHARED_SLOTS = 32;
-const CMS_SHARED_SLOT_BYTES = 24576;
+const CMS_SHARED_SLOT_BYTES = 32768;
 
 const CMS_TITLE_MAX = 200;
 const CMS_SLUG_MAX = 80;
@@ -1066,6 +1066,7 @@ fn cms_shared_slot(key: string) -> int {
   if key == "i18n:pt-BR.tsv" { return 22; }
   if key == "i18n:en.tsv" { return 23; }
   if key == "i18n:es.tsv" { return 24; }
+  if key == "i18n:zh-Hans.tsv" { return 25; }
   return -1;
 }
 

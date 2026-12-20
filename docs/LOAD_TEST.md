@@ -394,7 +394,7 @@ banner markup is part of the cached layout (visibility is decided client-side
 from the preference cookie, so cache keys and hit rate are unchanged). RSS
 feeds (`/feed.xml` and locale prefixes) stay dynamic and run one bounded query
 for up to 20 posts. Shared-memory template/i18n slots were raised from 16 KiB
-to 24 KiB (32 slots, 1 MiB page) so the larger public+admin catalogs
+to 32 KiB (32 slots, 2 MiB page, including `zh-Hans`) so the larger public+admin catalogs
 (en/pt-BR/es, plus `es.tsv` slot 24) stay cached in shared memory.
 
 ## Note — PR-based theme marketplace (2026-12-17)
