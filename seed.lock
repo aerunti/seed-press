@@ -166,8 +166,8 @@
     },
     "markdown": {
       "files": {
-        "src/markdown.sd": "64c61b70e2509fe12bcec25b987a1b0b005a4933d538c9fe27eedb859f625408",
-        "tests/markdown_test.sd": "a3706c8c7a1f7d34bca63a60b45f36257cecc7058276eba75ffffd00e0322843"
+        "src/markdown.sd": "d2f11693197a37d45fdcd00da15d4f23629cbad3f7da417ed0a1af2724b14f6a",
+        "tests/markdown_test.sd": "74f86d68c24b1655529de3f470027bb075c4448040297893e62645b5e63c171f"
       },
       "path": "src/markdown",
       "version": "0.1.0"
