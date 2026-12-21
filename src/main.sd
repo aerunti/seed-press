@@ -1447,6 +1447,9 @@ fn main() {
   }
   let secure = secure_setting == "true";
   let _shared_cache = cms_shared_cache_init();
+  // A new binary can render pages differently; drop anonymous HTML cached by
+  // the previous one so a restart after a deploy never keeps serving it.
+  cms_cache_invalidate();
   if listen_v4 && listen_v6 {
     match auth_server_listen_v4(http_port) {
       Result.Err(error) => { die(error); }

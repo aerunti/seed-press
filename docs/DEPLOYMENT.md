@@ -272,7 +272,9 @@ confirmation; it does not restore settings/menus/media binaries—use
 2. Take a backup and preserve the current release/configuration.
 3. Review migrations; run `tools/migrate.sd` from the new release directory.
 4. Switch the service binary/current symlink atomically, restart and check
-   `/health/ready` plus login/content smoke checks.
+   `/health/ready` plus login/content smoke checks. The public HTML cache is
+   invalidated on every server start, so cached pages cannot outlive the
+   previous binary; no manual cache clear is needed.
 5. Rollback: previous binary only if schema-compatible; otherwise restore the
    database backup to a recovery target and follow an approved recovery plan.
    Applied migrations are not reversed by switching binaries.
