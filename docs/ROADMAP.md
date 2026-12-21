@@ -164,9 +164,9 @@ tooling/documentation validated; external audit complete before stable tag.
   include tests; push to `seed-libs` remote awaits user approval.
 - [ ] Add the analytics package to the separate SeedWeb vendor list (outside
   this repository).
-- [ ] Consolidate safe Markdown renderer in `seed-libs/markdown` (escape +
+- [x] Consolidate safe Markdown renderer in `seed-libs/markdown` (escape +
   URL allowlist parity + tests); replace `cms_markdown_html` duplication in
-  SeedPress.
+  SeedPress (done 2026-12-21: vendored `markdown`, local renderer removed).
 - [ ] Generic cache/pooling helpers and backup/export primitives evaluated in
   `seed-libs` first; only app-specific glue stays in SeedPress.
 

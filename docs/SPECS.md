@@ -132,16 +132,18 @@ parameterized SQL.
   (`templates/admin_editor.js`) or a vetted replacement; it must build DOM
   with `textContent`/created elements, never `innerHTML` for untrusted text,
   and serialize to Markdown matching the server parser.
-- Server `cms_markdown_html` (consolidated into `seed-libs/markdown` and
-  consumed by SeedPress) must:
+- Server `cms_markdown_html` (the vendored seed-libs `markdown` package,
+  `md_render_hard_breaks`) must:
   - escape `& < > " '` in all literal text and code;
-  - allow inline code, strong, emphasis, links; link URLs only with
+  - allow inline code, strong, emphasis, links and images; URLs only with
     `http://`, `https://`, `mailto:`, `/`, `#`; reject quotes, angle brackets,
-    spaces/control chars; `rel="noopener"`;
-  - support headings `#`..`####`, unordered/ordered lists, blockquotes,
-    horizontal rules, fenced code, paragraphs and `<br>`;
+    spaces/control chars; links carry `rel="noopener"`;
+  - support headings `#`..`######`, unordered/ordered lists, blockquotes,
+    horizontal rules, fenced code, pipe tables, paragraphs and `<br>`;
   - never pass raw HTML through; unsupported syntax renders as escaped text;
-  - recursion/nesting bounded and output-size bounded.
+  - bound inline recursion (`MD_INLINE_MAX_DEPTH`) and keep output linear in
+    the input; the caller caps the body (`CMS_BODY_MAX`) because truncating
+    HTML mid-tag is worse than the bounded expansion.
 - Markdown is stored verbatim in `body`; revisions store previous title,
   excerpt, body snapshot on every save (bounded retention configurable).
 - Media insertion in Markdown uses a controlled form (`![alt](/media/<name>)`)

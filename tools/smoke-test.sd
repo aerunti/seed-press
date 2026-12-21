@@ -1029,7 +1029,7 @@ fn main() {
   pf(ref f_page, "meta_title", "Equipe SEO");
   pf(ref f_page, "meta_description", "Desc equipe");
   pf(ref f_page, "og_image", "");
-  pf(ref f_page, "body", "## Nossa equipe\n\nEquipe **dedicada** a projetos.\n\n- Estratégia\n- Design");
+  pf(ref f_page, "body", "## Nossa equipe\n\nEquipe **dedicada** a projetos.\n\n- Estratégia\n- Design\n\n| Nome | Papel |\n|---| ---:|\n| Ana | Lead |\n| Bo | Dev |\n\nVeja [o site](https://example.test).");
   expect_post("303", G_BASE + "/admin/pages", f_page, admin_jar, "",
       "create page equipe");
   expect_get("200", G_BASE + "/pages/equipe", "", "GET /pages/equipe");
@@ -1038,6 +1038,14 @@ fn main() {
      !text_contains(body, "<strong>dedicada</strong>") ||
      !text_contains(body, "<li>Estratégia</li>") {
     fail("markdown not rendered public");
+  }
+  if !text_contains(body, "<table>") ||
+     !text_contains(body, "<th>Nome</th>") ||
+     !text_contains(body, "<td>Ana</td>") {
+    fail("markdown table not rendered public");
+  }
+  if !text_contains(body, "rel=\"noopener\"") {
+    fail("markdown link missing rel=noopener");
   }
   if !text_contains(body, "<title>Equipe SEO</title>") ||
      !text_contains(body, "rel=\"canonical\" href=\"" + G_BASE + "/pages/equipe\"") ||
