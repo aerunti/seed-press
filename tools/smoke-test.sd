@@ -494,8 +494,13 @@ fn login(jar: string, email: string, password: string) {
   push(ref fields, "csrf=" + token);
   push(ref fields, "email=" + email);
   push(ref fields, "password=" + password);
-  let code = request("POST", G_BASE + "/login", fields, jar, jar, body_path(), "", empty);
+  let hdrs = G_WORK + "/login-headers";
+  let code = request("POST", G_BASE + "/login", fields, jar, jar, body_path(), hdrs, empty);
   if code != "303" { fail("login " + email + " -> " + code); }
+  let location = header_file_value(hdrs, "location");
+  if !text_contains(location, "/admin") && !text_contains(location, "/login/2fa") {
+    fail("login " + email + " redirect -> " + location);
+  }
 }
 
 fn base32_value(ch: int) -> int {
@@ -1478,10 +1483,13 @@ fn main() {
   let f_2fa_ok = List[string]();
   pf(ref f_2fa_ok, "csrf", t2csrf);
   pf(ref f_2fa_ok, "code", code2);
-  expect_post("303", G_BASE + "/login/2fa", f_2fa_ok, jar2fa, jar2fa,
-      "2FA login");
-  expect_file(jar2fa, "seedweb_session", "2FA did not create session");
-  expect_get("200", G_BASE + "/admin", jar2fa, "2FA session admin");
+  let h_2fa = G_WORK + "/login-2fa-headers";
+  expect_status(post_to(G_BASE + "/login/2fa", f_2fa_ok, jar2fa, jar2fa,
+      body_path(), h_2fa), "303", "2FA login");
+  if !text_contains(header_file_value(h_2fa, "location"), "/admin") {
+    fail("2FA login redirect missing /admin");
+  }
+  expect_file(jar2fa, "seedweb_session", "2FA did not create session");  expect_get("200", G_BASE + "/admin", jar2fa, "2FA session admin");
 
   login(jar2farec, "reset-target@example.test", "seedpress-new-pass");
   expect_get("200", G_BASE + "/login/2fa", jar2farec, "GET recovery login 2fa");

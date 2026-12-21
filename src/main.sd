@@ -445,7 +445,7 @@ fn oidc_callback(db: int, request: HttpRequest, secure: bool,
     }
   }
   set_cookie(ref headers, "seedweb_csrf", csrf, AUTH_TTL, secure);
-  http_header_add(ref headers, "Location", "/");
+  http_header_add(ref headers, "Location", "/admin");
   status = 303; reason = "See Other"; body = "";
 }
 
@@ -504,7 +504,7 @@ fn auth_server_start_session(db: int, user_id: int, secure: bool,
           http_header_add(ref headers, "Set-Cookie", cookie_value);
           set_cookie(ref headers, "seedweb_csrf", new_csrf, AUTH_TTL, secure);
           status = 303; reason = "See Other";
-          http_header_add(ref headers, "Location", "/");
+          http_header_add(ref headers, "Location", "/admin");
           body = "";
         }
         Result.Err(error) => { status = 500; reason = "Internal Server Error"; body = "Session error"; }
