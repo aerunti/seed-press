@@ -2856,7 +2856,7 @@ fn cms_send_reset_email(to: string, link: string) -> string {
 
 fn cms_public_forgot(conn: int, context: WebRequestContext) -> CmsReply {
   let keys = List[string](); let values = List[string]();
-  if !cms_base_context(conn, ref keys, ref values) {
+  if !cms_base_admin_context(conn, ref keys, ref values) {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
   }
   cms_set_ctx(ref keys, ref values, "sent", "0");
@@ -2911,7 +2911,7 @@ fn cms_public_forgot_submit(conn: int, context: WebRequestContext) -> CmsReply {
     }
   }
   let keys = List[string](); let values = List[string]();
-  if !cms_base_context(conn, ref keys, ref values) {
+  if !cms_base_admin_context(conn, ref keys, ref values) {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
   }
   cms_set_ctx(ref keys, ref values, "sent", "1");
@@ -2937,7 +2937,7 @@ fn cms_public_reset(conn: int, context: WebRequestContext) -> CmsReply {
         "<h1>" + cms_default_text(conn, "reset_invalid") + "</h1>");
   }
   let keys = List[string](); let values = List[string]();
-  if !cms_base_context(conn, ref keys, ref values) {
+  if !cms_base_admin_context(conn, ref keys, ref values) {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
         "Conteúdo indisponível");
   }
@@ -2974,7 +2974,7 @@ fn cms_public_reset_submit(conn: int, context: WebRequestContext) -> CmsReply {
   }
   if len(password) < 12 || len(password) > 1024 || password != password2 {
     let keys = List[string](); let values = List[string]();
-    if !cms_base_context(conn, ref keys, ref values) {
+    if !cms_base_admin_context(conn, ref keys, ref values) {
       return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
           "Conteúdo indisponível");
     }
@@ -3035,7 +3035,7 @@ pub fn cms_login_page(conn: int, csrf: string, oidc_enabled: bool,
     error_text: string) -> CmsReply {
   let keys = List[string]();
   let values = List[string]();
-  if !cms_base_context(conn, ref keys, ref values) {
+  if !cms_base_admin_context(conn, ref keys, ref values) {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
         "Conteúdo indisponível");
   }
@@ -7955,7 +7955,7 @@ pub fn cms_2fa_challenge_verify(conn: int, token: string, code_raw: string,
 
 pub fn cms_login_2fa_page(conn: int, token: string, error_code: string) -> CmsReply {
   let keys = List[string](); let values = List[string]();
-  if !cms_base_context(conn, ref keys, ref values) {
+  if !cms_base_admin_context(conn, ref keys, ref values) {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
   }
   let error_text = "";

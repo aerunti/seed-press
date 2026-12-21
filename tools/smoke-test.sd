@@ -2116,6 +2116,8 @@ fn main() {
      !text_contains(body, "Páginas") {
     fail("admin dashboard es not translated");
   }
+  expect_get("200", G_BASE + "/login", "", "GET /login ES");
+  expect_body("Iniciar sesión", "login form es not translated");
   expect_get("200", G_BASE + "/admin/settings", admin_jar, "admin ES settings");
   expect_body("Ajustes del sitio", "admin settings es not translated");
   expect_post("422", G_BASE + "/admin/audit", f_aud_bad0, admin_jar, "",
