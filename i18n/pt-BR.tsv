@@ -54,6 +54,8 @@ login_oidc	Entrar com a conta corporativa
 login_back	← Voltar ao site
 login_invalid	E-mail ou senha inválidos. Verifique os dados e tente novamente.
 login_expired	Sua sessão expirou. Entre novamente.
+password_show	Mostrar senha
+password_hide	Ocultar senha
 reset_eyebrow	Acesso
 reset_title	Redefinir senha
 reset_intro	Escolha uma nova senha com 12..1024 bytes. Após salvar, todos os logins antigos serão encerrados.

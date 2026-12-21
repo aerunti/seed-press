@@ -54,6 +54,8 @@ login_oidc	使用企业账户登录
 login_back	← 返回站点
 login_invalid	邮箱或密码无效，请检查后重试。
 login_expired	会话已过期，请重新登录。
+password_show	显示密码
+password_hide	隐藏密码
 reset_eyebrow	访问
 reset_title	重置密码
 reset_intro	选择新密码，长度为 12..1024 字节。保存后所有旧登录会话将被撤销。

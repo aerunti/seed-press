@@ -14,6 +14,7 @@
       </label>
       <button class="btn block" type="submit">{{t_login_submit}}</button>
     </form>
+    <script src="/password-toggle.js" data-show="{{t_password_show}}" data-hide="{{t_password_hide}}" defer></script>
     {{#if oidc_enabled}}
     <div class="divider"><span>{{t_or}}</span></div>
     <a class="btn ghost block" href="/auth/oidc/start">{{t_login_oidc}}</a>

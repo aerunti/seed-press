@@ -54,6 +54,8 @@ login_oidc	Sign in with corporate account
 login_back	← Back to the site
 login_invalid	Invalid email or password. Check your details and try again.
 login_expired	Your session has expired. Please sign in again.
+password_show	Show password
+password_hide	Hide password
 reset_eyebrow	Access
 reset_title	Reset password
 reset_intro	Choose a new password with 12..1024 bytes. After saving, all previous logins will be revoked.

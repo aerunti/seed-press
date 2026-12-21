@@ -251,6 +251,8 @@ pub fn cms_module_register(ref registry: WebModuleRegistry) -> bool {
      !web_framework_registry_route_add(ref registry, "cms", "GET",
       "/cookie-notice.js", "cms.cookie.js", "") ||
      !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/password-toggle.js", "cms.password.js", "") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
       "/search", "cms.search", "") ||
      !web_framework_registry_route_add(ref registry, "cms", "GET",
       "/category/:slug", "cms.category", "") ||
@@ -3081,6 +3083,14 @@ fn cms_public_admin_media_js(conn: int) -> CmsReply {
 fn cms_public_admin_theme_js(conn: int) -> CmsReply {
   let text = "";
   if !cms_read_template(conn, "admin_theme_upload.js", ref text) {
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "JS indisponível");
+  }
+  return cms_reply(200, "OK", "application/javascript; charset=utf-8", text);
+}
+
+fn cms_public_password_js(conn: int) -> CmsReply {
+  let text = "";
+  if !cms_read_template(conn, "password-toggle.js", ref text) {
     return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "JS indisponível");
   }
   return cms_reply(200, "OK", "application/javascript; charset=utf-8", text);
@@ -8341,6 +8351,7 @@ pub fn cms_handler_known(handler: string) -> bool {
       handler == "cms.sitemap" || handler == "cms.robots" ||
       handler == "cms.feed" || handler == "cms.privacy" ||
       handler == "cms.cookie.js" ||
+      handler == "cms.password.js" ||
       handler == "cms.search" || handler == "cms.category" ||
       handler == "cms.tag" || handler == "cms.reset" ||
       handler == "cms.forgot" || handler == "cms.forgot.submit" ||
@@ -8540,6 +8551,7 @@ pub fn cms_handle(handler: string, context: WebRequestContext, conn: int,
   if handler == "cms.feed" { return cms_public_feed(conn, context); }
   if handler == "cms.privacy" { return cms_public_privacy(conn, context); }
   if handler == "cms.cookie.js" { return cms_public_cookie_js(); }
+  if handler == "cms.password.js" { return cms_public_password_js(conn); }
   if handler == "cms.search" { return cms_public_search(conn, context); }
   if handler == "cms.reset" { return cms_public_reset(conn, context); }
   if handler == "cms.forgot" { return cms_public_forgot(conn, context); }

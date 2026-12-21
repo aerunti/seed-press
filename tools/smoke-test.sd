@@ -870,6 +870,14 @@ fn main() {
   expect_get("404", G_BASE + "/pages/nao-existe", "", "GET missing page");
   expect_get("303", G_BASE + "/admin", "", "GET /admin guest");
   expect_get("200", G_BASE + "/login", "", "GET /login");
+  let login_html = file_text(body_path());
+  if !text_contains(login_html, "/password-toggle.js") ||
+     !text_contains(login_html, "data-show=") {
+    fail("login password toggle missing");
+  }
+  expect_get("200", G_BASE + "/password-toggle.js", "",
+      "GET /password-toggle.js");
+  expect_body("pw-toggle", "password-toggle.js content missing");
   let f_expired_login = List[string]();
   pf(ref f_expired_login, "csrf", "stale");
   pf(ref f_expired_login, "email", "admin@example.test");
@@ -1366,6 +1374,7 @@ fn main() {
       "bad csrf rejected");
 
   expect_get("200", G_BASE + "/admin/users", admin_jar, "GET admin users");
+  expect_body("/password-toggle.js", "admin users password toggle missing");
   expect_get("200", G_BASE + "/admin/audit", admin_jar, "GET admin audit");
   expect_body("Registro de auditoria", "audit page missing");
   let f_audret = List[string]();
