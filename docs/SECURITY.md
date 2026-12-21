@@ -28,9 +28,10 @@ state.
   access redirects to `/login`.
 - **CSRF**: login, logout and all admin POSTs validate
   `application/x-www-form-urlencoded` + `seedweb_csrf` cookie + `csrf` field
-  against the session `csrf_hash`. The smoke test verifies rejection of an
-  invalid CSRF token (`403`). Administrative POSTs validate CSRF before any
-  write.
+  against the session `csrf_hash`. A missing/expired login or 2FA CSRF token
+  redirects `303` to `/login?error=expired` with a localized "session expired"
+  message; the smoke test verifies the redirect and message. Invalid CSRF on
+  administrative POSTs is rejected with `403` before any write.
 - **Cookies/session**: `seedweb_session` is opaque, HttpOnly, SameSite=Lax,
   stored hashed in the database, expires in 8 h and is revoked on logout;
   `Secure` is applied when `COOKIE_SECURE=true`. Sessions are revoked when a

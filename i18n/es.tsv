@@ -53,6 +53,7 @@ login_submit	Iniciar sesión
 login_oidc	Iniciar sesión con cuenta corporativa
 login_back	← Volver al sitio
 login_invalid	Correo electrónico o contraseña no válidos. Revise sus datos e inténtelo de nuevo.
+login_expired	Su sesión ha caducado. Inicie sesión de nuevo.
 reset_eyebrow	Acceso
 reset_title	Restablecer contraseña
 reset_intro	Elija una nueva contraseña de 12..1024 bytes. Al guardarla, se revocarán todos los inicios de sesión anteriores.

@@ -3040,6 +3040,9 @@ pub fn cms_login_page(conn: int, csrf: string, oidc_enabled: bool,
   if error_text == "__invalid__" {
     error_text = cms_get_value(keys, values, "t_login_invalid");
   }
+  if error_text == "__expired__" {
+    error_text = cms_get_value(keys, values, "t_login_expired");
+  }
   push(ref keys, "csrf");
   push(ref values, csrf);
   push(ref keys, "error");

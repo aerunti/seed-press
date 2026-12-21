@@ -857,11 +857,15 @@ fn handle(db: int, secure: bool, trusted_proxy: string,
               back + "?comment=" + outcome);
         }
       } else if handler == "login" {
+        let login_error = "";
+        let raw_error = "";
+        if web_framework_request_query_parameter(context, "error", ref raw_error) == 1 &&
+           raw_error == "expired" { login_error = "__expired__"; }
         let login_csrf = "";
         if !make_token(ref login_csrf) { status = 500; reason = "Internal Server Error"; body = "Auth error"; }
         else {
           set_cookie(ref headers, "seedweb_csrf", login_csrf, 600, secure);
-          let login_page = cms_login_page(db, login_csrf, oidc.enabled, "");
+          let login_page = cms_login_page(db, login_csrf, oidc.enabled, login_error);
           status = login_page.status; reason = login_page.reason;
           content_type = login_page.content_type; body = login_page.body;
         }
@@ -887,7 +891,9 @@ fn handle(db: int, secure: bool, trusted_proxy: string,
           Result.Err(error) => { csrf_ok = false; }
         }
         if !form_content_type(request.headers) || !fields || !csrf_ok {
-          status = 403; reason = "Forbidden"; body = "Invalid request";
+          status = 303; reason = "See Other";
+          http_header_add(ref headers, "Location", "/login?error=expired");
+          body = "";
         } else {
           let client_key = "";
           let peer_ok = auth_client_key(ref socket, request,
@@ -985,7 +991,9 @@ fn handle(db: int, secure: bool, trusted_proxy: string,
           }
         }
         if !form_content_type(request.headers) || !fields || !csrf_ok {
-          status = 403; reason = "Forbidden"; body = "Invalid request";
+          status = 303; reason = "See Other";
+          http_header_add(ref headers, "Location", "/login?error=expired");
+          body = "";
         } else {
           let verified_user = 0;
           let rc = cms_2fa_challenge_verify(db, challenge, code,

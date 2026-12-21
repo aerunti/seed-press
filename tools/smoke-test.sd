@@ -870,6 +870,26 @@ fn main() {
   expect_get("404", G_BASE + "/pages/nao-existe", "", "GET missing page");
   expect_get("303", G_BASE + "/admin", "", "GET /admin guest");
   expect_get("200", G_BASE + "/login", "", "GET /login");
+  let f_expired_login = List[string]();
+  pf(ref f_expired_login, "csrf", "stale");
+  pf(ref f_expired_login, "email", "admin@example.test");
+  pf(ref f_expired_login, "password", "wrong-password");
+  let h_expired = G_WORK + "/login-expired-headers";
+  let c_expired = post_to(G_BASE + "/login", f_expired_login, "", "",
+      body_path(), h_expired);
+  expect_status(c_expired, "303", "expired login csrf redirects");
+  if !text_contains(lower_ascii(header_file_value(h_expired, "location")),
+      "/login?error=expired") {
+    fail("expired login csrf redirect location missing");
+  }
+  expect_get("200", G_BASE + "/login?error=expired", "", "GET expired login");
+  let expired_body = file_text(body_path());
+  if !text_contains(lower_ascii(expired_body), "has expired") &&
+     !text_contains(expired_body, "expirou") &&
+     !text_contains(expired_body, "caducado") &&
+     !text_contains(expired_body, "已过期") {
+    fail("expired login message missing");
+  }
   expect_get("200", G_BASE + "/search?q=SeedPress", "", "GET search");
   expect_get("200", G_BASE + "/forgot-password", "", "GET forgot-password");
   let body = file_text(body_path());
