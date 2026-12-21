@@ -30,8 +30,9 @@ x86-64, PostgreSQL, loopback HTTP behind a TLS reverse proxy.
 - **WYSIWYG + Markdown**: dependency-free `contenteditable` editor
   (`templates/admin_editor.js`) converts edited HTML to Markdown stored in the
   database. Public rendering uses a small safe Markdown subset (headings,
-  bold/italic, inline code, links, images, lists, quotes, fenced code,
-  paragraphs); raw HTML is never passed through and URLs use an allowlist.
+  bold/italic, inline code, links, images, lists, quotes, fenced code, pipe
+  tables, paragraphs); raw HTML is never passed through and URLs use an
+  allowlist.
 - **Media library**: PNG/JPEG/GIF/WebP/PDF up to 500 KB, magic-byte validation,
   random stored names, `/media/:name` serving, alt text and post featured image.
   Storage is local `data/media` by default (`MEDIA_DIR` override) or
@@ -373,7 +374,7 @@ while running need an admin action or restart).
 - SMTP uses implicit TLS only (default port 465, via vendored `smtp`/`tls`
   packages; STARTTLS is not supported). No invite e-mail yet; if SMTP is not
   configured, reset links are still generated and shown once to an admin.
-- Markdown subset has no raw HTML, tables, footnotes or server-side image
+- Markdown subset has no raw HTML, footnotes or server-side image
   resizing; media uploads are limited to 500 KB and use hex-encoded form data
   via `admin_media.js`.
 - Content import supports the SeedPress JSON export, WordPress WXR

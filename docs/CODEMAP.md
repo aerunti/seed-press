@@ -44,7 +44,8 @@
     (`cms_shared_page` for `/shared/cms/page/:id`).
   - Password reset email transport: `cms_send_reset_email` via vendored
     `smtp`/`tls`/`x509` (env `SEEDPRESS_SMTP_*`, PEM CA file).
-  - Safe Markdown subset renderer (`cms_markdown_html`), JSON-LD helpers,
+  - Safe Markdown subset renderer (`cms_markdown_html`, delegating to the
+    vendored seed-libs `markdown` package), JSON-LD helpers,
     analytics event append/dashboard, JSON export, JSON/WXR/Markdown import
     (`cms_import_json`, `cms_import_wxr`, `cms_import_markdown`,
     `cms_admin_import*`).

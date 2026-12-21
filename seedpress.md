@@ -160,10 +160,11 @@ tokens secret/short-lived. Login has persistent per-IP throttling.
    (B, I, H2, H3, paragraph, lists, quote, link, image, clear) that converts
    edited HTML to Markdown in hidden `textarea#body-input[name=body]`.
 2. Server stores Markdown in `body`/`excerpt`. Public pages call
-   `cms_markdown_html(body)`, which escapes literal text/labels and allows only
+   `cms_markdown_html(body)` (the vendored `markdown` package from seed-libs,
+   hard-break mode), which escapes literal text/labels and allows only
    `http://`, `https://`, `mailto:`, `/`, `#` URLs (no quotes/angle/space) and
    outputs headings, bold/italic, inline code, links/images, lists, quotes,
-   code fences, paragraphs; raw HTML never passes through.
+   pipe tables, code fences, paragraphs; raw HTML never passes through.
 3. Media: admin form posts urlencoded hex (`filedata`) built by
    `admin_media.js`; server decodes hex, validates magic bytes (PNG/JPEG/GIF/
    WebP/PDF; SVG/executables rejected), caps at 500 KB, stores random names in
@@ -334,7 +335,7 @@ delta/earlier runs documented in `docs/LOAD_TEST.md`).
 
 Additional locales beyond en/pt-BR/es, media post-processing/malware scan,
 external security audit and production validation. RSS feed,
-privacy/cookie/LGPD helpers and the PR-based theme marketplace are implemented. Markdown subset has no raw HTML, tables, footnotes or image
+privacy/cookie/LGPD helpers and the PR-based theme marketplace are implemented. Markdown subset has no raw HTML, footnotes or image
 resizing. SMTP reset delivery is wired via env (`SEEDPRESS_SMTP_*`, implicit
 TLS only, CA file) and verified end-to-end by `tools/smtp-test.sd`;
 `/admin/import` supports JSON/WXR/Markdown front matter; reset links remain
