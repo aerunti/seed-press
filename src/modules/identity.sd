@@ -17,6 +17,27 @@ pub fn auth_identity_module_register(ref registry: WebModuleRegistry,
       "POST", "/logout", "logout", "") {
     return false;
   }
+  // Locale-prefixed auth pages: the language switcher links here.
+  let auth_locales = List[string]();
+  push(ref auth_locales, "en");
+  push(ref auth_locales, "pt-br");
+  push(ref auth_locales, "es");
+  push(ref auth_locales, "zh-hans");
+  let i = 0;
+  while i < len(auth_locales) {
+    let p = "/" + auth_locales[i];
+    if !web_framework_registry_route_add(ref registry, "identity",
+        "GET", p + "/login", "login", "") ||
+       !web_framework_registry_route_add(ref registry, "identity",
+        "POST", p + "/login", "login.submit", "") ||
+       !web_framework_registry_route_add(ref registry, "identity",
+        "GET", p + "/login/2fa", "login.2fa", "") ||
+       !web_framework_registry_route_add(ref registry, "identity",
+        "POST", p + "/login/2fa", "login.2fa.submit", "") {
+      return false;
+    }
+    i = i + 1;
+  }
   if oidc.enabled &&
      (!web_framework_registry_route_add(ref registry, "identity",
         "GET", "/auth/oidc/start", "oidc.start", "") ||

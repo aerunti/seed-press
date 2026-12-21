@@ -4,7 +4,7 @@
     <h1>{{t_login_title}}</h1>
     <p class="muted">{{t_login_intro}}</p>
     {{#if error}}<p class="alert error">{{error}}</p>{{/if}}
-    <form class="auth-form" method="post" action="/login">
+    <form class="auth-form" method="post" action="{{auth_action}}">
       <input type="hidden" name="csrf" value="{{csrf}}">
       <label>{{t_login_email}}
         <input name="email" type="email" autocomplete="username" required placeholder="{{t_login_email_placeholder}}">
@@ -19,7 +19,7 @@
     <div class="divider"><span>{{t_or}}</span></div>
     <a class="btn ghost block" href="/auth/oidc/start">{{t_login_oidc}}</a>
     {{/if}}
-    <p class="auth-back"><a class="text-link" href="/forgot-password">{{t_forgot_title}}</a></p>
+    <p class="auth-back"><a class="text-link" href="{{forgot_url}}">{{t_forgot_title}}</a></p>
     <p class="auth-back"><a class="text-link" href="{{home_url}}">{{t_login_back}}</a></p>
   </div>
 </section>

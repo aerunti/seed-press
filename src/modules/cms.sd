@@ -330,6 +330,26 @@ pub fn cms_module_register(ref registry: WebModuleRegistry) -> bool {
       "/admin/import", "cms.admin.import.submit", "cms.write") {
     return false;
   }
+  let auth_locales = List[string]();
+  push(ref auth_locales, "en");
+  push(ref auth_locales, "pt-br");
+  push(ref auth_locales, "es");
+  push(ref auth_locales, "zh-hans");
+  let ai = 0;
+  while ai < len(auth_locales) {
+    let ap = "/" + auth_locales[ai];
+    if !web_framework_registry_route_add(ref registry, "cms", "GET",
+        ap + "/forgot-password", "cms.forgot", "") ||
+       !web_framework_registry_route_add(ref registry, "cms", "POST",
+        ap + "/forgot-password", "cms.forgot.submit", "") ||
+       !web_framework_registry_route_add(ref registry, "cms", "GET",
+        ap + "/reset-password", "cms.reset", "") ||
+       !web_framework_registry_route_add(ref registry, "cms", "POST",
+        ap + "/reset-password", "cms.reset.submit", "") {
+      return false;
+    }
+    ai = ai + 1;
+  }
   return true;
 }
 
@@ -794,6 +814,36 @@ fn cms_base_admin_context(conn: int, ref keys: List[string],
   let _ui = cms_ui_load(loc, ref keys, ref values);
   cms_set_ctx(ref keys, ref values, "cookie_notice_flag", "0");
   return true;
+}
+
+fn cms_auth_prefix(conn: int, path: string) -> string {
+  let locale = cms_path_locale(path);
+  if !cms_locale_valid(locale) { return ""; }
+  return cms_locale_prefix(locale, cms_default_locale(conn));
+}
+
+// Auth pages follow the locale prefix in the path when present, otherwise the
+// admin locale (the login form is the entrance to the admin panel).
+fn cms_auth_context(conn: int, path: string, ref keys: List[string],
+    ref values: List[string]) -> bool {
+  let locale = cms_path_locale(path);
+  if !cms_locale_valid(locale) { locale = cms_admin_locale(conn); }
+  if !cms_base_context_locale(conn, locale, path, ref keys, ref values) {
+    return false;
+  }
+  cms_set_ctx(ref keys, ref values, "cookie_notice_flag", "0");
+  return true;
+}
+
+fn cms_auth_paths(conn: int, path: string, ref keys: List[string],
+    ref values: List[string]) {
+  let prefix = cms_auth_prefix(conn, path);
+  cms_set_ctx(ref keys, ref values, "auth_action",
+      cms_prefix_path(cms_strip_locale(path), prefix));
+  cms_set_ctx(ref keys, ref values, "login_url",
+      cms_prefix_path("/login", prefix));
+  cms_set_ctx(ref keys, ref values, "forgot_url",
+      cms_prefix_path("/forgot-password", prefix));
 }
 
 fn cms_ui_lookup_key(locale: string, key: string) -> string {
@@ -2856,9 +2906,10 @@ fn cms_send_reset_email(to: string, link: string) -> string {
 
 fn cms_public_forgot(conn: int, context: WebRequestContext) -> CmsReply {
   let keys = List[string](); let values = List[string]();
-  if !cms_base_admin_context(conn, ref keys, ref values) {
+  if !cms_auth_context(conn, context.path, ref keys, ref values) {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
   }
+  cms_auth_paths(conn, context.path, ref keys, ref values);
   cms_set_ctx(ref keys, ref values, "sent", "0");
   cms_set_ctx(ref keys, ref values, "meta_title", cms_get_value(keys, values, "t_forgot_title") + " — " + cms_get_value(keys, values, "site_name"));
   cms_set_ctx(ref keys, ref values, "og_title", cms_get_value(keys, values, "meta_title"));
@@ -2911,9 +2962,10 @@ fn cms_public_forgot_submit(conn: int, context: WebRequestContext) -> CmsReply {
     }
   }
   let keys = List[string](); let values = List[string]();
-  if !cms_base_admin_context(conn, ref keys, ref values) {
+  if !cms_auth_context(conn, context.path, ref keys, ref values) {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
   }
+  cms_auth_paths(conn, context.path, ref keys, ref values);
   cms_set_ctx(ref keys, ref values, "sent", "1");
   cms_set_ctx(ref keys, ref values, "meta_title", cms_get_value(keys, values, "t_forgot_title") + " — " + cms_get_value(keys, values, "site_name"));
   cms_set_ctx(ref keys, ref values, "og_title", cms_get_value(keys, values, "meta_title"));
@@ -2937,10 +2989,11 @@ fn cms_public_reset(conn: int, context: WebRequestContext) -> CmsReply {
         "<h1>" + cms_default_text(conn, "reset_invalid") + "</h1>");
   }
   let keys = List[string](); let values = List[string]();
-  if !cms_base_admin_context(conn, ref keys, ref values) {
+  if !cms_auth_context(conn, context.path, ref keys, ref values) {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
         "Conteúdo indisponível");
   }
+  cms_auth_paths(conn, context.path, ref keys, ref values);
   cms_set_ctx(ref keys, ref values, "token", token);
   cms_set_ctx(ref keys, ref values, "error", "");
   cms_set_ctx(ref keys, ref values, "meta_title", cms_get_value(keys, values, "t_reset_title"));
@@ -2974,10 +3027,11 @@ fn cms_public_reset_submit(conn: int, context: WebRequestContext) -> CmsReply {
   }
   if len(password) < 12 || len(password) > 1024 || password != password2 {
     let keys = List[string](); let values = List[string]();
-    if !cms_base_admin_context(conn, ref keys, ref values) {
+    if !cms_auth_context(conn, context.path, ref keys, ref values) {
       return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
           "Conteúdo indisponível");
     }
+    cms_auth_paths(conn, context.path, ref keys, ref values);
     cms_set_ctx(ref keys, ref values, "token", token);
     cms_set_ctx(ref keys, ref values, "error", cms_get_value(keys, values, "t_reset_error"));
     cms_set_ctx(ref keys, ref values, "meta_title", cms_get_value(keys, values, "t_reset_title"));
@@ -3032,13 +3086,14 @@ fn cms_public_reset_submit(conn: int, context: WebRequestContext) -> CmsReply {
 }
 
 pub fn cms_login_page(conn: int, csrf: string, oidc_enabled: bool,
-    error_text: string) -> CmsReply {
+    error_text: string, path: string) -> CmsReply {
   let keys = List[string]();
   let values = List[string]();
-  if !cms_base_admin_context(conn, ref keys, ref values) {
+  if !cms_auth_context(conn, path, ref keys, ref values) {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
         "Conteúdo indisponível");
   }
+  cms_auth_paths(conn, path, ref keys, ref values);
   if error_text == "__invalid__" {
     error_text = cms_get_value(keys, values, "t_login_invalid");
   }
@@ -7953,11 +8008,13 @@ pub fn cms_2fa_challenge_verify(conn: int, token: string, code_raw: string,
   return 0;
 }
 
-pub fn cms_login_2fa_page(conn: int, token: string, error_code: string) -> CmsReply {
+pub fn cms_login_2fa_page(conn: int, token: string, error_code: string,
+    path: string) -> CmsReply {
   let keys = List[string](); let values = List[string]();
-  if !cms_base_admin_context(conn, ref keys, ref values) {
+  if !cms_auth_context(conn, path, ref keys, ref values) {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
   }
+  cms_auth_paths(conn, path, ref keys, ref values);
   let error_text = "";
   if error_code == "__invalid__" {
     error_text = cms_get_value(keys, values, "t_login_2fa_invalid");

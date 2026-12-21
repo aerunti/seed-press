@@ -4,11 +4,11 @@
     <h1>{{t_login_2fa_title}}</h1>
     <p class="muted">{{t_login_2fa_intro}}</p>
     {{#if error}}<p class="alert error">{{error}}</p>{{/if}}
-    <form class="auth-form" method="post" action="/login/2fa">
+    <form class="auth-form" method="post" action="{{auth_action}}">
       <input type="hidden" name="csrf" value="{{csrf}}">
       <label>{{t_login_2fa_code}} <input name="code" autocomplete="one-time-code" maxlength="24" required placeholder="123456 / ABCDE-12345"></label>
       <button class="btn block" type="submit">{{t_login_2fa_submit}}</button>
     </form>
-    <p class="auth-back"><a class="text-link" href="/login">{{t_login_2fa_back}}</a></p>
+    <p class="auth-back"><a class="text-link" href="{{login_url}}">{{t_login_2fa_back}}</a></p>
   </div>
 </section>

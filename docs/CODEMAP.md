@@ -67,8 +67,9 @@
   `/docs/:version[/:slug]` (+ `/pt-br`, `/es` variants, legacy `/docs/:slug`
   redirect), admin `/admin/docs` save/publish, theme-shell rendering through
   `cms_public_document_reply`.
-- `src/modules/identity.sd` — `/login` GET/POST, `/logout` POST, optional OIDC
-  routes when configured.
+- `src/modules/identity.sd` — `/login` GET/POST, `/logout` POST, locale-prefixed
+  auth pages (`/en|/pt-br|/es|/zh-hans/login`), optional OIDC routes when
+  configured.
 - `src/modules/operations.sd` — `/health/live`, `/health/ready`.
 - `src/analytics/` — vendored `seed-libs/analytics` package (raw log format,
   `analytics_append_event`, `analytics_rollup` retention compaction,
@@ -170,10 +171,11 @@
 | `GET /en`, `/en/blog`, `/en/blog/:slug`, `/en/pages/:slug`, `/en/search`, `/en/category/:slug`, `/en/tag/:slug` (and `/pt-br/...`) | same handlers with locale prefix | none |
 | `GET /media/:name`, `/style.css`, `/admin-editor.js`, `/admin-media.js`, `/admin-theme-upload.js`, `/ga4-init.js`, `/favicon.svg`, `/sitemap.xml`, `/robots.txt` | public assets | none |
 | `GET/POST /login`, `GET/POST /login/2fa`, `POST /logout` | identity (2FA challenge handled in `main.sd` + `cms_login_2fa_page`) | public / signed-in + CSRF |
-| `GET/POST /forgot-password` | request reset email (generic response) | public |
+| `GET/POST /en|/pt-br|/es|/zh-hans/login`, same for `/login/2fa` | identity with path locale (auth pages render in the path locale, else `admin_locale`) | public |
+| `GET/POST /forgot-password` (and locale prefixes) | request reset email (generic response) | public |
 | `GET/POST /contact`, `/en/contact`, `/pt-br/contact` | public contact form + CSRF/antispam (handled in `main.sd` with `cms_contact_*`) | public (CSRF cookie) |
 | `POST /blog/:slug/comments` (and `/en/...`, `/pt-br/...`) | public comment submit (handled in `main.sd` with `cms_comment_store`) | public (CSRF cookie) |
-| `GET/POST /reset-password` | one-time token reset | public (capability token) |
+| `GET/POST /reset-password` (and locale prefixes) | one-time token reset | public (capability token) |
 | `GET /library*`, `/library/:slug/read`, `/library/:slug/chapter/:chapter`, `/library/:slug/download/:asset` | library public catalog/item/read/chapter/download | none |
 | `POST /admin/content/uploads/init|part-url|part-complete|complete|abort`, `GET /admin/content/uploads/:key` | generic multipart upload control/status | `content.upload` |
 | `POST /admin/library/asset/attach`, `/admin/lms/asset/attach` | attach completed asset to library item / lesson | `library.manage` / `lms.admin` |
