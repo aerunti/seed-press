@@ -33,8 +33,11 @@ x86-64, PostgreSQL, loopback HTTP behind a TLS reverse proxy.
   bold/italic, inline code, links, images, lists, quotes, fenced code, pipe
   tables, paragraphs); raw HTML is never passed through and URLs use an
   allowlist.
-- **Media library**: PNG/JPEG/GIF/WebP/PDF up to 500 KB, magic-byte validation,
-  random stored names, `/media/:name` serving, alt text and post featured image.
+- **Media library**: PNG/JPEG/GIF/WebP/AVIF/PDF up to 500 KB, magic-byte
+  validation, random stored names, `/media/:name` serving, alt text and post
+  featured image. Raster uploads (PNG/JPEG/WebP) are re-encoded to AVIF when
+  `avifenc` (or `SEEDPRESS_AVIF_ENCODER`) is available and the result is valid
+  and smaller; GIF (animation), PDF and AVIF uploads are stored as-is.
   Storage is local `data/media` by default (`MEDIA_DIR` override) or
   S3-compatible object storage with `SEEDPRESS_MEDIA_STORAGE=s3` and the
   `SEEDPRESS_S3_*` environment variables (AWS S3/MinIO; vendored pure-Seed

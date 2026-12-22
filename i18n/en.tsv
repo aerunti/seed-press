@@ -400,7 +400,7 @@ admin_err_051	Invalid slug
 admin_err_052	Invalid status.
 admin_err_053	Local theme not found
 admin_err_054	Invalid theme or action
-admin_err_055	File type not allowed (use PNG, JPEG, GIF, WebP or PDF).
+admin_err_055	File type not allowed (use PNG, JPEG, GIF, WebP, AVIF or PDF).
 admin_err_056	Invalid type
 admin_err_057	Use /admin/security with a current code to change your own 2FA.
 admin_err_058	User created, but role assignment failed.

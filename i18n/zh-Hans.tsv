@@ -400,7 +400,7 @@ admin_err_051	别名无效
 admin_err_052	状态无效。
 admin_err_053	未找到本地主题
 admin_err_054	主题或操作无效
-admin_err_055	不允许的文件类型（请使用 PNG、JPEG、GIF、WebP 或 PDF）。
+admin_err_055	不允许的文件类型（请使用 PNG、JPEG、GIF、WebP、AVIF 或 PDF）。
 admin_err_056	类型无效
 admin_err_057	请使用 /admin/security 并提供当前验证码来更改您自己的 2FA。
 admin_err_058	用户已创建，但角色分配失败。

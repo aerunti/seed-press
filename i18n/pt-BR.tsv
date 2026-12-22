@@ -400,7 +400,7 @@ admin_err_051	Slug inválido
 admin_err_052	Status inválido.
 admin_err_053	Tema local não encontrado
 admin_err_054	Tema ou ação inválidos
-admin_err_055	Tipo de arquivo não permitido (use PNG, JPEG, GIF, WebP ou PDF).
+admin_err_055	Tipo de arquivo não permitido (use PNG, JPEG, GIF, WebP, AVIF ou PDF).
 admin_err_056	Tipo inválido
 admin_err_057	Use /admin/security com um código atual para alterar seu próprio 2FA.
 admin_err_058	Usuário criado, mas falhou atribuir papel.

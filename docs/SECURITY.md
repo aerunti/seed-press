@@ -63,13 +63,20 @@ state.
 
 Implemented and reviewed together with the 0.2 P0 features:
 
-- **Media upload/serve**: only PNG/JPEG/GIF/WebP/PDF signatures are accepted
-  (magic bytes checked before writing; SVG/executables rejected), 500 KB cap,
-  random server-generated stored names, display filename sanitized to ASCII,
-  files served by DB lookup at `/media/:name` with stored MIME + `nosniff`,
-  CSP `img-src 'self' data:`, no path/traversal parameter. Uploads are
-  CSRF-protected and require `cms.write`; the browser sends hex form data via
-  `admin_media.js` (no raw binary in a Seed UTF-8-validated string).
+- **Media upload/serve**: only PNG/JPEG/GIF/WebP/AVIF/PDF signatures are
+  accepted (magic bytes checked before writing; SVG/executables rejected),
+  500 KB cap, random server-generated stored names, display filename
+  sanitized to ASCII, files served by DB lookup at `/media/:name` with stored
+  MIME + `nosniff`, CSP `img-src 'self' data:`, no path/traversal parameter.
+  Uploads are CSRF-protected and require `cms.write`; the browser sends hex
+  form data via `admin_media.js` (no raw binary in a Seed UTF-8-validated
+  string). PNG/JPEG/WebP uploads are re-encoded to AVIF by an external
+  `avifenc` (or `SEEDPRESS_AVIF_ENCODER`) subprocess running as the sandboxed
+  service user: the encoder only ever sees a temporary copy of an
+  already-validated image, its exit status is checked, and its output is
+  accepted only after an AVIF magic-byte check and a size comparison; any
+  failure keeps the original file. The temporary input/output files use a
+  random token name and are removed on every path.
 - **Users/RBAC**: `/admin/users` requires new `cms.users` permission (admin
   only; editor gets 403). Self-deactivation and removing/deactivating the last
   active admin are refused. Passwords 12..1024 bytes; sessions can be revoked

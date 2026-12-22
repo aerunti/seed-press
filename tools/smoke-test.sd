@@ -1323,8 +1323,57 @@ fn main() {
   let stored = sql("select stored_name from seedpress_media order by id desc limit 1");
   if len(stored) == 0 { fail("media not stored"); }
   expect_get("200", G_BASE + "/media/" + stored, "", "GET stored media");
-  if run_status_simple("cmp", "-s", body_path(), pixel_path) != 0 {
-    fail("served media differs");
+  // The server re-encodes raster uploads to AVIF when avifenc is on its PATH
+  // and the result is smaller; either outcome must keep name/mime/bytes
+  // consistent.
+  let stored_mime = sql("select mime from seedpress_media order by id desc limit 1");
+  if stored_mime == "image/avif" {
+    if stored[len(stored) - 5..len(stored)] != ".avif" {
+      fail("avif media keeps a non-avif name: " + stored);
+    }
+    if run_status_simple("cmp", "-s", body_path(), pixel_path) == 0 {
+      fail("avif media served identical to the png");
+    }
+  } else {
+    if stored_mime != "image/png" { fail("unexpected media mime: " + stored_mime); }
+    if run_status_simple("cmp", "-s", body_path(), pixel_path) != 0 {
+      fail("served media differs");
+    }
+  }
+  // A direct AVIF upload is stored as-is (no re-encoding).
+  if len(proc_which("avifenc")) > 0 {
+    // A valid 8x8 PNG: the tiny pixel fixture above is not a well-formed
+    // PNG for libpng, and avifenc decodes its input strictly.
+    let avif_src_b64 = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAbElEQVR4nBXNQRUAUQhCUaMYhShGeVGIQhSizB+XXA7ODDtouIHBQ4YOM8suWm5h8ZKl+0CskDiBsIioHhx76LiDw0eO3oN/4FVf+J8h0PduzBqZ8x/bxNQPwgaFy192SGgelC0q13/CJaXlA8Z7WAGfV950AAAAAElFTkSuQmCC";
+    let avif_src = buffer(len(avif_src_b64));
+    let avif_src_n = 0;
+    if !text_b64_decode(avif_src_b64, ref avif_src, ref avif_src_n) {
+      fail("avif fixture base64 decode");
+    }
+    let avif_src_path = G_WORK + "/valid.png";
+    write_file(avif_src_path, avif_src[0..avif_src_n]);
+    let avif_path = G_WORK + "/pixel.avif";
+    let enc_args = List[string]();
+    push(ref enc_args, "avifenc");
+    push(ref enc_args, avif_src_path);
+    push(ref enc_args, avif_path);
+    if run_status(enc_args) != 0 { fail("avifenc fixture"); }
+    let avif_bytes = read_file(avif_path);
+    let avif_hex = text_hex_encode_string(bytes(avif_bytes));
+    let f_avif = List[string]();
+    pf(ref f_avif, "csrf", csrf);
+    pf(ref f_avif, "filename", "pixel.avif");
+    pf(ref f_avif, "alt", "Pixel avif");
+    pf(ref f_avif, "filedata", avif_hex);
+    expect_post("303", G_BASE + "/admin/media", f_avif, admin_jar, "",
+        "upload avif media");
+    let avif_stored = sql("select stored_name from seedpress_media order by id desc limit 1");
+    let avif_mime = sql("select mime from seedpress_media order by id desc limit 1");
+    if avif_mime != "image/avif" || avif_stored[len(avif_stored) - 5..len(avif_stored)] != ".avif" {
+      fail("avif upload was not stored as avif");
+    }
+    // Later checks use the newest media row for both id and stored name.
+    stored = avif_stored;
   }
   let bad_hex = text_hex_encode_string(bytes("MZ test"));
   let f_bad = List[string]();

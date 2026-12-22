@@ -17,7 +17,8 @@
   `MEDIA_DIR` default, S3-compatible SigV4 backend via vendored `src/s3`
   (`SEEDPRESS_MEDIA_STORAGE=s3`, `SEEDPRESS_S3_*` env), object get/put/delete
   and backup/restore helpers. CMS upload/serve/delete use this instead of
-  direct filesystem paths.
+  direct filesystem paths. `cms.sd` also sniffs AVIF and re-encodes raster
+  uploads through the optional `avifenc` subprocess before storing them.
 - `src/modules/dns.sd` — optional DNS module: dns-auth control API client
   (`SEEDPRESS_DNS_CONTROL_*` env), `dns` migrations (`dns-zones-metadata` v1:
   `seedpress_dns_zones` metadata + role permission grants), `/app/dns` UI and

@@ -277,7 +277,9 @@ Implemented deviations/details from the target above:
 - Media upload uses urlencoded hex form data (`filedata`) submitted by
   `templates/admin_media.js` so binary content never enters Seed's
   UTF-8-validated string slices; the server decodes hex into bytes, validates
-  magic bytes (PNG/JPEG/GIF/WebP/PDF), caps at 500 KB, stores random names
+  magic bytes (PNG/JPEG/GIF/WebP/AVIF/PDF; raster images are re-encoded to
+  AVIF by `avifenc`/`SEEDPRESS_AVIF_ENCODER` when it is available and the
+  result is valid and smaller), caps at 500 KB, stores random names
   under `MEDIA_DIR` (default `data/media`) and serves via `/media/:name`.
   Featured image selection exists on posts (`featured_media_id`).
 - Slugs/taxonomies: categories/tags are managed at `/admin/taxonomies` and

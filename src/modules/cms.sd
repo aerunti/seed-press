@@ -5291,6 +5291,11 @@ fn cms_sniff_media_hex(hex: string, ref mime: string, ref ext: string) -> bool {
      hex[16..24] == "57454250" {
     mime = "image/webp"; ext = "webp"; return true;
   }
+  // AVIF is ISO-BMFF: size, "ftyp", then the major brand.
+  if len(hex) >= 24 && hex[8..16] == "66747970" &&
+     (hex[16..24] == "61766966" || hex[16..24] == "61766973") {
+    mime = "image/avif"; ext = "avif"; return true;
+  }
   if cms_starts_with(hex, "255044462d") {
     mime = "application/pdf"; ext = "pdf"; return true;
   }
@@ -5350,6 +5355,67 @@ fn cms_admin_media(conn: int, csrf: string, error_text: string) -> CmsReply {
   return cms_reply(status, reason, "text/html; charset=utf-8", html);
 }
 
+// True when `data` starts with an AVIF signature (ftyp + avif/avis brand).
+fn cms_bytes_are_avif(data: bytes) -> bool {
+  if len(data) < 12 { return false; }
+  if data[4] != 102 || data[5] != 116 || data[6] != 121 || data[7] != 112 {
+    return false;                                 // "ftyp"
+  }
+  if data[8] != 97 || data[9] != 118 || data[10] != 105 { return false; } // "avi"
+  return data[11] == 102 || data[11] == 115;       // "f" or "s"
+}
+
+// Encodes an uploaded raster image to AVIF with SEEDPRESS_AVIF_ENCODER
+// (default `avifenc`) and returns the encoded bytes as text, or "" when the
+// encoder is missing or failed, the result is not a valid AVIF, or it is not
+// smaller than the original. The caller then keeps the original upload.
+fn cms_avif_encode(data: bytes, ext: string) -> string {
+  let tool = env("SEEDPRESS_AVIF_ENCODER");
+  if len(tool) == 0 { tool = "avifenc"; }
+  let token = "";
+  match web_auth_token_new() {
+    Result.Ok(value) => { token = value; }
+    Result.Err(error) => { return ""; }
+  }
+  let in_path = "/tmp/seedpress-avif-" + token + "." + ext;
+  let out_path = "/tmp/seedpress-avif-" + token + ".avif";
+  match try_open(in_path, "w") {
+    Result.Ok(handle) => {
+      let written = write(handle, data);
+      let _closed = try_close(handle);
+      if written != len(data) {
+        let _rm = remove(in_path);
+        return "";
+      }
+    }
+    Result.Err(error) => { return ""; }
+  }
+  let argv = List[string]();
+  push(ref argv, tool);
+  push(ref argv, "--speed"); push(ref argv, "6");
+  push(ref argv, "-q"); push(ref argv, "60");
+  push(ref argv, in_path);
+  push(ref argv, out_path);
+  let _captured = process_capture2(argv, "", 65536);
+  let status = process_status();
+  let _rm_in = remove(in_path);
+  if status != 0 {
+    let _rm_out = remove(out_path);
+    return "";
+  }
+  let encoded = "";
+  match try_read_file(out_path) {
+    Result.Ok(text) => { encoded = text; }
+    Result.Err(error) => { encoded = ""; }
+  }
+  let _rm_out = remove(out_path);
+  if len(encoded) == 0 { return ""; }
+  let encoded_bytes = bytes(encoded);
+  if !cms_bytes_are_avif(encoded_bytes) { return ""; }
+  if len(encoded_bytes) >= len(data) { return ""; }
+  return encoded;
+}
+
 fn cms_admin_media_upload(context: WebRequestContext, conn: int,
     have_csrf: bool, csrf: string, csrf_hash: string) -> CmsReply {
   let form = context.request.body;
@@ -5407,20 +5473,35 @@ fn cms_admin_media_upload(context: WebRequestContext, conn: int,
     Result.Ok(value) => { token = value; }
     Result.Err(error) => { return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_filename")); }
   }
-  let stored = "m" + token[0..24] + "." + ext;
   let out = buffer(bytes_count);
   let decoded = 0;
   if !text_hex_decode(norm, ref out, ref decoded) || decoded != bytes_count {
     return cms_admin_media(conn, csrf, cms_admin_t(conn, "admin_err_003"));
   }
+  // Raster images become AVIF when the encoder is available and the result
+  // is valid and smaller; GIF (animation), PDF and AVIF itself stay as-is.
+  let final_mime = mime;
+  let final_ext = ext;
+  let payload = out;
+  let payload_bytes = bytes_count;
+  if mime == "image/png" || mime == "image/jpeg" || mime == "image/webp" {
+    let avif_text = cms_avif_encode(out, ext);
+    if len(avif_text) > 0 {
+      final_mime = "image/avif";
+      final_ext = "avif";
+      payload = bytes(avif_text);
+      payload_bytes = len(payload);
+    }
+  }
+  let stored = "m" + token[0..24] + "." + final_ext;
   let store_err = "";
-  if !media_storage_put(stored, out, mime, ref store_err) {
+  if !media_storage_put(stored, payload, final_mime, ref store_err) {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_022"));
   }
   let now = time_now_seconds();
   let params = List[DbValue]();
   push(ref params, db_text(safe)); push(ref params, db_text(stored));
-  push(ref params, db_text(mime)); push(ref params, db_int(bytes_count));
+  push(ref params, db_text(final_mime)); push(ref params, db_int(payload_bytes));
   push(ref params, db_text(alt)); push(ref params, db_int(context.user_id));
   push(ref params, db_int(now));
   let result = pgf_run(conn,
