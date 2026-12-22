@@ -318,6 +318,14 @@
       "path": "src/tls",
       "version": "0.1.0"
     },
+    "valkey": {
+      "files": {
+        "src/valkey.sd": "7980fd5d31c11e633fe48cd4cee856a73853b235fbd6f0c8caf87beb9cd847d6",
+        "tests/valkey_test.sd": "8fd2fef235d1a9b09911876aceed23e9c304ba6548c5ed4be303c187ac2a52d1"
+      },
+      "path": "src/valkey",
+      "version": "0.1.0"
+    },
     "web_auth": {
       "files": {
         "examples/auth_flow.sd": "f4a84aadc651aefa2dc33a3029931a43d2df197a67090f28fdd171714e64e620",
@@ -326,7 +334,8 @@
         "src/web_auth_persist.sd": "844d69a8694eea85fdadcc9e338984a068d844c4f11f47f681a2b9c646df0f1a",
         "src/web_auth_postgres.sd": "a33ff7ba5a82a2dee9d85da41da9495ab27b48394fd380d776026bc89f734e87",
         "src/web_auth_postgres_core.sd": "304aa0e0af99893bd2affbd91a3563e40ee9d505659d1dd7afbec039034ec712",
-        "src/web_auth_postgres_libpq.sd": "61488077b43776fcdd97293d7507d35555a2bdb0445ea34cf537e487b1c79d9a",
+        "src/web_auth_postgres_libpq.sd": "5294b2dbb72627113d00861885e033b42948d21a523f27f574a04580de176071",
+        "src/web_auth_valkey.sd": "a9dcedf8f4b94d212c7493a2401f1c4610a88bcc384eecdcb2d9b440c3ee9c55",
         "tests/pg_integration.sd": "fe7f6ec001ff5356527d15a238bcc9ba9eb1ad13bcdb5a64f535941fee481178",
         "tests/pg_jwks_native_test.sd": "7a806781a730915dd92c2ec2f700a95f70abfa3be694c036a3ffc90360ef6317",
         "tests/run-postgres-integration.sd": "faed2eb4f6ebf8a2a09c12d179a42eee1ed96aeed260e893d935b7303858baae",

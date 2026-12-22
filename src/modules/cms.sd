@@ -78,6 +78,17 @@ fn cms_ensure(ref keys: List[string], ref values: List[string], key: string, fal
 
 // ---- schema and RBAC -------------------------------------------------------
 
+// Revokes every live session of a user in the active backend (Valkey when
+// `vk_on`, PostgreSQL otherwise).
+fn cms_revoke_user_sessions(ref vk: file, vk_on: bool, conn: int, user_id: int)
+    -> Result[int, string] {
+  if vk_on {
+    return web_auth_valkey_sessions_revoke_user(ref vk, user_id);
+  }
+  return web_auth_postgres_libpq_sessions_revoke_user(conn, user_id,
+      time_now_seconds());
+}
+
 pub fn cms_module_register(ref registry: WebModuleRegistry) -> bool {
   let dependencies = List[string]();
   push(ref dependencies, "identity");
@@ -3055,7 +3066,8 @@ fn cms_public_reset(conn: int, context: WebRequestContext) -> CmsReply {
   return cms_reply(200, "OK", "text/html; charset=utf-8", html);
 }
 
-fn cms_public_reset_submit(conn: int, context: WebRequestContext) -> CmsReply {
+fn cms_public_reset_submit(conn: int, context: WebRequestContext,
+    ref vk: file, vk_on: bool) -> CmsReply {
   let form = context.request.body;
   let token = ""; let password = ""; let password2 = "";
   if cms_form_value(form, "token", ref token) != 1 ||
@@ -3119,12 +3131,10 @@ fn cms_public_reset_submit(conn: int, context: WebRequestContext) -> CmsReply {
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
         "Não foi possível concluir a redefinição");
   }
-  let revoke = List[DbValue]();
-  push(ref revoke, db_int(user_id));
-  push(ref revoke, db_int(now));
-  let _rev = pgf_run(conn,
-      "UPDATE seedweb_sessions SET revoked_at = $2 WHERE user_id = $1 AND revoked_at IS NULL",
-      revoke);
+  match cms_revoke_user_sessions(ref vk, vk_on, conn, user_id) {
+    Result.Ok(n) => { }
+    Result.Err(error) => { }
+  }
   let _audit = cms_audit(conn, user_id, "password_reset", "user", user_id, "");
   return cms_reply_redirect(303, "See Other", "/login");
 }
@@ -5811,7 +5821,8 @@ fn cms_admin_users(conn: int, csrf: string) -> CmsReply {
 }
 
 fn cms_admin_users_save(context: WebRequestContext, conn: int,
-    have_csrf: bool, csrf: string, csrf_hash: string) -> CmsReply {
+    have_csrf: bool, csrf: string, csrf_hash: string, ref vk: file,
+    vk_on: bool) -> CmsReply {
   let form = context.request.body;
   let submitted = ""; let action = "";
   if !cms_required_field(form, "csrf", ref submitted) ||
@@ -5899,15 +5910,21 @@ fn cms_admin_users_save(context: WebRequestContext, conn: int,
       Result.Ok(done) => { }
       Result.Err(error) => { return cms_admin_users_page(conn, csrf, cms_admin_t(conn, "admin_err_status_update"), "", ""); }
     }
+    if !active {
+      match cms_revoke_user_sessions(ref vk, vk_on, conn, id) {
+        Result.Ok(n) => { }
+        Result.Err(error) => { return cms_admin_users_page(conn, csrf, cms_admin_t(conn, "admin_err_status_update"), "", ""); }
+      }
+    }
     let _a = cms_audit(conn, context.user_id, "user.status", "user", id, active_raw);
     return cms_redirect("/admin/users");
   }
   if action == "sessions" {
-    let p = List[DbValue](); push(ref p, db_int(id)); push(ref p, db_int(now));
-    let r = pgf_run(conn,
-        "UPDATE seedweb_sessions SET revoked_at = $2 WHERE user_id = $1 AND revoked_at IS NULL", p);
-    if !db_result_ok(ref r) {
-      return cms_admin_users_page(conn, csrf, cms_admin_t(conn, "admin_err_021"), "", "");
+    match cms_revoke_user_sessions(ref vk, vk_on, conn, id) {
+      Result.Ok(n) => { }
+      Result.Err(error) => {
+        return cms_admin_users_page(conn, csrf, cms_admin_t(conn, "admin_err_021"), "", "");
+      }
     }
     let _a = cms_audit(conn, context.user_id, "user.sessions", "user", id, "");
     return cms_redirect("/admin/users");
@@ -8903,7 +8920,8 @@ fn cms_shared_page(conn: int, context: WebRequestContext,
 
 pub fn cms_handle(handler: string, context: WebRequestContext, conn: int,
     signed_in: bool, have_csrf: bool, csrf: string,
-    csrf_hash: string, active_tenant_id: int) -> CmsReply {
+    csrf_hash: string, active_tenant_id: int, ref vk: file, vk_on: bool)
+    -> CmsReply {
   if handler == "cms.home" { return cms_public_home(conn, context); }
   if handler == "cms.blog" { return cms_public_blog(conn, context); }
   if handler == "cms.css" { return cms_public_css(conn); }
@@ -8922,7 +8940,9 @@ pub fn cms_handle(handler: string, context: WebRequestContext, conn: int,
   if handler == "cms.reset" { return cms_public_reset(conn, context); }
   if handler == "cms.forgot" { return cms_public_forgot(conn, context); }
   if handler == "cms.forgot.submit" { return cms_public_forgot_submit(conn, context); }
-  if handler == "cms.reset.submit" { return cms_public_reset_submit(conn, context); }
+  if handler == "cms.reset.submit" {
+    return cms_public_reset_submit(conn, context, ref vk, vk_on);
+  }
   if handler == "cms.post" {
     let slug = web_framework_request_parameter(context, "slug");
     return cms_public_post(conn, context, slug);
@@ -9024,7 +9044,8 @@ pub fn cms_handle(handler: string, context: WebRequestContext, conn: int,
   }
   if handler == "cms.admin.users" { return cms_admin_users(conn, csrf); }
   if handler == "cms.admin.users.save" {
-    return cms_admin_users_save(context, conn, have_csrf, csrf, csrf_hash);
+    return cms_admin_users_save(context, conn, have_csrf, csrf, csrf_hash,
+        ref vk, vk_on);
   }
   if handler == "cms.admin.analytics" {
     return cms_admin_analytics(conn, context, csrf, "", active_tenant_id);

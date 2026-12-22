@@ -3,6 +3,8 @@ import "seed_web.sd";
 import "http/src/http.sd";
 import "postgres/src/postgres_ffi.sd";
 import "web_auth/src/web_auth_postgres_libpq.sd";
+import "web_auth/src/web_auth_valkey.sd";
+import "valkey/src/valkey.sd";
 import "datetime/src/datetime.sd";
 import "net/src/net.sd";
 import "web_template/src/web_template.sd";
@@ -18,6 +20,133 @@ import "modules/lms.sd";
 import "modules/docs.sd";
 import "modules/plugins.sd";
 const AUTH_TTL = 28800;
+
+// ---- session backend ------------------------------------------------------
+// Valkey is the default store; PostgreSQL remains the fallback when the
+// connection cannot be opened, so a valkey outage never takes the site down.
+// The socket is opened per request worker and never shared between tasks.
+
+// Fills a 4-byte IPv4 literal from SEEDPRESS_VALKEY_ADDR (the only form
+// net_connect takes). False when the value is not a valid dotted quad.
+fn sess_valkey_host(ref address: bytes) -> bool {
+  let raw = env("SEEDPRESS_VALKEY_ADDR");
+  if len(raw) == 0 { raw = "127.0.0.1:6379"; }
+  let colon = 0 - 1;
+  let i = 0;
+  while i < len(raw) { if byte_at(raw, i) == 58 { colon = i; } i = i + 1; }
+  if colon <= 0 || len(address) != 4 { return false; }
+  let host = raw[0..colon];
+  let count = 0;
+  let value = 0;
+  let digits = 0;
+  i = 0;
+  while i <= len(host) {
+    if i == len(host) || byte_at(host, i) == 46 {
+      if digits == 0 || value > 255 || count >= 4 { return false; }
+      address[count] = value;
+      count = count + 1;
+      value = 0;
+      digits = 0;
+    } else {
+      let c = byte_at(host, i);
+      if c < 48 || c > 57 { return false; }
+      value = value * 10 + (c - 48);
+      digits = digits + 1;
+    }
+    i = i + 1;
+  }
+  return count == 4;
+}
+
+fn sess_valkey_port() -> int {
+  let raw = env("SEEDPRESS_VALKEY_ADDR");
+  if len(raw) == 0 { raw = "127.0.0.1:6379"; }
+  let colon = 0 - 1;
+  let i = 0;
+  while i < len(raw) { if byte_at(raw, i) == 58 { colon = i; } i = i + 1; }
+  if colon <= 0 || colon + 1 >= len(raw) { return 0 - 1; }
+  match text_to_int(raw[colon + 1..len(raw)]) {
+    Option.Some(v) => {
+      if v < 1 || v > 65535 { return 0 - 1; }
+      return v;
+    }
+    Option.None => { return 0 - 1; }
+  }
+  return 0 - 1;
+}
+
+fn sess_create(ref vk: file, vk_on: bool, db: int, user_id: int,
+    session: string, csrf: string) -> Result[int, string] {
+  if vk_on {
+    return web_auth_valkey_session_create(ref vk, user_id, session, csrf,
+        time_now_seconds(), AUTH_TTL);
+  }
+  return web_auth_postgres_libpq_session_create(db, user_id, session, csrf,
+      time_now_seconds(), AUTH_TTL);
+}
+
+fn sess_lookup(ref vk: file, vk_on: bool, db: int, token: string,
+    ref user_id: int, ref csrf_hash: string, ref expires_at: int)
+    -> Result[bool, string] {
+  if vk_on {
+    return web_auth_valkey_session_lookup(ref vk, token, time_now_seconds(),
+        ref user_id, ref csrf_hash, ref expires_at);
+  }
+  return web_auth_postgres_libpq_session_lookup(db, token, time_now_seconds(),
+      ref user_id, ref csrf_hash, ref expires_at);
+}
+
+fn sess_revoke(ref vk: file, vk_on: bool, db: int, token: string)
+    -> Result[bool, string] {
+  if vk_on {
+    return web_auth_valkey_session_revoke(ref vk, token, time_now_seconds());
+  }
+  return web_auth_postgres_libpq_session_revoke(db, token, time_now_seconds());
+}
+
+fn sess_revoke_user(ref vk: file, vk_on: bool, db: int, user_id: int)
+    -> Result[int, string] {
+  if vk_on {
+    return web_auth_valkey_sessions_revoke_user(ref vk, user_id);
+  }
+  return web_auth_postgres_libpq_sessions_revoke_user(db, user_id,
+      time_now_seconds());
+}
+
+// Opens the session backend for one request worker and runs the request.
+// A Valkey failure falls back to PostgreSQL sessions; the site keeps serving.
+fn handle_with_sessions(db: int, secure: bool, trusted_proxy: string,
+    socket: file, request: HttpRequest, registry: WebModuleRegistry,
+    oidc: WebAuthOidcConfig, write_timeout_ms: int, geo: GeoIp) {
+  if env("SEEDPRESS_SESSION_BACKEND") == "postgres" {
+    let none = open("/dev/null", "r");
+    handle(db, secure, trusted_proxy, socket, request, registry, oidc,
+        write_timeout_ms, geo, ref none, false);
+    return;
+  }
+  let address = buffer(4);
+  let port = sess_valkey_port();
+  if port < 0 || !sess_valkey_host(ref address) {
+    print("session: invalid SEEDPRESS_VALKEY_ADDR; using postgres");
+    let none2 = open("/dev/null", "r");
+    handle(db, secure, trusted_proxy, socket, request, registry, oidc,
+        write_timeout_ms, geo, ref none2, false);
+    return;
+  }
+  let password = env("SEEDPRESS_VALKEY_PASSWORD");
+  match valkey_open(address, port, password, 3000) {
+    Result.Ok(vk) => {
+      handle(db, secure, trusted_proxy, socket, request, registry, oidc,
+          write_timeout_ms, geo, ref vk, true);
+    }
+    Result.Err(error) => {
+      print("session: valkey unavailable (" + error + "); using postgres");
+      let none3 = open("/dev/null", "r");
+      handle(db, secure, trusted_proxy, socket, request, registry, oidc,
+          write_timeout_ms, geo, ref none3, false);
+    }
+  }
+}
 const AUTH_SERVER_MAX_WORKERS = 32;
 fn field(form: string, name: string, ref value: string) -> bool {
   return http_form_value_unique(form, name, ref value) == 1;
@@ -318,7 +447,7 @@ fn oidc_tenant_matches(actual: string, expected: string) -> bool {
 
 fn oidc_callback(db: int, request: HttpRequest, secure: bool,
     config: WebAuthOidcConfig, ref status: int, ref reason: string,
-    ref headers: List[string], ref body: string) {
+    ref headers: List[string], ref body: string, ref vk: file, vk_on: bool) {
   let query = http_target_query(request.target);
   let state = ""; let code = ""; let provider_error = "";
   let state_count = http_query_value_unique(query, "state", ref state);
@@ -427,8 +556,7 @@ fn oidc_callback(db: int, request: HttpRequest, secure: bool,
     status = 500; reason = "Internal Server Error"; body = "Session error";
     return;
   }
-  match web_auth_postgres_libpq_session_create(db, user_id, session, csrf,
-      now, AUTH_TTL) {
+  match sess_create(ref vk, vk_on, db, user_id, session, csrf) {
     Result.Ok(expiry_value) => { }
     Result.Err(error) => {
       status = 500; reason = "Internal Server Error"; body = "Session error";
@@ -491,13 +619,12 @@ fn auth_server_contact_page(db: int, context: WebRequestContext,
 
 fn auth_server_start_session(db: int, user_id: int, secure: bool,
     ref headers: List[string], ref status: int, ref reason: string,
-    ref content_type: string, ref body: string) {
+    ref content_type: string, ref body: string, ref vk: file, vk_on: bool) {
   let new_session = ""; let new_csrf = "";
   if !make_token(ref new_session) || !make_token(ref new_csrf) {
     status = 500; reason = "Internal Server Error"; body = "Auth error"; return;
   }
-  match web_auth_postgres_libpq_session_create(db, user_id, new_session,
-      new_csrf, time_now_seconds(), AUTH_TTL) {
+  match sess_create(ref vk, vk_on, db, user_id, new_session, new_csrf) {
     Result.Ok(expiry_value) => {
       match web_auth_session_cookie(new_session, AUTH_TTL, secure) {
         Result.Ok(cookie_value) => {
@@ -517,7 +644,7 @@ fn auth_server_start_session(db: int, user_id: int, secure: bool,
 fn handle(db: int, secure: bool, trusted_proxy: string,
     socket: file, request: HttpRequest,
     registry: WebModuleRegistry, oidc: WebAuthOidcConfig,
-    write_timeout_ms: int, geo: GeoIp) {
+    write_timeout_ms: int, geo: GeoIp, ref vk: file, vk_on: bool) {
   let request_id = "";
   match web_auth_token_new() {
     Result.Ok(value) => { request_id = value; }
@@ -547,7 +674,7 @@ fn handle(db: int, secure: bool, trusted_proxy: string,
     let health_ready = request.method == "GET" && request_path == "/health/ready";
     let signed_in = false; let user_id = 0; let csrf_hash = ""; let expiry = 0;
     if have_session && !health_live && !health_ready {
-      match web_auth_postgres_libpq_session_lookup(db, session, time_now_seconds(), ref user_id, ref csrf_hash, ref expiry) {
+      match sess_lookup(ref vk, vk_on, db, session, ref user_id, ref csrf_hash, ref expiry) {
         Result.Ok(ok) => { signed_in = ok; }
         Result.Err(error) => { signed_in = false; }
       }
@@ -649,7 +776,7 @@ fn handle(db: int, secure: bool, trusted_proxy: string,
       let handler = context.handler;
       if cms_handler_known(handler) {
         let cms_result = cms_handle(handler, context, db, signed_in,
-            have_csrf, csrf, csrf_hash, tenant_id);
+            have_csrf, csrf, csrf_hash, tenant_id, ref vk, vk_on);
         status = cms_result.status; reason = cms_result.reason;
         content_type = cms_result.content_type; body = cms_result.body;
         if cms_result.redirect != "" {
@@ -887,7 +1014,7 @@ fn handle(db: int, secure: bool, trusted_proxy: string,
       } else if handler == "oidc.callback" {
         if oidc.enabled {
           oidc_callback(db, request, secure, oidc, ref status, ref reason,
-              ref headers, ref body);
+              ref headers, ref body, ref vk, vk_on);
         } else {
           status = 404; reason = "Not Found"; body = "Not found";
         }
@@ -967,7 +1094,8 @@ fn handle(db: int, secure: bool, trusted_proxy: string,
                 }
               } else {
                 auth_server_start_session(db, id, secure, ref headers,
-                    ref status, ref reason, ref content_type, ref body);
+                    ref status, ref reason, ref content_type, ref body, ref vk,
+                    vk_on);
               }
             }
           }
@@ -1010,7 +1138,8 @@ fn handle(db: int, secure: bool, trusted_proxy: string,
           if rc == 0 {
             clear_cookie(ref headers, "seedweb_2fa", secure);
             auth_server_start_session(db, verified_user, secure, ref headers,
-                ref status, ref reason, ref content_type, ref body);
+                ref status, ref reason, ref content_type, ref body, ref vk,
+                vk_on);
           } else if rc == 1 {
             clear_cookie(ref headers, "seedweb_2fa", secure);
             status = 303; reason = "See Other";
@@ -1030,7 +1159,7 @@ fn handle(db: int, secure: bool, trusted_proxy: string,
            !web_auth_postgres_libpq_csrf_valid(csrf_hash, submitted) {
           status = 403; reason = "Forbidden"; body = "Invalid request";
         } else {
-          match web_auth_postgres_libpq_session_revoke(db, session, time_now_seconds()) {
+          match sess_revoke(ref vk, vk_on, db, session) {
             Result.Ok(ok) => {
               clear_cookie(ref headers, "seedweb_session", secure);
               clear_cookie(ref headers, "seedweb_csrf", secure);
@@ -1180,8 +1309,9 @@ fn auth_server_request_child(socket: file, db: int, worker_config: string,
   let request_path = web_framework_request_path(request.target);
   if !http_request_ok(request) ||
      (request.method == "GET" && request_path == "/health/live") {
+    let health_vk = open("/dev/null", "r");
     handle(0, secure, trusted_proxy, socket, request, registry, oidc,
-        write_timeout_ms, geo);
+        write_timeout_ms, geo, ref health_vk, false);
     return db;
   }
   if (request.method == "GET" &&
@@ -1203,8 +1333,8 @@ fn auth_server_request_child(socket: file, db: int, worker_config: string,
   if active_db == 0 {
     auth_server_reply_unavailable(socket, request, write_timeout_ms);
   } else {
-    handle(active_db, secure, trusted_proxy, socket, request, registry, oidc,
-        write_timeout_ms, geo);
+    handle_with_sessions(active_db, secure, trusted_proxy, socket, request,
+        registry, oidc, write_timeout_ms, geo);
   }
   return active_db;
 }
