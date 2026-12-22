@@ -1,0 +1,319 @@
+#!/usr/bin/env seed
+// Update the GeoLite2-City database from MaxMind and restart SeedPress when
+// the database changed.
+//
+//   geoip-update.sd [--check] [--force] [--no-restart] [--db PATH]
+//
+// Following https://dev.maxmind.com/geoip/updating-databases/: the permalink is
+// authenticated with Basic auth (account id + license key), a HEAD request
+// reads Last-Modified (it does not count against the daily download limit),
+// and the database is downloaded only when that stamp changed. The R2 download
+// redirects, so the HTTP client must follow redirects.
+//
+// Configuration (a root-only file, default /etc/seedpress/geoip.env):
+//   MAXMIND_ACCOUNT_ID=...
+//   MAXMIND_LICENSE_KEY=...
+//   SEEDPRESS_GEOIP_DB=/var/lib/seedpress/geoip/GeoLite2-City.mmdb
+//   SEEDPRESS_SERVICE=seedpress-seed-lang.service
+// Environment variables override the file. The credentials never appear in
+// argv: curl reads them from a private config file in the temp directory.
+import "std.os";
+import "../src/process/src/process.sd";
+import "../src/fs/src/fs.sd";
+import "../src/text/src/text.sd";
+import "../src/geoip/src/geoip.sd";
+
+fn geo_url() -> string {
+  return "https://download.maxmind.com/geoip/databases/GeoLite2-City/download?suffix=tar.gz";
+}
+
+fn geo_default_db() -> string {
+  return "/var/lib/seedpress/geoip/GeoLite2-City.mmdb";
+}
+
+fn geo_default_service() -> string {
+  return "seedpress-seed-lang.service";
+}
+
+fn geo_default_conf() -> string {
+  return "/etc/seedpress/geoip.env";
+}
+
+let G_CONF_KEYS = List[string]();
+let G_CONF_VALS = List[string]();
+
+fn geo_conf_get(name: string) -> string {
+  let i = 0;
+  while i < len(G_CONF_KEYS) {
+    if get(ref G_CONF_KEYS, i) == name { return get(ref G_CONF_VALS, i); }
+    i = i + 1;
+  }
+  return "";
+}
+
+fn geo_conf_set(name: string, value: string) {
+  push(ref G_CONF_KEYS, name);
+  push(ref G_CONF_VALS, value);
+}
+
+
+// The subset has no array literal in a call argument, so build argv lists here.
+fn geo_cmd2(a: string, b: string) -> List[string] {
+  let l = List[string]();
+  push(ref l, a);
+  push(ref l, b);
+  return l;
+}
+
+fn geo_cmd3(a: string, b: string, c: string) -> List[string] {
+  let l = geo_cmd2(a, b);
+  push(ref l, c);
+  return l;
+}
+
+fn geo_cmd4(a: string, b: string, c: string, d: string) -> List[string] {
+  let l = geo_cmd3(a, b, c);
+  push(ref l, d);
+  return l;
+}
+
+fn geo_fail(msg: string) {
+  print("geoip-update: " + msg);
+  exit(1);
+}
+
+fn geo_trim(s: string) -> string {
+  return text_trim(s);
+}
+
+fn geo_lower(s: string) -> string {
+  let out = Buf();
+  let i = 0;
+  while i < len(s) {
+    let c = byte_at(s, i);
+    if c >= 65 && c <= 90 { c = c + 32; }
+    append_u8(ref out, c);
+    i = i + 1;
+  }
+  return str(bytes(out));
+}
+
+fn geo_conf_load(path: string) {
+  match fs_try_read_text(path) {
+    Result.Ok(text) => {
+      let lines = text_lines(text);
+      let i = 0;
+      while i < len(lines) {
+        let line = geo_trim(get(ref lines, i));
+        i = i + 1;
+        if len(line) == 0 || byte_at(line, 0) == 35 { continue; }
+        if text_starts_with(line, "AccountID ") || text_starts_with(line, "AccountID\t") {
+          geo_conf_set("MAXMIND_ACCOUNT_ID", geo_trim(line[10..len(line)]));
+          continue;
+        }
+        if text_starts_with(line, "LicenseKey ") || text_starts_with(line, "LicenseKey\t") {
+          geo_conf_set("MAXMIND_LICENSE_KEY", geo_trim(line[11..len(line)]));
+          continue;
+        }
+        let eq = text_find(line, "=");
+        if eq > 0 {
+          geo_conf_set(geo_trim(line[0..eq]), geo_trim(line[eq + 1..len(line)]));
+        }
+      }
+    }
+    Result.Err(reason) => { }
+  }
+}
+
+fn geo_setting(name: string, fallback: string) -> string {
+  let v = env(name);
+  if len(v) > 0 { return v; }
+  let from_conf = geo_conf_get(name);
+  if len(from_conf) > 0 { return from_conf; }
+  return fallback;
+}
+
+fn geo_capture(args: List[string], ref out: string, ref err: string,
+               ref status: int) {
+  let o = proc_options_new();
+  o.cap = 1048576;
+  let r = proc_capture(args, ref o);
+  out = r.stdout;
+  err = r.stderr;
+  status = r.status;
+}
+
+// Writes the curl config that carries the credentials out of argv.
+fn geo_curl_conf(work: string, user: string, url: string) -> string {
+  let path = work + "/curl.conf";
+  let text = "user = \"" + user + "\"\nurl = \"" + url + "\"\n" +
+      "location\nfail\nsilent\nshow-error\n";
+  match fs_write_text(path, text) {
+    Result.Ok(n) => { }
+    Result.Err(e) => { geo_fail("cannot write curl config: " + e); }
+  }
+  let _c = proc_run(geo_cmd3("chmod", "600", path));
+  return path;
+}
+
+fn geo_header_value(head: string, name: string) -> string {
+  let lines = text_lines(head);
+  let want = geo_lower(name) + ":";
+  let i = 0;
+  while i < len(lines) {
+    let line = geo_trim(get(ref lines, i));
+    if text_starts_with(geo_lower(line), want) {
+      return geo_trim(line[len(want)..len(line)]);
+    }
+    i = i + 1;
+  }
+  return "";
+}
+
+fn geo_rm_rf(path: string) {
+  let _rc = proc_run(geo_cmd3("rm", "-rf", path));
+}
+
+fn main() {
+  let a = args();
+  let check_only = 0;
+  let force = 0;
+  let restart = 1;
+  let db = "";
+  let conf = geo_default_conf();
+  let i = 0;
+  while i < len(a) {
+    let arg = get(ref a, i);
+    if arg == "--check" { check_only = 1; }
+    else if arg == "--force" { force = 1; }
+    else if arg == "--no-restart" { restart = 0; }
+    else if arg == "--db" && i + 1 < len(a) { i = i + 1; db = get(ref a, i); }
+    else if arg == "--conf" && i + 1 < len(a) { i = i + 1; conf = get(ref a, i); }
+    else { geo_fail("unknown argument: " + arg); }
+    i = i + 1;
+  }
+  geo_conf_load(conf);
+  let account = geo_setting("MAXMIND_ACCOUNT_ID", "");
+  let license = geo_setting("MAXMIND_LICENSE_KEY", "");
+  if len(account) == 0 || len(license) == 0 {
+    geo_fail("MAXMIND_ACCOUNT_ID and MAXMIND_LICENSE_KEY are required (" +
+             conf + " or the environment)");
+  }
+  if len(db) == 0 { db = geo_setting("SEEDPRESS_GEOIP_DB", geo_default_db()); }
+  let service = geo_setting("SEEDPRESS_SERVICE", geo_default_service());
+  let stamp_path = db + ".stamp";
+  if proc_which("curl") == "" { geo_fail("curl not found"); }
+  if proc_which("tar") == "" { geo_fail("tar not found"); }
+  let work = "";
+  match fs_temp_dir("seedpress-geoip-") {
+    Result.Ok(path) => { work = path; }
+    Result.Err(e) => { geo_fail("temp dir: " + e); }
+  }
+  let curl_conf = geo_curl_conf(work, account + ":" + license, geo_url());
+  let out = "";
+  let err = "";
+  let status = 0;
+  let head_args = geo_cmd4("curl", "-I", "-K", curl_conf);
+  geo_capture(head_args, ref out, ref err, ref status);
+  if status != 0 {
+    geo_rm_rf(work);
+    geo_fail("HEAD failed (status " + str(status) + "): " + geo_trim(err));
+  }
+  let remote_stamp = geo_header_value(out, "last-modified");
+  if len(remote_stamp) == 0 {
+    geo_rm_rf(work);
+    geo_fail("HEAD returned no Last-Modified header");
+  }
+  let local_stamp = "";
+  match fs_try_read_text(stamp_path) {
+    Result.Ok(text) => { local_stamp = geo_trim(text); }
+    Result.Err(reason) => { }
+  }
+  print("geoip-update: remote " + remote_stamp);
+  if check_only == 1 {
+    geo_rm_rf(work);
+    if local_stamp == remote_stamp {
+      print("geoip-update: up to date (" + db + ")");
+    } else {
+      let shown = local_stamp;
+      if len(shown) == 0 { shown = "none"; }
+      print("geoip-update: update available (local " + shown + ")");
+    }
+    return;
+  }
+  if local_stamp == remote_stamp && force == 0 {
+    geo_rm_rf(work);
+    print("geoip-update: up to date (" + db + ")");
+    return;
+  }
+  let tarball = work + "/city.tar.gz";
+  let get_args = geo_cmd4("curl", "-o", tarball, "-K");
+  push(ref get_args, curl_conf);
+  geo_capture(get_args, ref out, ref err, ref status);
+  if status != 0 {
+    geo_rm_rf(work);
+    geo_fail("download failed (status " + str(status) + "): " + geo_trim(err));
+  }
+  let extract = work + "/x";
+  let _mk = fs_mkdir(extract);
+  let tar_args = List[string]();
+  push(ref tar_args, "tar");
+  push(ref tar_args, "-xzf");
+  push(ref tar_args, tarball);
+  push(ref tar_args, "-C");
+  push(ref tar_args, extract);
+  let trc = proc_run(tar_args);
+  if trc != 0 {
+    geo_rm_rf(work);
+    geo_fail("tar failed (status " + str(trc) + ")");
+  }
+  let found = "";
+  match fs_glob_rec(extract, "**/*.mmdb") {
+    Result.Ok(paths) => {
+      if len(paths) > 0 { found = get(ref paths, 0); }
+    }
+    Result.Err(e) => { }
+  }
+  if len(found) == 0 {
+    geo_rm_rf(work);
+    geo_fail("no .mmdb inside the archive");
+  }
+  let probe = geoip_new();
+  let rc = geoip_open(ref probe, found);
+  if rc != GEOIP_OK {
+    geo_rm_rf(work);
+    geo_fail("downloaded database is invalid: " + geoip_error_text(rc));
+  }
+  let loc = geoip_lookup(ref probe, "8.8.8.8");
+  if !loc.found {
+    geo_rm_rf(work);
+    geo_fail("downloaded database resolved no test address");
+  }
+  let parent = fs_parent(db);
+  if len(parent) > 0 { let _p = fs_mkdir(parent); }
+  let staged = db + ".new";
+  let _rm = fs_remove(staged);
+  let mrc = proc_run(geo_cmd3("cp", found, staged));
+  if mrc != 0 {
+    geo_rm_rf(work);
+    geo_fail("cannot stage the database at " + staged);
+  }
+  let _c1 = proc_run(geo_cmd3("chmod", "644", staged));
+  let _c2 = proc_run(geo_cmd3("chown", "seedpress:seedpress", staged));
+  if fs_rename(staged, db) != 0 {
+    geo_rm_rf(work);
+    geo_fail("cannot replace " + db);
+  }
+  let _s1 = fs_remove(stamp_path);
+  match fs_write_text(stamp_path, remote_stamp + "\n") {
+    Result.Ok(n) => { }
+    Result.Err(e) => { geo_rm_rf(work); geo_fail("stamp: " + e); }
+  }
+  geo_rm_rf(work);
+  print("geoip-update: installed " + db + " (" + remote_stamp + ")");
+  if restart == 1 {
+    let rrc = proc_run(geo_cmd3("systemctl", "restart", service));
+    if rrc != 0 { geo_fail("systemctl restart " + service + " failed"); }
+    print("geoip-update: restarted " + service);
+  }
+}
