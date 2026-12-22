@@ -1293,6 +1293,39 @@ fn main() {
   expect_body("Post Tax", "tag archive missing post");
   expect_get("200", G_BASE + "/search?q=forte", "", "GET search post");
   expect_body("Post Tax", "search missing post");
+  // Prefix matching: "fort" finds "forte" in the body.
+  expect_get("200", G_BASE + "/search?q=fort", "", "GET search prefix");
+  expect_body("Post Tax", "prefix search missing post");
+  // A draft is invisible to the public search but visible to the admin one.
+  let f_draft = List[string]();
+  pf(ref f_draft, "csrf", csrf);
+  pf(ref f_draft, "id", "0");
+  pf(ref f_draft, "slug", "post-draft");
+  pf(ref f_draft, "title", "Post Rascunho");
+  pf(ref f_draft, "excerpt", "Resumo rascunho");
+  pf(ref f_draft, "body", "Texto com a palavra zygomorphic");
+  pf(ref f_draft, "published", "0");
+  pf(ref f_draft, "publish_at", "");
+  pf(ref f_draft, "meta_title", "");
+  pf(ref f_draft, "meta_description", "");
+  pf(ref f_draft, "og_image", "");
+  pf(ref f_draft, "featured_media_id", "0");
+  pf(ref f_draft, "categories", "");
+  pf(ref f_draft, "tags", "");
+  expect_post("303", G_BASE + "/admin/posts", f_draft, admin_jar, "",
+      "create draft post");
+  expect_get("200", G_BASE + "/search?q=zygomorphic", "", "GET search draft word");
+  reject_file(body_path(), "Post Rascunho", "public search leaked a draft");
+  // The admin search is a separate, authenticated route with a wider scope.
+  expect_get("303", G_BASE + "/admin/search?q=zygomorphic", "",
+      "guest admin search redirects to login");
+  expect_get("200", G_BASE + "/admin/search?q=zygomorphic", admin_jar,
+      "GET admin search");
+  expect_body("Post Rascunho", "admin search missing draft");
+  expect_body("draft", "admin search missing the draft status");
+  expect_get("200", G_BASE + "/admin/search?q=forte", admin_jar,
+      "GET admin search published");
+  expect_body("Post Tax", "admin search missing the published post");
   let f_menu = List[string]();
   pf(ref f_menu, "csrf", csrf);
   pf(ref f_menu, "action", "save");

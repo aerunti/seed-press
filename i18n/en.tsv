@@ -736,3 +736,13 @@ lms_public_progress_save_failed	Progress save failed
 lms_public_max_attempts	Maximum quiz attempts reached
 lms_public_quiz_unavailable	Quiz unavailable
 lms_public_quiz_save_failed	Quiz attempt save failed
+admin_ui_search_title	Admin search
+admin_ui_search_hint	Searches pages and posts in every state (draft, scheduled, published, trash) and their translations. The public search at /search still sees published content only.
+admin_ui_search_placeholder	Title, text or slug…
+admin_ui_search_button	Search
+admin_ui_search_results	Results
+admin_ui_search_open	Open in editor
+admin_ui_search_empty	Nothing found for this search.
+admin_ui_search_kind_page	Page
+admin_ui_search_kind_post	Post
+admin_status_trash	trash

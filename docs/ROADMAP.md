@@ -102,6 +102,11 @@ security review updated; docs/PRD/SPECS in sync.
 - [x] Categories/tags schema + admin CRUD + post assignment; public archives
   `/category/:slug`, `/tag/:slug`.
 - [x] Search `/search?q=` (bounded, parameterized) over title/excerpt/body.
+- [x] Full-text search (2026-12-22): generated `tsvector` columns + GIN
+  indexes on pages/posts and their translations (migration
+  `cms-search-index-v22`), ranked prefix queries for the public `/search`
+  (published only) and a separate authenticated `/admin/search`
+  (`cms.read`) that covers every content status.
 - [x] Menu management in admin (coupled to layout nav); configurable
   permalinks (site URL/canonical; arbitrary permalink patterns deferred).
 

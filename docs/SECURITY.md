@@ -77,6 +77,12 @@ Implemented and reviewed together with the 0.2 P0 features:
   accepted only after an AVIF magic-byte check and a size comparison; any
   failure keeps the original file. The temporary input/output files use a
   random token name and are removed on every path.
+- **Search scopes**: `/search` is public and only returns published,
+  non-deleted, non-scheduled rows of the current tenant; `/admin/search`
+  needs an authenticated session with `cms.read` and is the only place
+  that sees drafts, scheduled or trashed content. Both use parameterized
+  `to_tsquery` input built from an ASCII-alphanumeric token allowlist
+  (max 8 tokens of 32 chars), never the raw query text.
 - **Users/RBAC**: `/admin/users` requires new `cms.users` permission (admin
   only; editor gets 403). Self-deactivation and removing/deactivating the last
   active admin are refused. Passwords 12..1024 bytes; sessions can be revoked

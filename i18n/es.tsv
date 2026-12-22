@@ -735,3 +735,13 @@ lms_public_progress_save_failed	Error al guardar el progreso
 lms_public_max_attempts	Se alcanzó el número máximo de intentos del cuestionario
 lms_public_quiz_unavailable	Cuestionario no disponible
 lms_public_quiz_save_failed	Error al guardar el intento del cuestionario
+admin_ui_search_title	Búsqueda del panel
+admin_ui_search_hint	Busca en páginas y artículos de todos los estados (borrador, programado, publicado, papelera) y en sus traducciones. La búsqueda pública en /search sigue viendo solo contenido publicado.
+admin_ui_search_placeholder	Título, texto o slug…
+admin_ui_search_button	Buscar
+admin_ui_search_results	Resultados
+admin_ui_search_open	Abrir en el editor
+admin_ui_search_empty	No se encontró nada para esta búsqueda.
+admin_ui_search_kind_page	Página
+admin_ui_search_kind_post	Artículo
+admin_status_trash	papelera

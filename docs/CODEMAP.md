@@ -93,7 +93,8 @@
   - admin: `admin_dashboard.html`, `admin_page_form.html`,
     `admin_post_form.html`, `admin_settings.html`, `admin_media.html`,
     `admin_taxonomies.html`, `admin_menus.html`, `admin_users.html`,
-    `admin_revisions.html`, `admin_analytics.html`, `admin_audit.html`,
+    `admin_revisions.html`, `admin_analytics.html`, `admin_search.html`,
+    `admin_audit.html`,
     `admin_import.html`, `admin_messages.html`, `admin_comments.html`,
     `admin_security.html`, `admin_themes.html`, `admin_editor.js`,
     `admin_media.js`.
@@ -181,6 +182,7 @@
 | Method + path | Handler | Permission |
 |---|---|---|
 | `GET /`, `/blog`, `/blog/:slug`, `/pages/:slug`, `/search`, `/category/:slug`, `/tag/:slug` | public CMS (default locale) | none |
+| `GET /admin/search?q=` | admin full-text search (all content statuses) | `cms.read` |
 | `GET /en`, `/en/blog`, `/en/blog/:slug`, `/en/pages/:slug`, `/en/search`, `/en/category/:slug`, `/en/tag/:slug` (and `/pt-br/...`) | same handlers with locale prefix | none |
 | `GET /media/:name`, `/style.css`, `/admin-editor.js`, `/admin-media.js`, `/admin-theme-upload.js`, `/ga4-init.js`, `/favicon.svg`, `/sitemap.xml`, `/robots.txt` | public assets | none |
 | `GET/POST /login`, `GET/POST /login/2fa`, `POST /logout` | identity (2FA challenge handled in `main.sd` + `cms_login_2fa_page`) | public / signed-in + CSRF |

@@ -736,3 +736,13 @@ lms_public_progress_save_failed	Falha ao salvar progresso
 lms_public_max_attempts	Número máximo de tentativas do questionário atingido
 lms_public_quiz_unavailable	Questionário indisponível
 lms_public_quiz_save_failed	Falha ao salvar tentativa do questionário
+admin_ui_search_title	Busca no painel
+admin_ui_search_hint	Pesquisa em páginas e artigos de todos os estados (rascunho, agendado, publicado, lixeira) e nas traduções. A busca pública em /search continua vendo apenas conteúdo publicado.
+admin_ui_search_placeholder	Título, texto ou slug…
+admin_ui_search_button	Buscar
+admin_ui_search_results	Resultados
+admin_ui_search_open	Abrir no editor
+admin_ui_search_empty	Nada encontrado para esta busca.
+admin_ui_search_kind_page	Página
+admin_ui_search_kind_post	Artigo
+admin_status_trash	lixeira

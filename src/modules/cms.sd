@@ -322,6 +322,8 @@ pub fn cms_module_register(ref registry: WebModuleRegistry) -> bool {
      !web_framework_registry_route_add(ref registry, "cms", "GET",
       "/admin/analytics/map.svg", "cms.admin.analytics.map", "cms.read") ||
      !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/admin/search", "cms.admin.search", "cms.read") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
       "/admin/audit", "cms.admin.audit", "cms.users") ||
      !web_framework_registry_route_add(ref registry, "cms", "POST",
       "/admin/audit", "cms.admin.audit.save", "cms.users") ||
@@ -660,9 +662,26 @@ pub fn cms_migrations_register(ref module_names: List[string],
   // admin panel language setting is gone.
   let v21 = List[string]();
   push(ref v21, "DELETE FROM seedpress_settings WHERE key = 'admin_locale'");
+  if !web_modules_postgres_libpq_migration_register(ref module_names,
+      ref versions, ref migration_keys, ref statement_starts,
+      ref statement_counts, ref statements, "cms", 21, "cms-unified-locale-v21", v21) {
+    return false;
+  }
+  // v22: full-text search. `simple` keeps the configuration language-neutral
+  // and deterministic (no stop words, no stemming), and the generated columns
+  // keep the index in sync without triggers.
+  let v22 = List[string]();
+  push(ref v22, "ALTER TABLE seedpress_pages ADD COLUMN IF NOT EXISTS search_vector tsvector GENERATED ALWAYS AS (to_tsvector('simple', COALESCE(title, '') || ' ' || COALESCE(body, ''))) STORED");
+  push(ref v22, "CREATE INDEX IF NOT EXISTS seedpress_pages_search_idx ON seedpress_pages USING GIN (search_vector)");
+  push(ref v22, "ALTER TABLE seedpress_posts ADD COLUMN IF NOT EXISTS search_vector tsvector GENERATED ALWAYS AS (to_tsvector('simple', COALESCE(title, '') || ' ' || COALESCE(excerpt, '') || ' ' || COALESCE(body, ''))) STORED");
+  push(ref v22, "CREATE INDEX IF NOT EXISTS seedpress_posts_search_idx ON seedpress_posts USING GIN (search_vector)");
+  push(ref v22, "ALTER TABLE seedpress_page_translations ADD COLUMN IF NOT EXISTS search_vector tsvector GENERATED ALWAYS AS (to_tsvector('simple', COALESCE(title, '') || ' ' || COALESCE(body, ''))) STORED");
+  push(ref v22, "CREATE INDEX IF NOT EXISTS seedpress_page_tr_search_idx ON seedpress_page_translations USING GIN (search_vector)");
+  push(ref v22, "ALTER TABLE seedpress_post_translations ADD COLUMN IF NOT EXISTS search_vector tsvector GENERATED ALWAYS AS (to_tsvector('simple', COALESCE(title, '') || ' ' || COALESCE(excerpt, '') || ' ' || COALESCE(body, ''))) STORED");
+  push(ref v22, "CREATE INDEX IF NOT EXISTS seedpress_post_tr_search_idx ON seedpress_post_translations USING GIN (search_vector)");
   return web_modules_postgres_libpq_migration_register(ref module_names,
       ref versions, ref migration_keys, ref statement_starts,
-      ref statement_counts, ref statements, "cms", 21, "cms-unified-locale-v21", v21);
+      ref statement_counts, ref statements, "cms", 22, "cms-search-index-v22", v22);
 }
 
 // ---- validation and persistence -------------------------------------------
@@ -2478,6 +2497,41 @@ fn cms_public_post(conn: int, context: WebRequestContext, slug: string) -> CmsRe
   return reply;
 }
 
+// User text -> safe prefix tsquery: ASCII alphanumeric tokens, lowercased,
+// at most 8 tokens of 32 characters, each matched as a prefix ("seed" finds
+// "seedpress"). Returns "" when nothing usable is left. The result is still
+// passed as a parameter, never spliced into SQL.
+fn cms_tsquery(raw: string) -> string {
+  let out = "";
+  let tokens = 0;
+  let i = 0;
+  while i < len(raw) && tokens < 8 {
+    let c = byte_at(raw, i);
+    let starts_word = (c >= 48 && c <= 57) || (c >= 65 && c <= 90) ||
+        (c >= 97 && c <= 122);
+    if !starts_word {
+      i = i + 1;
+      continue;
+    }
+    let word = "";
+    while i < len(raw) && len(word) < 32 {
+      let d = byte_at(raw, i);
+      let in_word = (d >= 48 && d <= 57) || (d >= 65 && d <= 90) ||
+          (d >= 97 && d <= 122);
+      if !in_word { break; }
+      if d >= 65 && d <= 90 { d = d + 32; }
+      word = word + str(rune(d));
+      i = i + 1;
+    }
+    if len(word) > 0 {
+      if tokens > 0 { out = out + " & "; }
+      out = out + word + ":*";
+      tokens = tokens + 1;
+    }
+  }
+  return out;
+}
+
 fn cms_public_search(conn: int, context: WebRequestContext) -> CmsReply {
   let locale = cms_context_locale(conn, context);
   let default_locale = cms_default_locale(conn);
@@ -2501,12 +2555,16 @@ fn cms_public_search(conn: int, context: WebRequestContext) -> CmsReply {
   cms_set_ctx(ref keys, ref values, "canonical", canonical);
   cms_set_ctx(ref keys, ref values, "og_url", canonical);
   let count = 0;
-  if len(query) > 0 {
+  let tsq = cms_tsquery(query);
+  if len(tsq) > 0 {
     let params = List[DbValue]();
     push(ref params, db_text(locale));
-    push(ref params, db_text("%" + query + "%"));
+    push(ref params, db_text(tsq));
+    // Published, not deleted, not scheduled for the future, current tenant,
+    // and the translation of this locale or the base row matches. The admin
+    // search (cms.admin.search) is the only place that sees drafts.
     let pages = pgf_run(conn,
-        "SELECT p.slug, COALESCE(NULLIF(t.title, ''), p.title) FROM seedpress_pages p LEFT JOIN seedpress_page_translations t ON t.page_id = p.id AND t.tenant_id = seedpress_tenant_id() AND t.locale = $1 WHERE p.tenant_id = seedpress_tenant_id() AND p.published = 1 AND p.deleted_at IS NULL AND (p.published_at IS NULL OR p.published_at <= CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT)) AND (LOWER(COALESCE(NULLIF(t.title, ''), p.title)) LIKE LOWER($2) OR LOWER(COALESCE(NULLIF(t.body, ''), p.body)) LIKE LOWER($2)) ORDER BY p.created_at DESC LIMIT 50",
+        "SELECT p.slug, COALESCE(NULLIF(t.title, ''), p.title) FROM seedpress_pages p LEFT JOIN seedpress_page_translations t ON t.page_id = p.id AND t.tenant_id = seedpress_tenant_id() AND t.locale = $1, to_tsquery('simple', $2) q WHERE p.tenant_id = seedpress_tenant_id() AND p.published = 1 AND p.deleted_at IS NULL AND (p.published_at IS NULL OR p.published_at <= CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT)) AND (p.search_vector @@ q OR t.search_vector @@ q) ORDER BY GREATEST(ts_rank(p.search_vector, q), ts_rank(COALESCE(t.search_vector, ''::tsvector), q)) DESC, p.created_at DESC LIMIT 50",
         params);
     if !db_result_ok(ref pages) {
       return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
@@ -2522,7 +2580,7 @@ fn cms_public_search(conn: int, context: WebRequestContext) -> CmsReply {
       i = i + 1;
     }
     let posts = pgf_run(conn,
-        "SELECT p.slug, COALESCE(NULLIF(t.title, ''), p.title), COALESCE(NULLIF(t.excerpt, ''), p.excerpt) FROM seedpress_posts p LEFT JOIN seedpress_post_translations t ON t.post_id = p.id AND t.tenant_id = seedpress_tenant_id() AND t.locale = $1 WHERE p.tenant_id = seedpress_tenant_id() AND p.published = 1 AND p.deleted_at IS NULL AND (p.published_at IS NULL OR p.published_at <= CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT)) AND (LOWER(COALESCE(NULLIF(t.title, ''), p.title)) LIKE LOWER($2) OR LOWER(COALESCE(NULLIF(t.excerpt, ''), p.excerpt)) LIKE LOWER($2) OR LOWER(COALESCE(NULLIF(t.body, ''), p.body)) LIKE LOWER($2)) ORDER BY p.created_at DESC LIMIT 50",
+        "SELECT p.slug, COALESCE(NULLIF(t.title, ''), p.title), COALESCE(NULLIF(t.excerpt, ''), p.excerpt) FROM seedpress_posts p LEFT JOIN seedpress_post_translations t ON t.post_id = p.id AND t.tenant_id = seedpress_tenant_id() AND t.locale = $1, to_tsquery('simple', $2) q WHERE p.tenant_id = seedpress_tenant_id() AND p.published = 1 AND p.deleted_at IS NULL AND (p.published_at IS NULL OR p.published_at <= CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT)) AND (p.search_vector @@ q OR t.search_vector @@ q) ORDER BY GREATEST(ts_rank(p.search_vector, q), ts_rank(COALESCE(t.search_vector, ''::tsvector), q)) DESC, p.created_at DESC LIMIT 50",
         params);
     if !db_result_ok(ref posts) {
       return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", "Conteúdo indisponível");
@@ -8653,6 +8711,70 @@ pub fn cms_contact_store(conn: int, name_raw: string, email_raw: string,
   return 0;
 }
 
+// Admin-only search: unlike the public /search it sees drafts, scheduled,
+// trashed and translated content of every status, and links to the editor.
+// Guests never reach it (route permission cms.read redirects to /login).
+fn cms_admin_search(conn: int, context: WebRequestContext) -> CmsReply {
+  let keys = List[string](); let values = List[string]();
+  if !cms_base_admin_context(conn, ref keys, ref values) {
+    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_009"));
+  }
+  let query = "";
+  let _found = web_framework_request_query_parameter(context, "q", ref query);
+  query = cms_trim_ws(query);
+  if len(query) > 100 { query = query[0..100]; }
+  cms_set_ctx(ref keys, ref values, "query", query);
+  cms_set_ctx(ref keys, ref values, "meta_title", cms_get_value(keys, values, "t_admin_ui_search_title") + " — " + cms_get_value(keys, values, "site_name"));
+  cms_set_ctx(ref keys, ref values, "og_title", cms_get_value(keys, values, "meta_title"));
+  let count = 0;
+  let tsq = cms_tsquery(query);
+  if len(tsq) > 0 {
+    let params = List[DbValue]();
+    push(ref params, db_text(tsq));
+    // Status precedence: trash, draft, scheduled, published.
+    let rows = pgf_run(conn,
+        "SELECT kind, id, slug, title, state, updated FROM (SELECT 'page' AS kind, p.id, p.slug, p.title, CASE WHEN p.deleted_at IS NOT NULL THEN 'trash' WHEN p.published = 0 THEN 'draft' WHEN p.published_at IS NOT NULL AND p.published_at > CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT) THEN 'scheduled' ELSE 'published' END AS state, p.updated_at AS updated FROM seedpress_pages p, to_tsquery('simple', $1) q WHERE p.tenant_id = seedpress_tenant_id() AND (p.search_vector @@ q OR EXISTS (SELECT 1 FROM seedpress_page_translations t WHERE t.page_id = p.id AND t.tenant_id = p.tenant_id AND t.search_vector @@ q)) UNION ALL SELECT 'post', p.id, p.slug, p.title, CASE WHEN p.deleted_at IS NOT NULL THEN 'trash' WHEN p.published = 0 THEN 'draft' WHEN p.published_at IS NOT NULL AND p.published_at > CAST(EXTRACT(EPOCH FROM CLOCK_TIMESTAMP()) AS BIGINT) THEN 'scheduled' ELSE 'published' END, p.updated_at FROM seedpress_posts p, to_tsquery('simple', $1) q WHERE p.tenant_id = seedpress_tenant_id() AND (p.search_vector @@ q OR EXISTS (SELECT 1 FROM seedpress_post_translations t WHERE t.post_id = p.id AND t.tenant_id = p.tenant_id AND t.search_vector @@ q))) hits ORDER BY updated DESC LIMIT 100",
+        params);
+    if !db_result_ok(ref rows) {
+      return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_009"));
+    }
+    let i = 0;
+    while i < db_result_row_count(ref rows) {
+      let prefix = "res_" + str(i);
+      let kind = db_as_text(db_result_value(ref rows, i, 0));
+      let id = db_as_int(db_result_value(ref rows, i, 1));
+      let slug = db_as_text(db_result_value(ref rows, i, 2));
+      let title = db_as_text(db_result_value(ref rows, i, 3));
+      let state = db_as_text(db_result_value(ref rows, i, 4));
+      let updated = db_as_int(db_result_value(ref rows, i, 5));
+      push(ref keys, prefix + ".title"); push(ref values, title);
+      push(ref keys, prefix + ".slug"); push(ref values, slug);
+      push(ref keys, prefix + ".kind");
+      if kind == "page" { push(ref values, cms_get_value(keys, values, "t_admin_ui_search_kind_page")); }
+      else { push(ref values, cms_get_value(keys, values, "t_admin_ui_search_kind_post")); }
+      push(ref keys, prefix + ".status");
+      push(ref values, cms_get_value(keys, values, "t_admin_status_" + state));
+      push(ref keys, prefix + ".updated"); push(ref values, cms_format_datetime_local(updated));
+      push(ref keys, prefix + ".edit");
+      push(ref values, "/admin/" + kind + "s/edit?id=" + str(id));
+      count = count + 1;
+      i = i + 1;
+    }
+  }
+  cms_set_ctx(ref keys, ref values, "result_count", str(count));
+  cms_set_ctx(ref keys, ref values, "has_results", "0");
+  if count > 0 { cms_set_ctx(ref keys, ref values, "has_results", "1"); }
+  let content = "";
+  if !cms_render_template(conn, "admin_search.html", keys, values, ref content) {
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_page"));
+  }
+  let html = "";
+  if !cms_layout_render(conn, content, keys, values, ref html) {
+    return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_layout"));
+  }
+  return cms_reply(200, "OK", "text/html; charset=utf-8", html);
+}
+
 fn cms_admin_messages(conn: int, csrf: string, error_text: string) -> CmsReply {
   let keys = List[string](); let values = List[string]();
   if !cms_base_admin_context(conn, ref keys, ref values) {
@@ -8785,6 +8907,7 @@ pub fn cms_handler_known(handler: string) -> bool {
       handler == "cms.admin.users" ||
       handler == "cms.admin.users.save" ||
       handler == "cms.admin.analytics" ||
+      handler == "cms.admin.search" ||
       handler == "cms.admin.analytics.save" ||
       handler == "cms.admin.analytics.export" ||
       handler == "cms.admin.analytics.map" ||
@@ -9071,6 +9194,9 @@ pub fn cms_handle(handler: string, context: WebRequestContext, conn: int,
   }
   if handler == "cms.admin.analytics" {
     return cms_admin_analytics(conn, context, csrf, "", active_tenant_id);
+  }
+  if handler == "cms.admin.search" {
+    return cms_admin_search(conn, context);
   }
   if handler == "cms.admin.analytics.save" {
     return cms_admin_analytics_save(context, conn, have_csrf, csrf, csrf_hash,

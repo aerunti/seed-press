@@ -101,7 +101,10 @@ Planned additions:
   published = 1 AND (published_at IS NULL OR published_at <= now)`.
 - Taxonomies/menus: public `/category/:slug`, `/tag/:slug`, `/search?q=...`;
   admin CRUD routes `cms.write` (menus/taxonomies), search uses parameterized
-  `ILIKE`/full-text with bounded query length and result limit; no raw SQL.
+  full-text (`to_tsquery` over generated `tsvector` columns, migration
+  `cms-search-index-v22`) with a bounded token allowlist, prefix matching
+  and result limit; no raw SQL. `/search` is public and published-only;
+  `/admin/search` is authenticated (`cms.read`) and covers every status.
 - Media: `POST /admin/media` (multipart or bounded upload), `GET /media/:name`
   public with safe filename mapping, `POST /admin/media/:id` alt text; upload
   requires `cms.write` + CSRF. Reject unknown MIME, executables/scripts, SVG by

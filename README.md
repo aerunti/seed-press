@@ -16,6 +16,14 @@ x86-64, PostgreSQL, loopback HTTP behind a TLS reverse proxy.
 - **Public institutional site**: `/` home, `/pages/:slug` pages, `/blog` and
   `/blog/:slug` posts, `/search`, `/category/:slug`, `/tag/:slug`,
   `/sitemap.xml`, `/robots.txt`, `/favicon.svg`, `/style.css`.
+- **Search**: PostgreSQL full-text search (`simple` configuration, no
+  stemming, accent-sensitive) with prefix matching, ranked by `ts_rank`,
+  over pages/posts and their locale translations (generated `tsvector`
+  columns + GIN indexes, migration `cms-search-index-v22`). The public
+  `/search?q=` sees published, non-deleted, non-scheduled content only;
+  `/admin/search?q=` is a separate authenticated route (`cms.read`) that
+  searches every status (draft, scheduled, published, trash) and links to
+  the editor. A query with no usable token returns no results.
 - **Database content**: `seedpress_pages`, `seedpress_posts`,
   `seedpress_settings`, categories/tags, menu items, revisions, redirects,
   media metadata, audit log, password-reset tokens. Migrations `cms-initial`

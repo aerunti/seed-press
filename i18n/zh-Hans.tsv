@@ -735,3 +735,13 @@ lms_public_progress_save_failed	保存进度失败
 lms_public_max_attempts	已达到测验最大尝试次数
 lms_public_quiz_unavailable	测验不可用
 lms_public_quiz_save_failed	保存测验尝试失败
+admin_ui_search_title	后台搜索
+admin_ui_search_hint	搜索各种状态的页面和文章（草稿、定时、已发布、回收站）及其翻译。公开的 /search 仍只显示已发布内容。
+admin_ui_search_placeholder	标题、正文或 slug…
+admin_ui_search_button	搜索
+admin_ui_search_results	结果
+admin_ui_search_open	在编辑器中打开
+admin_ui_search_empty	没有找到匹配内容。
+admin_ui_search_kind_page	页面
+admin_ui_search_kind_post	文章
+admin_status_trash	回收站
