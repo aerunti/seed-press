@@ -5,9 +5,10 @@
 
 import "../sync/src/sync.sd";
 import "../markdown/src/markdown.sd";
+import "../process/src/process.sd";
 import "html_escape.sd";
 import "media_storage.sd";
-extern fn setenv(name: ptr u8, value: ptr u8, overwrite: int) -> int from "libc.so.6";
+// setenv comes from the vendored process package (imported above).
 extern fn getenv(name: ptr u8) -> int from "libc.so.6";
 
 // Shared-memory cache for templates and UI catalogs (2 MiB page):
@@ -5370,8 +5371,12 @@ fn cms_bytes_are_avif(data: bytes) -> bool {
 // encoder is missing or failed, the result is not a valid AVIF, or it is not
 // smaller than the original. The caller then keeps the original upload.
 fn cms_avif_encode(data: bytes, ext: string) -> string {
-  let tool = env("SEEDPRESS_AVIF_ENCODER");
-  if len(tool) == 0 { tool = "avifenc"; }
+  // The runtime's process call does not search PATH for a bare name, so the
+  // encoder is resolved first; a host without it keeps the original upload.
+  let requested = env("SEEDPRESS_AVIF_ENCODER");
+  if len(requested) == 0 { requested = "avifenc"; }
+  let tool = proc_which(requested);
+  if len(tool) == 0 { return ""; }
   let token = "";
   match web_auth_token_new() {
     Result.Ok(value) => { token = value; }
@@ -5396,8 +5401,9 @@ fn cms_avif_encode(data: bytes, ext: string) -> string {
   push(ref argv, "-q"); push(ref argv, "60");
   push(ref argv, in_path);
   push(ref argv, out_path);
-  let _captured = process_capture2(argv, "", 65536);
-  let status = process_status();
+  let opts = proc_options_new();
+  let captured = proc_capture(argv, ref opts);
+  let status = captured.status;
   let _rm_in = remove(in_path);
   if status != 0 {
     let _rm_out = remove(out_path);
