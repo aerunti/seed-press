@@ -780,6 +780,11 @@ fn handle(db: int, secure: bool, trusted_proxy: string,
         reason = api_result.reason;
         content_type = "application/json; charset=utf-8";
         body = api_result.body;
+        // A successful write from outside the admin drops cached public HTML.
+        if (request.method == "POST" || request.method == "PUT" ||
+            request.method == "DELETE") && status >= 200 && status < 300 {
+          cms_cache_invalidate_public();
+        }
       } else if cms_handler_known(handler) {
         let cms_result = cms_handle(handler, context, db, signed_in,
             have_csrf, csrf, csrf_hash, tenant_id, ref vk, vk_on);
@@ -1533,6 +1538,21 @@ fn auth_server_serve(ref l4: file, ref l6: file, use_v4: bool,
 
 fn main() {
   let a = args();
+  if len(a) >= 2 && get(ref a, 0) == "sessions-cleanup" {
+    // Drops expired session rows (Valkey sessions expire by TTL and need no
+    // job; this clears the PostgreSQL rows from the pre-Valkey store).
+    let cleanup_db = pgf_open(get(ref a, 1));
+    if cleanup_db == 0 {
+      die("sessions-cleanup: PostgreSQL connection failed: " + pgf_open_error());
+    }
+    match web_auth_postgres_libpq_sessions_cleanup(cleanup_db,
+        time_now_seconds()) {
+      Result.Ok(removed) => { print("sessions-cleanup ok: removed=" + str(removed)); }
+      Result.Err(error) => { pgf_close(cleanup_db); die("sessions-cleanup: " + error); }
+    }
+    pgf_close(cleanup_db);
+    return;
+  }
   if len(a) >= 1 && get(ref a, 0) == "analytics-compact" {
     let days = 30;
     let tenant_id = 1;

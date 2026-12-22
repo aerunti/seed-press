@@ -68,6 +68,9 @@ and outside version control. Wrappers read:
   (CMS media, and library/LMS/content image assets); without it the originals
   are stored and served unchanged. `seed tools/install-deps.sd [--check]`
   installs or reports it.
+- Session cleanup: `build/seedpress sessions-cleanup "CONNINFO"` deletes
+  expired PostgreSQL session rows (Valkey sessions expire by TTL). Run it
+  from a daily timer with the service account's `.pgpass`.
 - API tokens: `seed tools/api-token.sd "CONNINFO" create NAME [read|read,write]
   [TTL_DAYS] [TENANT]` prints the token once (only its digest is stored);
   `list` and `revoke ID` manage them. Clients send

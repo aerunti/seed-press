@@ -212,7 +212,8 @@ tooling/documentation validated; external audit complete before stable tag.
 - [x] JSON API v1 (2026-12-22): bearer tokens stored as digests with
   scopes/expiry/revocation (`seedpress_api_tokens`, `tools/api-token.sd`),
   CRUD for pages and posts under `/api/v1`, tenant from the token, cache
-  invalidation on writes.
+  invalidation on writes, 120 requests/minute per token
+  (`seedpress_api_rate_limits`).
 - [x] WordPress WXR importer (posts/pages/categories/tags/dates/slugs →
   Markdown, dry-run report, explicit confirmation; no network media fetch) +
   SeedPress JSON export import (`/admin/import`).

@@ -1400,6 +1400,12 @@ fn main() {
       api_out), "201", "API create post");
   expect_status(api_request("GET", G_BASE + "/api/v1/posts/api-post",
       api_read_token, "", api_out), "200", "API get post");
+  // Fixed-minute limiter: a counter past the cap answers 429.
+  let api_read_id = sql("select id from seedpress_api_tokens where name = 'smoke-read'");
+  let minute_now = str(clock_epoch_ms() / 60000);
+  let _seed_rl = sql("insert into seedpress_api_rate_limits (token_id, minute_slot, counter) values (" + api_read_id + ", " + minute_now + ", 121) on conflict (token_id) do update set minute_slot = excluded.minute_slot, counter = 121");
+  expect_status(api_request("GET", G_BASE + "/api/v1/pages", api_read_token, "",
+      api_out), "429", "API token rate limit");
   let f_menu = List[string]();
   pf(ref f_menu, "csrf", csrf);
   pf(ref f_menu, "action", "save");

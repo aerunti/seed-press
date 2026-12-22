@@ -84,9 +84,10 @@ Implemented and reviewed together with the 0.2 P0 features:
   tenant comes from the token row and is switched into the session before
   any query. The token table deliberately has no RLS: lookup happens by
   unguessable digest before a tenant is known, and the admin tool filters
-  `tenant_id` explicitly. Mutations bump the public HTML cache. Residual:
-  the per-tenant rate limiter runs before token authentication, so a token
-  does not yet get its own quota.
+  `tenant_id` explicitly. Mutations bump the public HTML cache. A fixed-minute
+  counter per token (`seedpress_api_rate_limits`, 120 requests/minute) answers
+  429 past the cap; the per-tenant limiter still runs before token
+  authentication, so both apply.
 - **Search scopes**: `/search` is public and only returns published,
   non-deleted, non-scheduled rows of the current tenant; `/admin/search`
   needs an authenticated session with `cms.read` and is the only place
