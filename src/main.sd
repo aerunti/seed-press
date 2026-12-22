@@ -117,11 +117,12 @@ fn sess_revoke_user(ref vk: file, vk_on: bool, db: int, user_id: int)
 // A Valkey failure falls back to PostgreSQL sessions; the site keeps serving.
 fn handle_with_sessions(db: int, secure: bool, trusted_proxy: string,
     socket: file, request: HttpRequest, registry: WebModuleRegistry,
-    oidc: WebAuthOidcConfig, write_timeout_ms: int, geo: GeoIp) {
+    oidc: WebAuthOidcConfig, write_timeout_ms: int, geo: GeoIp,
+    cache_version: string) {
   if env("SEEDPRESS_SESSION_BACKEND") == "postgres" {
     let none = open("/dev/null", "r");
     handle(db, secure, trusted_proxy, socket, request, registry, oidc,
-        write_timeout_ms, geo, ref none, false);
+        write_timeout_ms, geo, ref none, false, cache_version);
     return;
   }
   let address = buffer(4);
@@ -130,20 +131,20 @@ fn handle_with_sessions(db: int, secure: bool, trusted_proxy: string,
     print("session: invalid SEEDPRESS_VALKEY_ADDR; using postgres");
     let none2 = open("/dev/null", "r");
     handle(db, secure, trusted_proxy, socket, request, registry, oidc,
-        write_timeout_ms, geo, ref none2, false);
+        write_timeout_ms, geo, ref none2, false, cache_version);
     return;
   }
   let password = env("SEEDPRESS_VALKEY_PASSWORD");
   match valkey_open(address, port, password, 3000) {
     Result.Ok(vk) => {
       handle(db, secure, trusted_proxy, socket, request, registry, oidc,
-          write_timeout_ms, geo, ref vk, true);
+          write_timeout_ms, geo, ref vk, true, cache_version);
     }
     Result.Err(error) => {
       print("session: valkey unavailable (" + error + "); using postgres");
       let none3 = open("/dev/null", "r");
       handle(db, secure, trusted_proxy, socket, request, registry, oidc,
-          write_timeout_ms, geo, ref none3, false);
+          write_timeout_ms, geo, ref none3, false, cache_version);
     }
   }
 }
@@ -644,7 +645,8 @@ fn auth_server_start_session(db: int, user_id: int, secure: bool,
 fn handle(db: int, secure: bool, trusted_proxy: string,
     socket: file, request: HttpRequest,
     registry: WebModuleRegistry, oidc: WebAuthOidcConfig,
-    write_timeout_ms: int, geo: GeoIp, ref vk: file, vk_on: bool) {
+    write_timeout_ms: int, geo: GeoIp, ref vk: file, vk_on: bool,
+    cache_version: string) {
   let request_id = "";
   match web_auth_token_new() {
     Result.Ok(value) => { request_id = value; }
@@ -1217,7 +1219,8 @@ fn handle(db: int, secure: bool, trusted_proxy: string,
     Result.Ok(sent) => { }
     Result.Err(error) => { }
   }
-  cms_public_cache_store(db, request, status, content_type, body);
+  cms_public_cache_store(db, request, status, content_type, body,
+      cache_version);
   let client_key = "";
   let _have_client = auth_client_key(ref socket, request, trusted_proxy,
       ref client_key);
@@ -1327,15 +1330,17 @@ fn auth_server_request_child(socket: file, db: int, worker_config: string,
   let request = http_read_request_with_limits(ref socket,
       max_header_bytes, max_body_bytes, request_timeout_ms);
   let request_path = web_framework_request_path(request.target);
+  let cache_version = cms_public_cache_version();
   if !http_request_ok(request) ||
      (request.method == "GET" && request_path == "/health/live") {
     let health_vk = open("/dev/null", "r");
     handle(0, secure, trusted_proxy, socket, request, registry, oidc,
-        write_timeout_ms, geo, ref health_vk, false);
+        write_timeout_ms, geo, ref health_vk, false, cache_version);
     return db;
   }
   if (request.method == "GET" &&
-      cms_public_cache_serve(ref socket, request, write_timeout_ms)) {
+      cms_public_cache_serve(ref socket, request, write_timeout_ms,
+          cache_version)) {
     close(socket);
     return db;
   }
@@ -1354,7 +1359,7 @@ fn auth_server_request_child(socket: file, db: int, worker_config: string,
     auth_server_reply_unavailable(socket, request, write_timeout_ms);
   } else {
     handle_with_sessions(active_db, secure, trusted_proxy, socket, request,
-        registry, oidc, write_timeout_ms, geo);
+        registry, oidc, write_timeout_ms, geo, cache_version);
   }
   return active_db;
 }

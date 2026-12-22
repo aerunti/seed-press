@@ -348,11 +348,16 @@ Fixed in the same change:
 - **B3 (low)** the database-unavailable 503 now carries the CSP header.
 - **B5 (low)** API scopes are matched as exact comma-separated tokens (never
   substrings), and excerpt/og_image/published_at are bounded.
+- **A4 (medium)** the reset token is consumed atomically (`UPDATE ... WHERE
+  used_at IS NULL RETURNING id`) before the password changes, every other
+  pending link of the user is invalidated, and a failed session revocation now
+  fails closed with 503.
+- **A5 (medium)** the public-cache generation is read once at the start of the
+  request and used for both lookup and store, so a request overlapping an
+  admin mutation cannot store pre-mutation HTML under the new generation.
 
 Open (recorded, not fixed): **A3** forgot-password rate limit/CSRF/timing,
-**A4** reset-token atomic single use and session-revocation error handling,
-**A5** public-cache version race between render and store, **B4** OIDC `state`
-not bound to the initiating browser. The rest of the report (vendorized package
+**B4** OIDC `state` not bound to the initiating browser. The rest of the report (vendorized package
 internals, dynamic pentest) was out of the reviewer's scope.
 
 ## Theme upload security note (2026-12-17)

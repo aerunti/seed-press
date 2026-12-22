@@ -1845,14 +1845,15 @@ pub fn cms_cache_invalidate_public() {
   cms_cache_bump();
 }
 
-fn cms_cache_hit(request: HttpRequest, ref body: string, ref csp: string) -> bool {
+fn cms_cache_hit(request: HttpRequest, version: string, ref body: string,
+    ref csp: string) -> bool {
   csp = cms_security_csp();
   if request.method != "GET" { return false; }
   if len(http_header_value(request.headers, "cookie")) > 0 { return false; }
   if cms_find_sub(request.target, "?", 0) >= 0 { return false; }
   let path = web_framework_request_path(request.target);
   if !cms_cache_eligible(path) { return false; }
-  let key = cms_sha256_hex(request.target + "|" + cms_cache_version() +
+  let key = cms_sha256_hex(request.target + "|" + version +
       "|" + cms_cache_language_tag(request));
   match try_read_file(cms_cache_dir() + "/" + key + ".html") {
     Result.Ok(value) => {
@@ -1867,8 +1868,12 @@ fn cms_cache_hit(request: HttpRequest, ref body: string, ref csp: string) -> boo
   }
 }
 
+// The version must be the one read when the request started: reading it here,
+// after the page was rendered, could store pre-mutation HTML under the new
+// generation (a request that overlaps an admin change would then serve the
+// old page to everyone).
 pub fn cms_public_cache_store(conn: int, request: HttpRequest, status: int,
-    content_type: string, body: string) {
+    content_type: string, body: string, version: string) {
   if status != 200 || !cms_starts_with(content_type, "text/html") { return; }
   // Pages carrying a per-form CSRF token/time proof (comments) must not be cached.
   if cms_find_sub(body, "name=\"post_id\"", 0) >= 0 { return; }
@@ -1876,7 +1881,7 @@ pub fn cms_public_cache_store(conn: int, request: HttpRequest, status: int,
   if cms_find_sub(request.target, "?", 0) >= 0 { return; }
   let path = web_framework_request_path(request.target);
   if !cms_cache_eligible(path) { return; }
-  let key = cms_sha256_hex(request.target + "|" + cms_cache_version() +
+  let key = cms_sha256_hex(request.target + "|" + version +
       "|" + cms_cache_language_tag(request));
   let _mk = fs_mkdir(cms_cache_dir());
   let _w = fs_write_text(cms_cache_dir() + "/" + key + ".html", body);
@@ -1884,11 +1889,17 @@ pub fn cms_public_cache_store(conn: int, request: HttpRequest, status: int,
       cms_security_csp_for(conn));
 }
 
+// The request's cache generation, read once before rendering so the store and
+// the lookup agree even when an admin mutation lands mid-request.
+pub fn cms_public_cache_version() -> string {
+  return cms_cache_version();
+}
+
 pub fn cms_public_cache_serve(ref socket: file, request: HttpRequest,
-    write_timeout_ms: int) -> bool {
+    write_timeout_ms: int, version: string) -> bool {
   let body = "";
   let csp = cms_security_csp();
-  if !cms_cache_hit(request, ref body, ref csp) { return false; }
+  if !cms_cache_hit(request, version, ref body, ref csp) { return false; }
   let request_id = "";
   match web_auth_token_new() {
     Result.Ok(value) => { request_id = value; }
@@ -3168,6 +3179,19 @@ fn cms_public_reset_submit(conn: int, context: WebRequestContext,
     }
     return cms_reply(422, "Unprocessable Entity", "text/html; charset=utf-8", html);
   }
+  // Consume the token atomically before touching the password: two
+  // concurrent submits with the same token cannot both pass.
+  let now = time_now_seconds();
+  let used = List[DbValue]();
+  push(ref used, db_int(now));
+  push(ref used, db_int(reset_id));
+  let mark = pgf_run(conn,
+      "UPDATE seedpress_password_resets SET used_at = $1 WHERE id = $2 AND used_at IS NULL RETURNING id",
+      used);
+  if !db_result_ok(ref mark) || db_result_row_count(ref mark) != 1 {
+    return cms_reply(400, "Bad Request", "text/html; charset=utf-8",
+        "<h1>" + cms_default_text(conn, "reset_invalid") + "</h1>");
+  }
   let encoded = "";
   match password_hash(password) {
     Result.Ok(value) => { encoded = value; }
@@ -3176,7 +3200,6 @@ fn cms_public_reset_submit(conn: int, context: WebRequestContext,
           "Não foi possível salvar a senha");
     }
   }
-  let now = time_now_seconds();
   let params = List[DbValue]();
   push(ref params, db_text(encoded));
   push(ref params, db_int(user_id));
@@ -3187,19 +3210,20 @@ fn cms_public_reset_submit(conn: int, context: WebRequestContext,
     return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
         "Não foi possível salvar a senha");
   }
-  let used = List[DbValue]();
-  push(ref used, db_int(now));
-  push(ref used, db_int(reset_id));
-  let mark = pgf_run(conn,
-      "UPDATE seedpress_password_resets SET used_at = $1 WHERE id = $2 AND used_at IS NULL",
-      used);
-  if !db_result_ok(ref mark) {
-    return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
-        "Não foi possível concluir a redefinição");
-  }
+  // Every other pending reset link for this user dies with the one used.
+  let invalidate = List[DbValue]();
+  push(ref invalidate, db_int(now));
+  push(ref invalidate, db_int(user_id));
+  let _pending = pgf_run(conn,
+      "UPDATE seedpress_password_resets SET used_at = $1 WHERE user_id = $2 AND used_at IS NULL",
+      invalidate);
+  // A reset that cannot drop the old sessions must fail closed.
   match cms_revoke_user_sessions(ref vk, vk_on, conn, user_id) {
     Result.Ok(n) => { }
-    Result.Err(error) => { }
+    Result.Err(error) => {
+      return cms_reply(503, "Service Unavailable", "text/plain; charset=utf-8",
+          "Não foi possível encerrar as sessões");
+    }
   }
   let _audit = cms_audit(conn, user_id, "password_reset", "user", user_id, "");
   return cms_reply_redirect(303, "See Other", "/login");
