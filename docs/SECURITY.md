@@ -77,6 +77,16 @@ Implemented and reviewed together with the 0.2 P0 features:
   accepted only after an AVIF magic-byte check and a size comparison; any
   failure keeps the original file. The temporary input/output files use a
   random token name and are removed on every path.
+- **API tokens**: `/api/v1` authenticates only with a bearer token, never a
+  cookie (so CSRF does not apply and there is no `/login` redirect). Only
+  the SHA-256 digest of a 256-bit token is stored (`seedpress_api_tokens`),
+  with `read`/`read,write` scopes, an optional expiry and revocation; the
+  tenant comes from the token row and is switched into the session before
+  any query. The token table deliberately has no RLS: lookup happens by
+  unguessable digest before a tenant is known, and the admin tool filters
+  `tenant_id` explicitly. Mutations bump the public HTML cache. Residual:
+  the per-tenant rate limiter runs before token authentication, so a token
+  does not yet get its own quota.
 - **Search scopes**: `/search` is public and only returns published,
   non-deleted, non-scheduled rows of the current tenant; `/admin/search`
   needs an authenticated session with `cms.read` and is the only place

@@ -449,6 +449,24 @@ fn expect_get(want: string, url: string, jar: string, label: string) {
   expect_status(get_code(url, jar), want, label);
 }
 
+// One API request: optional bearer token and JSON body, response in out_path.
+fn api_request(method: string, url: string, token: string, json_body: string,
+    out_path: string) -> string {
+  let extra = List[string]();
+  if len(token) > 0 {
+    push(ref extra, "-H");
+    push(ref extra, "Authorization: Bearer " + token);
+  }
+  if len(json_body) > 0 {
+    push(ref extra, "-H");
+    push(ref extra, "Content-Type: application/json");
+    push(ref extra, "--data-binary");
+    push(ref extra, json_body);
+  }
+  let empty = List[string]();
+  return request(method, url, empty, "", "", out_path, "", extra);
+}
+
 fn lang_extra(lang: string) -> List[string] {
   let extra = List[string]();
   if len(lang) > 0 {
@@ -1326,6 +1344,62 @@ fn main() {
   expect_get("200", G_BASE + "/admin/search?q=forte", admin_jar,
       "GET admin search published");
   expect_body("Post Tax", "admin search missing the published post");
+
+  // ---- JSON API v1 (bearer tokens) ----------------------------------------
+  let raw_read = buffer(32);
+  let ri = 0;
+  while ri < 32 { raw_read[ri] = 17; ri = ri + 1; }
+  let raw_write = buffer(32);
+  ri = 0;
+  while ri < 32 { raw_write[ri] = 34; ri = ri + 1; }
+  let api_read_token = text_hex_encode_string(raw_read);
+  let api_write_token = text_hex_encode_string(raw_write);
+  let api_read_hash = text_hex_encode_string(sha256(raw_read));
+  let api_write_hash = text_hex_encode_string(sha256(raw_write));
+  let api_now = str(clock_epoch_ms() / 1000);
+  let _t1 = sql("insert into seedpress_api_tokens (tenant_id, name, token_hash, scopes, created_at) values (1, 'smoke-read', '" + api_read_hash + "', 'read', " + api_now + ") returning id");
+  let _t2 = sql("insert into seedpress_api_tokens (tenant_id, name, token_hash, scopes, created_at) values (1, 'smoke-write', '" + api_write_hash + "', 'read,write', " + api_now + ") returning id");
+  let api_out = G_WORK + "/api.json";
+  expect_status(api_request("GET", G_BASE + "/api/v1/pages", "", "", api_out),
+      "401", "API without a token is refused");
+  expect_status(api_request("GET", G_BASE + "/api/v1/pages", api_read_token, "",
+      api_out), "200", "API list with a read token");
+  if !text_contains(file_text(api_out), "\"slug\":\"about\"") {
+    fail("API list missing a seeded page");
+  }
+  expect_status(api_request("POST", G_BASE + "/api/v1/pages", api_read_token,
+      "{\"slug\":\"api-page\",\"title\":\"Api Page\"}", api_out), "403",
+      "API write with a read token is forbidden");
+  expect_status(api_request("POST", G_BASE + "/api/v1/pages", api_write_token,
+      "{\"slug\":\"api-page\",\"title\":\"Api Page\",\"body\":\"api body\"}",
+      api_out), "201", "API create");
+  expect_status(api_request("POST", G_BASE + "/api/v1/pages", api_write_token,
+      "{\"slug\":\"api-page\",\"title\":\"Dup\"}", api_out), "409",
+      "API create duplicate slug");
+  expect_status(api_request("GET", G_BASE + "/api/v1/pages/api-page",
+      api_read_token, "", api_out), "200", "API get");
+  if !text_contains(file_text(api_out), "\"title\":\"Api Page\"") {
+    fail("API get returned the wrong title");
+  }
+  expect_get("200", G_BASE + "/pages/api-page", "", "API created a public page");
+  expect_status(api_request("PUT", G_BASE + "/api/v1/pages/api-page",
+      api_write_token, "{\"title\":\"Api Page 2\"}", api_out), "200",
+      "API update");
+  expect_get("200", G_BASE + "/pages/api-page", "", "GET updated API page");
+  expect_body("Api Page 2", "API update not visible");
+  expect_status(api_request("PUT", G_BASE + "/api/v1/pages/api-missing",
+      api_write_token, "{\"title\":\"x\"}", api_out), "404",
+      "API update missing");
+  expect_status(api_request("DELETE", G_BASE + "/api/v1/pages/api-page",
+      api_write_token, "", api_out), "204", "API delete");
+  expect_get("404", G_BASE + "/pages/api-page", "", "API delete removed the page");
+  expect_status(api_request("GET", G_BASE + "/api/v1/pages", "deadbeef", "",
+      api_out), "401", "API bad token is refused");
+  expect_status(api_request("POST", G_BASE + "/api/v1/posts", api_write_token,
+      "{\"slug\":\"api-post\",\"title\":\"Api Post\",\"excerpt\":\"e\"}",
+      api_out), "201", "API create post");
+  expect_status(api_request("GET", G_BASE + "/api/v1/posts/api-post",
+      api_read_token, "", api_out), "200", "API get post");
   let f_menu = List[string]();
   pf(ref f_menu, "csrf", csrf);
   pf(ref f_menu, "action", "save");

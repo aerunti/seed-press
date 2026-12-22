@@ -9,6 +9,7 @@ import "net/src/net.sd";
 import "web_template/src/web_template.sd";
 import "modules/identity.sd";
 import "modules/operations.sd";
+import "modules/api.sd";
 import "modules/cms.sd";
 import "modules/platform.sd";
 import "modules/platform_admin.sd";
@@ -773,7 +774,13 @@ fn handle(db: int, secure: bool, trusted_proxy: string,
       }
     } else {
       let handler = context.handler;
-      if cms_handler_known(handler) {
+      if api_handler_known(handler) {
+        let api_result = api_handle(handler, context, db);
+        status = api_result.status;
+        reason = api_result.reason;
+        content_type = "application/json; charset=utf-8";
+        body = api_result.body;
+      } else if cms_handler_known(handler) {
         let cms_result = cms_handle(handler, context, db, signed_in,
             have_csrf, csrf, csrf_hash, tenant_id, ref vk, vk_on);
         status = cms_result.status; reason = cms_result.reason;
@@ -1383,6 +1390,11 @@ fn auth_server_apply_migrations(db: int) -> Result[bool, string] {
       ref statement_counts, ref migration_statements) {
     return Result.Err("lms migration registration failed");
   }
+  if !api_migrations_register(ref migration_names,
+      ref migration_versions, ref migration_keys, ref statement_starts,
+      ref statement_counts, ref migration_statements) {
+    return Result.Err("api migration registration failed");
+  }
   if !docs_migrations_register(ref migration_names,
       ref migration_versions, ref migration_keys, ref statement_starts,
       ref statement_counts, ref migration_statements) {
@@ -1675,7 +1687,8 @@ fn auth_server_routes_init(ref registry: WebModuleRegistry,
      !content_module_register(ref registry) ||
      !library_module_register(ref registry) ||
      !lms_module_register(ref registry) ||
-     !docs_module_register(ref registry) {
+     !docs_module_register(ref registry) ||
+     !api_module_register(ref registry) {
     return false;
   }
   match web_framework_registry_validate(registry, ref startup_order) {

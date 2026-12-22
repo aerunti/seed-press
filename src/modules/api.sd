@@ -1,0 +1,626 @@
+// api.sd - JSON API v1 over bearer tokens.
+//
+// Every request authenticates with `Authorization: Bearer <token>`; only the
+// SHA-256 digest of a token is stored (seedpress_api_tokens), the tenant comes
+// from the token row (the session tenant is switched for the request), and a
+// token with scopes `read,write` may mutate while `read` only reads.
+//
+// Endpoints (JSON in, JSON out):
+//   GET    /api/v1/pages            list pages           (read)
+//   GET    /api/v1/pages/:slug      one page             (read)
+//   POST   /api/v1/pages            create               (write)
+//   PUT    /api/v1/pages/:slug      update               (write)
+//   DELETE /api/v1/pages/:slug      move to trash        (write)
+//   the same five under /api/v1/posts
+//
+// The API is not a browser session: no cookies, no CSRF token, no redirect to
+// /login. Errors are {"error":{"code":"...","message":"..."}}.
+//
+// shortcut: v1 has no revision snapshots, taxonomies, featured media or
+// translation writes; the admin editor remains the full path. Add them when a
+// consumer needs them.
+import "std.os";
+import "../seed_web.sd";
+import "../json/src/json.sd";
+import "../text/src/text.sd";
+import "../crypto/src/crypto.sd";
+import "platform.sd";
+
+pub struct ApiReply {
+  status: int;
+  reason: string;
+  body: string;
+}
+
+const API_TITLE_MAX = 200;
+const API_BODY_MAX = 100000;
+const API_SLUG_MAX = 80;
+const API_META_MAX = 500;
+const API_NAME_MAX = 80;
+
+fn api_reply(status: int, reason: string, body: string) -> ApiReply {
+  return ApiReply { status: status, reason: reason, body: body };
+}
+
+fn api_error(status: int, reason: string, code: string, message: string)
+    -> ApiReply {
+  return api_reply(status, reason, "{\"error\":{\"code\":" +
+      json_quote_string(code) + ",\"message\":" + json_quote_string(message) +
+      "}}");
+}
+
+fn api_ok(body: string) -> ApiReply {
+  return api_reply(200, "OK", body);
+}
+
+fn api_json_string_field(name: string, value: string) -> string {
+  return "\"" + name + "\":" + json_quote_string(value);
+}
+
+fn api_json_int_field(name: string, value: int) -> string {
+  return "\"" + name + "\":" + str(value);
+}
+
+// Reads an optional string field; false when present but not a string.
+fn api_get_string(ref doc: JsonDoc, root: int, name: string, ref value: string,
+    ref present: bool) -> bool {
+  present = false;
+  value = "";
+  let idx = json_object_get(ref doc, root, name);
+  if idx < 0 { return true; }
+  if json_kind(ref doc, idx) != 4 { return false; }
+  value = json_string(ref doc, idx);
+  present = true;
+  return true;
+}
+
+// Reads an optional non-negative integer (accepts JSON numbers with an int value).
+fn api_get_int(ref doc: JsonDoc, root: int, name: string, ref value: int,
+    ref present: bool) -> bool {
+  present = false;
+  value = 0;
+  let idx = json_object_get(ref doc, root, name);
+  if idx < 0 { return true; }
+  if json_kind(ref doc, idx) != 3 { return false; }
+  value = json_int(ref doc, idx);
+  present = true;
+  return true;
+}
+
+fn api_slug_valid(slug: string) -> bool {
+  if len(slug) == 0 || len(slug) > API_SLUG_MAX { return false; }
+  let i = 0;
+  while i < len(slug) {
+    let c = byte_at(slug, i);
+    if !((c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c == 45) {
+      return false;
+    }
+    i = i + 1;
+  }
+  if byte_at(slug, 0) == 45 || byte_at(slug, len(slug) - 1) == 45 {
+    return false;
+  }
+  return true;
+}
+
+fn api_table(kind: string) -> string {
+  if kind == "page" { return "seedpress_pages"; }
+  return "seedpress_posts";
+}
+
+fn api_has_excerpt(kind: string) -> bool {
+  return kind == "post";
+}
+
+// The token row resolved for this request.
+struct ApiAuth {
+  ok: bool;
+  token_id: int;
+  tenant_id: int;
+  scopes: string;
+}
+
+fn api_scopes_allow(scopes: string, need_write: bool) -> bool {
+  if !need_write { return true; }
+  return text_contains(scopes, "write");
+}
+
+// Parses the bearer token and loads its row, then switches the session tenant
+// so every later query is scoped to the token's tenant. Returns an error reply
+// (or an empty ApiReply with status 0 on success).
+fn api_authorize(conn: int, request: HttpRequest, need_write: bool,
+    ref auth: ApiAuth) -> ApiReply {
+  auth.ok = false;
+  auth.token_id = 0;
+  auth.tenant_id = 0;
+  auth.scopes = "";
+  let header = http_header_value(request.headers, "authorization");
+  let token = "";
+  if len(header) > 7 && text_starts_with_lower(header, "bearer ") {
+    token = text_trim(header[7..len(header)]);
+  }
+  if len(token) == 0 {
+    return api_error(401, "Unauthorized", "unauthorized",
+        "missing bearer token");
+  }
+  let digest = "";
+  match web_auth_token_hash(token) {
+    Result.Ok(value) => { digest = value; }
+    Result.Err(error) => {
+      return api_error(401, "Unauthorized", "unauthorized", "invalid token");
+    }
+  }
+  let now = time_now_seconds();
+  let params = List[DbValue]();
+  push(ref params, db_text(digest));
+  push(ref params, db_int(now));
+  let result = pgf_run(conn,
+      "SELECT id, tenant_id, scopes FROM seedpress_api_tokens WHERE token_hash = $1 AND revoked_at = 0 AND (expires_at = 0 OR expires_at > $2) LIMIT 1",
+      params);
+  if !db_result_ok(ref result) {
+    return api_error(503, "Service Unavailable", "unavailable",
+        "token store unavailable");
+  }
+  if db_result_row_count(ref result) != 1 {
+    return api_error(401, "Unauthorized", "unauthorized", "invalid token");
+  }
+  auth.token_id = db_as_int(db_result_value(ref result, 0, 0));
+  auth.tenant_id = db_as_int(db_result_value(ref result, 0, 1));
+  auth.scopes = db_as_text(db_result_value(ref result, 0, 2));
+  auth.ok = true;
+  if !platform_set_session_tenant(conn, auth.tenant_id) {
+    auth.ok = false;
+    return api_error(503, "Service Unavailable", "unavailable",
+        "tenant unavailable");
+  }
+  if !api_scopes_allow(auth.scopes, need_write) {
+    return api_error(403, "Forbidden", "forbidden", "token scope is read-only");
+  }
+  // Best effort: a failed touch must not fail the request.
+  let touch = List[DbValue]();
+  push(ref touch, db_int(now));
+  push(ref touch, db_int(auth.token_id));
+  let _used = pgf_run(conn,
+      "UPDATE seedpress_api_tokens SET last_used_at = $1 WHERE id = $2",
+      touch);
+  return api_reply(0, "", "");
+}
+
+fn api_lower(s: string) -> string {
+  let out = Buf();
+  let i = 0;
+  while i < len(s) {
+    let c = byte_at(s, i);
+    if c >= 65 && c <= 90 { c = c + 32; }
+    append_u8(ref out, c);
+    i = i + 1;
+  }
+  return str(bytes(out));
+}
+
+fn text_starts_with_lower(s: string, prefix: string) -> bool {
+  if len(prefix) > len(s) { return false; }
+  return api_lower(s[0..len(prefix)]) == prefix;
+}
+
+// ---------------------------------------------------------------- migrations
+pub fn api_migrations_register(ref module_names: List[string],
+    ref versions: List[int], ref migration_keys: List[string],
+    ref statement_starts: List[int], ref statement_counts: List[int],
+    ref statements: List[string]) -> bool {
+  let v1 = List[string]();
+  // No RLS on purpose: a token is looked up by its unguessable digest before
+  // any tenant is known, and every admin listing filters tenant_id explicitly.
+  push(ref v1, "CREATE TABLE IF NOT EXISTS seedpress_api_tokens (id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, tenant_id BIGINT NOT NULL DEFAULT (COALESCE(NULLIF(current_setting('seedpress.tenant_id', true), '')::BIGINT, 1)), name TEXT NOT NULL, token_hash CHAR(64) NOT NULL UNIQUE, scopes TEXT NOT NULL DEFAULT 'read', created_by BIGINT, created_at BIGINT NOT NULL, expires_at BIGINT NOT NULL DEFAULT 0, revoked_at BIGINT NOT NULL DEFAULT 0, last_used_at BIGINT NOT NULL DEFAULT 0)");
+  push(ref v1, "CREATE INDEX IF NOT EXISTS seedpress_api_tokens_tenant_idx ON seedpress_api_tokens (tenant_id, id DESC)");
+  return web_modules_postgres_libpq_migration_register(ref module_names,
+      ref versions, ref migration_keys, ref statement_starts,
+      ref statement_counts, ref statements, "api", 1, "api-tokens-v1", v1);
+}
+
+// -------------------------------------------------------------------- routes
+pub fn api_module_register(ref registry: WebModuleRegistry) -> bool {
+  let dependencies = List[string]();
+  push(ref dependencies, "identity");
+  if !web_framework_registry_module_add(ref registry, "api", dependencies) {
+    return false;
+  }
+  if !web_framework_registry_route_add(ref registry, "api", "GET",
+      "/api/v1/pages", "api.pages.list", "") ||
+     !web_framework_registry_route_add(ref registry, "api", "GET",
+      "/api/v1/pages/:slug", "api.pages.get", "") ||
+     !web_framework_registry_route_add(ref registry, "api", "POST",
+      "/api/v1/pages", "api.pages.create", "") ||
+     !web_framework_registry_route_add(ref registry, "api", "PUT",
+      "/api/v1/pages/:slug", "api.pages.update", "") ||
+     !web_framework_registry_route_add(ref registry, "api", "DELETE",
+      "/api/v1/pages/:slug", "api.pages.delete", "") ||
+     !web_framework_registry_route_add(ref registry, "api", "GET",
+      "/api/v1/posts", "api.posts.list", "") ||
+     !web_framework_registry_route_add(ref registry, "api", "GET",
+      "/api/v1/posts/:slug", "api.posts.get", "") ||
+     !web_framework_registry_route_add(ref registry, "api", "POST",
+      "/api/v1/posts", "api.posts.create", "") ||
+     !web_framework_registry_route_add(ref registry, "api", "PUT",
+      "/api/v1/posts/:slug", "api.posts.update", "") ||
+     !web_framework_registry_route_add(ref registry, "api", "DELETE",
+      "/api/v1/posts/:slug", "api.posts.delete", "") {
+    return false;
+  }
+  return true;
+}
+
+pub fn api_handler_known(handler: string) -> bool {
+  return handler == "api.pages.list" || handler == "api.pages.get" ||
+      handler == "api.pages.create" || handler == "api.pages.update" ||
+      handler == "api.pages.delete" || handler == "api.posts.list" ||
+      handler == "api.posts.get" || handler == "api.posts.create" ||
+      handler == "api.posts.update" || handler == "api.posts.delete";
+}
+
+fn api_kind_of(handler: string) -> string {
+  if text_starts_with(handler, "api.pages.") { return "page"; }
+  return "post";
+}
+
+fn api_action_of(handler: string) -> string {
+  let dot = 0 - 1;
+  let i = 0;
+  while i < len(handler) {
+    if byte_at(handler, i) == 46 { dot = i; }
+    i = i + 1;
+  }
+  return handler[dot + 1..len(handler)];
+}
+
+// ------------------------------------------------------------- JSON records
+fn api_record_json(kind: string, slug: string, title: string, body: string,
+    published: int, published_at: int, meta_title: string,
+    meta_description: string, og_image: string, updated: int) -> string {
+  let out = "{" + api_json_string_field("slug", slug) + "," +
+      api_json_string_field("type", kind) + "," +
+      api_json_string_field("title", title) + "," +
+      api_json_int_field("published", published) + "," +
+      api_json_int_field("published_at", published_at) + "," +
+      api_json_string_field("meta_title", meta_title) + "," +
+      api_json_string_field("meta_description", meta_description) + "," +
+      api_json_string_field("og_image", og_image) + "," +
+      api_json_string_field("body", body) + "," +
+      api_json_int_field("updated_at", updated) + "}";
+  return out;
+}
+
+// ---------------------------------------------------------------- handlers
+fn api_list(conn: int, request: HttpRequest, kind: string) -> ApiReply {
+  let auth = ApiAuth { ok: false, token_id: 0, tenant_id: 0, scopes: "" };
+  let denied = api_authorize(conn, request, false, ref auth);
+  if denied.status != 0 { return denied; }
+  let table = api_table(kind);
+  let empty = List[DbValue]();
+  let result = pgf_run(conn,
+      "SELECT slug, title, published, updated_at FROM " + table +
+      " WHERE tenant_id = seedpress_tenant_id() AND deleted_at IS NULL ORDER BY updated_at DESC, id DESC LIMIT 100",
+      empty);
+  if !db_result_ok(ref result) {
+    return api_error(503, "Service Unavailable", "unavailable", "query failed");
+  }
+  let items = "";
+  let i = 0;
+  while i < db_result_row_count(ref result) {
+    if i > 0 { items = items + ","; }
+    items = items + "{" + api_json_string_field("slug",
+        db_as_text(db_result_value(ref result, i, 0))) + "," +
+        api_json_string_field("title",
+        db_as_text(db_result_value(ref result, i, 1))) + "," +
+        api_json_int_field("published",
+        db_as_int(db_result_value(ref result, i, 2))) + "," +
+        api_json_int_field("updated_at",
+        db_as_int(db_result_value(ref result, i, 3))) + "}";
+    i = i + 1;
+  }
+  return api_ok("{\"items\":[" + items + "]}");
+}
+
+fn api_get(conn: int, request: HttpRequest, context: WebRequestContext,
+    kind: string) -> ApiReply {
+  let auth = ApiAuth { ok: false, token_id: 0, tenant_id: 0, scopes: "" };
+  let denied = api_authorize(conn, request, false, ref auth);
+  if denied.status != 0 { return denied; }
+  let slug = web_framework_request_parameter(context, "slug");
+  if !api_slug_valid(slug) {
+    return api_error(400, "Bad Request", "invalid_slug", "invalid slug");
+  }
+  let table = api_table(kind);
+  let params = List[DbValue]();
+  push(ref params, db_text(slug));
+  let cols = "slug, title, body, published, COALESCE(published_at, 0), meta_title, meta_description, og_image, updated_at";
+  if api_has_excerpt(kind) { cols = "slug, title, excerpt, body, published, COALESCE(published_at, 0), meta_title, meta_description, og_image, updated_at"; }
+  let result = pgf_run(conn,
+      "SELECT " + cols + " FROM " + table +
+      " WHERE tenant_id = seedpress_tenant_id() AND slug = $1 AND deleted_at IS NULL LIMIT 1",
+      params);
+  if !db_result_ok(ref result) {
+    return api_error(503, "Service Unavailable", "unavailable", "query failed");
+  }
+  if db_result_row_count(ref result) != 1 {
+    return api_error(404, "Not Found", "not_found", kind + " not found");
+  }
+  if api_has_excerpt(kind) {
+    return api_ok(api_record_json(kind,
+        db_as_text(db_result_value(ref result, 0, 0)),
+        db_as_text(db_result_value(ref result, 0, 1)),
+        db_as_text(db_result_value(ref result, 0, 3)),
+        db_as_int(db_result_value(ref result, 0, 4)),
+        db_as_int(db_result_value(ref result, 0, 5)),
+        db_as_text(db_result_value(ref result, 0, 6)),
+        db_as_text(db_result_value(ref result, 0, 7)),
+        db_as_text(db_result_value(ref result, 0, 8)),
+        db_as_int(db_result_value(ref result, 0, 9))));
+  }
+  return api_ok(api_record_json(kind,
+      db_as_text(db_result_value(ref result, 0, 0)),
+      db_as_text(db_result_value(ref result, 0, 1)),
+      db_as_text(db_result_value(ref result, 0, 2)),
+      db_as_int(db_result_value(ref result, 0, 3)),
+      db_as_int(db_result_value(ref result, 0, 4)),
+      db_as_text(db_result_value(ref result, 0, 5)),
+      db_as_text(db_result_value(ref result, 0, 6)),
+      db_as_text(db_result_value(ref result, 0, 7)),
+      db_as_int(db_result_value(ref result, 0, 8))));
+}
+
+// Parses and validates the writable fields of a create/update body.
+fn api_parse_record(kind: string, body_text: string, ref slug: string,
+    ref title: string, ref body: string, ref excerpt: string,
+    ref published: int, ref published_at: int, ref meta_title: string,
+    ref meta_description: string, ref og_image: string,
+    ref has_title: bool, ref has_body: bool, ref has_published: bool)
+    -> Result[bool, string] {
+  slug = ""; title = ""; body = ""; excerpt = "";
+  published = 0; published_at = 0; meta_title = ""; meta_description = "";
+  og_image = "";
+  has_title = false; has_body = false; has_published = false;
+  let doc = json_new();
+  match json_parse_into(ref doc, body_text) {
+    Result.Ok(ok) => { }
+    Result.Err(error) => { return Result.Err("invalid JSON: " + error); }
+  }
+  if json_kind(ref doc, 0) != 6 { return Result.Err("body must be a JSON object"); }
+  let present = false;
+  if !api_get_string(ref doc, 0, "slug", ref slug, ref present) {
+    return Result.Err("slug must be a string");
+  }
+  let have_slug = present;
+  let ignored = false;
+  if !api_get_string(ref doc, 0, "title", ref title, ref has_title) ||
+     !api_get_string(ref doc, 0, "body", ref body, ref has_body) ||
+     !api_get_string(ref doc, 0, "meta_title", ref meta_title, ref ignored) ||
+     !api_get_string(ref doc, 0, "meta_description", ref meta_description, ref ignored) ||
+     !api_get_string(ref doc, 0, "og_image", ref og_image, ref ignored) {
+    return Result.Err("field has the wrong type");
+  }
+  if !api_get_int(ref doc, 0, "published", ref published, ref has_published) ||
+     !api_get_int(ref doc, 0, "published_at", ref published_at, ref ignored) {
+    return Result.Err("published/published_at must be integers");
+  }
+  if api_has_excerpt(kind) {
+    if !api_get_string(ref doc, 0, "excerpt", ref excerpt, ref ignored) {
+      return Result.Err("excerpt must be a string");
+    }
+  }
+  if len(slug) > 0 && !api_slug_valid(slug) {
+    return Result.Err("slug must be lowercase letters, digits and dashes");
+  }
+  if len(title) > API_TITLE_MAX { return Result.Err("title is too long"); }
+  if len(body) > API_BODY_MAX { return Result.Err("body is too long"); }
+  if len(meta_title) > API_META_MAX || len(meta_description) > API_META_MAX {
+    return Result.Err("meta field is too long");
+  }
+  if published != 0 && published != 1 {
+    return Result.Err("published must be 0 or 1");
+  }
+  return Result.Ok(have_slug);
+}
+
+fn api_save(conn: int, request: HttpRequest, context: WebRequestContext,
+    kind: string, create: bool) -> ApiReply {
+  let auth = ApiAuth { ok: false, token_id: 0, tenant_id: 0, scopes: "" };
+  let denied = api_authorize(conn, request, true, ref auth);
+  if denied.status != 0 { return denied; }
+  let path_slug = "";
+  if !create {
+    path_slug = web_framework_request_parameter(context, "slug");
+    if !api_slug_valid(path_slug) {
+      return api_error(400, "Bad Request", "invalid_slug", "invalid slug");
+    }
+  }
+  let slug = ""; let title = ""; let body = ""; let excerpt = "";
+  let published = 1; let published_at = 0; let meta_title = "";
+  let meta_description = ""; let og_image = "";
+  let has_title = false; let has_body = false; let has_published = false;
+  match api_parse_record(kind, request.body, ref slug, ref title, ref body,
+      ref excerpt, ref published, ref published_at, ref meta_title,
+      ref meta_description, ref og_image, ref has_title, ref has_body,
+      ref has_published) {
+    Result.Ok(have_slug) => {
+      if create && !have_slug {
+        return api_error(400, "Bad Request", "missing_slug", "slug is required");
+      }
+    }
+    Result.Err(error) => {
+      return api_error(400, "Bad Request", "invalid_body", error);
+    }
+  }
+  // API-created pages/posts are public unless the body says otherwise.
+  if !has_published { published = 1; }
+  let table = api_table(kind);
+  let now = time_now_seconds();
+  if create {
+    if !has_title {
+      return api_error(400, "Bad Request", "missing_title", "title is required");
+    }
+    let params = List[DbValue]();
+    push(ref params, db_text(slug));
+    push(ref params, db_text(title));
+    if api_has_excerpt(kind) {
+      push(ref params, db_text(excerpt));
+      push(ref params, db_text(body));
+      push(ref params, db_int(published));
+      push(ref params, db_int(published_at));
+      push(ref params, db_text(meta_title));
+      push(ref params, db_text(meta_description));
+      push(ref params, db_text(og_image));
+      push(ref params, db_int(now));
+      push(ref params, db_int(now));
+      let result = pgf_run(conn,
+          "INSERT INTO seedpress_posts (tenant_id, slug, title, excerpt, body, published, published_at, meta_title, meta_description, og_image, created_at, updated_at) VALUES (seedpress_tenant_id(), $1, $2, $3, $4, $5, NULLIF($6, 0), $7, $8, $9, $10, $11) ON CONFLICT DO NOTHING RETURNING id",
+          params);
+      if !db_result_ok(ref result) {
+        return api_error(503, "Service Unavailable", "unavailable", "insert failed");
+      }
+      if db_result_row_count(ref result) != 1 {
+        return api_error(409, "Conflict", "conflict", "slug already exists");
+      }
+      cms_cache_invalidate_public();
+      return api_reply(201, "Created", "{\"slug\":" + json_quote_string(slug) + "}");
+    }
+    push(ref params, db_text(body));
+    push(ref params, db_int(published));
+    push(ref params, db_int(published_at));
+    push(ref params, db_text(meta_title));
+    push(ref params, db_text(meta_description));
+    push(ref params, db_text(og_image));
+    push(ref params, db_int(now));
+    push(ref params, db_int(now));
+    let result = pgf_run(conn,
+        "INSERT INTO seedpress_pages (tenant_id, slug, title, body, published, published_at, meta_title, meta_description, og_image, created_at, updated_at) VALUES (seedpress_tenant_id(), $1, $2, $3, $4, NULLIF($5, 0), $6, $7, $8, $9, $10) ON CONFLICT DO NOTHING RETURNING id",
+        params);
+    if !db_result_ok(ref result) {
+      return api_error(503, "Service Unavailable", "unavailable", "insert failed");
+    }
+    if db_result_row_count(ref result) != 1 {
+      return api_error(409, "Conflict", "conflict", "slug already exists");
+    }
+    cms_cache_invalidate_public();
+    return api_reply(201, "Created", "{\"slug\":" + json_quote_string(slug) + "}");
+  }
+  // Update: read the row, overlay the provided fields, write it back whole.
+  let read_params = List[DbValue]();
+  push(ref read_params, db_text(path_slug));
+  let cols = "title, body, published, COALESCE(published_at, 0), meta_title, meta_description, og_image";
+  if api_has_excerpt(kind) { cols = "title, excerpt, body, published, COALESCE(published_at, 0), meta_title, meta_description, og_image"; }
+  let current = pgf_run(conn,
+      "SELECT " + cols + " FROM " + table +
+      " WHERE tenant_id = seedpress_tenant_id() AND slug = $1 AND deleted_at IS NULL LIMIT 1",
+      read_params);
+  if !db_result_ok(ref current) {
+    return api_error(503, "Service Unavailable", "unavailable", "query failed");
+  }
+  if db_result_row_count(ref current) != 1 {
+    return api_error(404, "Not Found", "not_found", kind + " not found");
+  }
+  let cur_title = db_as_text(db_result_value(ref current, 0, 0));
+  let cur_excerpt = "";
+  let cur_body = "";
+  let cur_published = 0;
+  let cur_published_at = 0;
+  let base = 1;
+  if api_has_excerpt(kind) {
+    cur_excerpt = db_as_text(db_result_value(ref current, 0, 1));
+    cur_body = db_as_text(db_result_value(ref current, 0, 2));
+    cur_published = db_as_int(db_result_value(ref current, 0, 3));
+    cur_published_at = db_as_int(db_result_value(ref current, 0, 4));
+    base = 5;
+  } else {
+    cur_body = db_as_text(db_result_value(ref current, 0, 1));
+    cur_published = db_as_int(db_result_value(ref current, 0, 2));
+    cur_published_at = db_as_int(db_result_value(ref current, 0, 3));
+    base = 4;
+  }
+  let cur_meta_title = db_as_text(db_result_value(ref current, 0, base));
+  let cur_meta_description = db_as_text(db_result_value(ref current, 0, base + 1));
+  let cur_og_image = db_as_text(db_result_value(ref current, 0, base + 2));
+  if has_title && len(title) > 0 { cur_title = title; }
+  if has_body && len(body) > 0 { cur_body = body; }
+  if len(excerpt) > 0 { cur_excerpt = excerpt; }
+  if has_published { cur_published = published; }
+  if published_at > 0 { cur_published_at = published_at; }
+  if len(meta_title) > 0 { cur_meta_title = meta_title; }
+  if len(meta_description) > 0 { cur_meta_description = meta_description; }
+  if len(og_image) > 0 { cur_og_image = og_image; }
+  let update_params = List[DbValue]();
+  push(ref update_params, db_text(cur_title));
+  if api_has_excerpt(kind) { push(ref update_params, db_text(cur_excerpt)); }
+  push(ref update_params, db_text(cur_body));
+  push(ref update_params, db_int(cur_published));
+  push(ref update_params, db_int(cur_published_at));
+  push(ref update_params, db_text(cur_meta_title));
+  push(ref update_params, db_text(cur_meta_description));
+  push(ref update_params, db_text(cur_og_image));
+  push(ref update_params, db_int(now));
+  push(ref update_params, db_text(path_slug));
+  if api_has_excerpt(kind) {
+    let updated = pgf_run(conn,
+        "UPDATE seedpress_posts SET title = $1, excerpt = $2, body = $3, published = $4, published_at = NULLIF($5, 0), meta_title = $6, meta_description = $7, og_image = $8, updated_at = $9 WHERE tenant_id = seedpress_tenant_id() AND slug = $10 AND deleted_at IS NULL RETURNING id",
+        update_params);
+    if !db_result_ok(ref updated) {
+      return api_error(503, "Service Unavailable", "unavailable", "update failed");
+    }
+    if db_result_row_count(ref updated) != 1 {
+      return api_error(404, "Not Found", "not_found", kind + " not found");
+    }
+  } else {
+    let updated = pgf_run(conn,
+        "UPDATE seedpress_pages SET title = $1, body = $2, published = $3, published_at = NULLIF($4, 0), meta_title = $5, meta_description = $6, og_image = $7, updated_at = $8 WHERE tenant_id = seedpress_tenant_id() AND slug = $9 AND deleted_at IS NULL RETURNING id",
+        update_params);
+    if !db_result_ok(ref updated) {
+      return api_error(503, "Service Unavailable", "unavailable", "update failed");
+    }
+    if db_result_row_count(ref updated) != 1 {
+      return api_error(404, "Not Found", "not_found", kind + " not found");
+    }
+  }
+  cms_cache_invalidate_public();
+  return api_ok("{\"slug\":" + json_quote_string(path_slug) + "}");
+}
+
+fn api_delete(conn: int, request: HttpRequest, context: WebRequestContext,
+    kind: string) -> ApiReply {
+  let auth = ApiAuth { ok: false, token_id: 0, tenant_id: 0, scopes: "" };
+  let denied = api_authorize(conn, request, true, ref auth);
+  if denied.status != 0 { return denied; }
+  let slug = web_framework_request_parameter(context, "slug");
+  if !api_slug_valid(slug) {
+    return api_error(400, "Bad Request", "invalid_slug", "invalid slug");
+  }
+  let table = api_table(kind);
+  let params = List[DbValue]();
+  push(ref params, db_int(time_now_seconds()));
+  push(ref params, db_text(slug));
+  let result = pgf_run(conn,
+      "UPDATE " + table + " SET deleted_at = $1 WHERE tenant_id = seedpress_tenant_id() AND slug = $2 AND deleted_at IS NULL RETURNING id",
+      params);
+  if !db_result_ok(ref result) {
+    return api_error(503, "Service Unavailable", "unavailable", "delete failed");
+  }
+  if db_result_row_count(ref result) != 1 {
+    return api_error(404, "Not Found", "not_found", kind + " not found");
+  }
+  cms_cache_invalidate_public();
+  return api_reply(204, "No Content", "");
+}
+
+// One entry point for main.sd's dispatch: the handler name selects the kind
+// and the action.
+pub fn api_handle(handler: string, context: WebRequestContext, conn: int)
+    -> ApiReply {
+  let kind = api_kind_of(handler);
+  let action = api_action_of(handler);
+  let request = context.request;
+  if action == "list" { return api_list(conn, request, kind); }
+  if action == "get" { return api_get(conn, request, context, kind); }
+  if action == "create" { return api_save(conn, request, context, kind, true); }
+  if action == "update" { return api_save(conn, request, context, kind, false); }
+  if action == "delete" { return api_delete(conn, request, context, kind); }
+  return api_error(404, "Not Found", "not_found", "unknown API action");
+}

@@ -16,6 +16,11 @@ x86-64, PostgreSQL, loopback HTTP behind a TLS reverse proxy.
 - **Public institutional site**: `/` home, `/pages/:slug` pages, `/blog` and
   `/blog/:slug` posts, `/search`, `/category/:slug`, `/tag/:slug`,
   `/sitemap.xml`, `/robots.txt`, `/favicon.svg`, `/style.css`.
+- **JSON API v1** (`/api/v1`, bearer tokens): list/read/create/update/trash
+  pages and posts. Tokens are created with `tools/api-token.sd` (create/
+  list/revoke), stored only as SHA-256 digests, carry `read` or
+  `read,write` scopes and their tenant; the API never uses cookies or CSRF
+  and the tenant comes from the token row.
 - **Search**: PostgreSQL full-text search (`simple` configuration, no
   stemming, accent-sensitive) with prefix matching, ranked by `ts_rank`,
   over pages/posts and their locale translations (generated `tsvector`

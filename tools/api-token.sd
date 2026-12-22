@@ -1,0 +1,154 @@
+#!/usr/bin/env seed
+// api-token.sd - manage SeedPress API v1 bearer tokens.
+//
+//   api-token.sd CONNINFO create NAME [SCOPES] [TTL_DAYS] [TENANT]
+//   api-token.sd CONNINFO list [TENANT]
+//   api-token.sd CONNINFO revoke ID [TENANT]
+//
+// SCOPES is `read` (default) or `read,write`; TTL_DAYS 0 (default) never
+// expires; TENANT defaults to 1. `create` prints the token once: only its
+// SHA-256 digest is stored, so it cannot be shown again.
+import "std.os";
+import "../src/postgres/src/postgres_ffi.sd";
+import "../src/web_auth/src/web_auth.sd";
+import "../src/text/src/text.sd";
+
+fn usage() {
+  die("usage: api-token.sd CONNINFO create NAME [SCOPES] [TTL_DAYS] [TENANT] | " +
+      "CONNINFO list [TENANT] | CONNINFO revoke ID [TENANT]");
+}
+
+fn parse_tenant(raw: string, ref tenant: int) -> bool {
+  match text_to_int(raw) {
+    Option.Some(v) => {
+      if v < 1 || v > 1000000000 { return false; }
+      tenant = v;
+      return true;
+    }
+    Option.None => { return false; }
+  }
+  return false;
+}
+
+fn scopes_valid(scopes: string) -> bool {
+  if scopes == "read" || scopes == "write" || scopes == "read,write" {
+    return true;
+  }
+  return false;
+}
+
+fn main() {
+  let a = args();
+  if len(a) < 2 { usage(); }
+  let conn = get(ref a, 0);
+  let cmd = get(ref a, 1);
+  let tenant = 1;
+  let db = pgf_open(conn);
+  if db == 0 { die("database connection failed: " + pgf_open_error()); }
+  let now = clock_epoch_ms() / 1000;
+  if cmd == "create" {
+    if len(a) < 3 { usage(); }
+    let name = get(ref a, 2);
+    let scopes = "read";
+    if len(a) >= 4 { scopes = get(ref a, 3); }
+    if !scopes_valid(scopes) { die("scopes must be read, write or read,write"); }
+    let ttl_days = 0;
+    if len(a) >= 5 {
+      match text_to_int(get(ref a, 4)) {
+        Option.Some(v) => { if v < 0 || v > 3650 { die("ttl_days must be 0..3650"); } ttl_days = v; }
+        Option.None => { die("ttl_days must be an integer"); }
+      }
+    }
+    if len(a) >= 6 && !parse_tenant(get(ref a, 5), ref tenant) {
+      die("tenant must be a positive integer");
+    }
+    if len(name) == 0 || len(name) > 80 { die("name must be 1..80 bytes"); }
+    let token = "";
+    match web_auth_token_new() {
+      Result.Ok(v) => { token = v; }
+      Result.Err(e) => { die("token generation failed: " + e); }
+    }
+    let token_hash = "";
+    match web_auth_token_hash(token) {
+      Result.Ok(v) => { token_hash = v; }
+      Result.Err(e) => { die("token hash failed: " + e); }
+    }
+    let expires_at = 0;
+    if ttl_days > 0 { expires_at = now + ttl_days * 86400; }
+    let params = List[DbValue]();
+    push(ref params, db_int(tenant));
+    push(ref params, db_text(name));
+    push(ref params, db_text(token_hash));
+    push(ref params, db_text(scopes));
+    push(ref params, db_int(now));
+    push(ref params, db_int(expires_at));
+    let result = pgf_run(db,
+        "INSERT INTO seedpress_api_tokens (tenant_id, name, token_hash, scopes, created_at, expires_at) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+        params);
+    if !db_result_ok(ref result) || db_result_row_count(ref result) != 1 {
+      pgf_close(db);
+      die("token insert failed: " + db_result_error(ref result));
+    }
+    print("api token (shown once): " + token);
+    print("id=" + str(db_as_int(db_result_value(ref result, 0, 0))) +
+        " tenant=" + str(tenant) + " scopes=" + scopes +
+        " expires_at=" + str(expires_at));
+  } else if cmd == "list" {
+    if len(a) >= 3 && !parse_tenant(get(ref a, 2), ref tenant) {
+      die("tenant must be a positive integer");
+    }
+    let params = List[DbValue]();
+    push(ref params, db_int(tenant));
+    let result = pgf_run(db,
+        "SELECT id, name, scopes, created_at, expires_at, revoked_at, last_used_at FROM seedpress_api_tokens WHERE tenant_id = $1 ORDER BY id DESC LIMIT 200",
+        params);
+    if !db_result_ok(ref result) {
+      pgf_close(db);
+      die("token list failed: " + db_result_error(ref result));
+    }
+    let i = 0;
+    while i < db_result_row_count(ref result) {
+      let revoked = "active";
+      if db_as_int(db_result_value(ref result, i, 5)) != 0 { revoked = "revoked"; }
+      let expires = "never";
+      let exp = db_as_int(db_result_value(ref result, i, 4));
+      if exp > 0 { expires = str(exp); }
+      print(str(db_as_int(db_result_value(ref result, i, 0))) + "\t" +
+          db_as_text(db_result_value(ref result, i, 1)) + "\t" +
+          db_as_text(db_result_value(ref result, i, 2)) + "\t" + revoked +
+          "\texpires=" + expires + "\tlast_used=" +
+          str(db_as_int(db_result_value(ref result, i, 6))));
+      i = i + 1;
+    }
+  } else if cmd == "revoke" {
+    if len(a) < 3 { usage(); }
+    if len(a) >= 4 && !parse_tenant(get(ref a, 3), ref tenant) {
+      die("tenant must be a positive integer");
+    }
+    let id = 0;
+    match text_to_int(get(ref a, 2)) {
+      Option.Some(v) => { id = v; }
+      Option.None => { die("id must be an integer"); }
+    }
+    let params = List[DbValue]();
+    push(ref params, db_int(now));
+    push(ref params, db_int(id));
+    push(ref params, db_int(tenant));
+    let result = pgf_run(db,
+        "UPDATE seedpress_api_tokens SET revoked_at = $1 WHERE id = $2 AND tenant_id = $3 AND revoked_at = 0 RETURNING id",
+        params);
+    if !db_result_ok(ref result) {
+      pgf_close(db);
+      die("token revoke failed: " + db_result_error(ref result));
+    }
+    if db_result_row_count(ref result) != 1 {
+      pgf_close(db);
+      die("no active token with that id in the tenant");
+    }
+    print("revoked id=" + str(id));
+  } else {
+    pgf_close(db);
+    usage();
+  }
+  pgf_close(db);
+}

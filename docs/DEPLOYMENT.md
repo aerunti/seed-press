@@ -68,6 +68,10 @@ and outside version control. Wrappers read:
   (CMS media, and library/LMS/content image assets); without it the originals
   are stored and served unchanged. `seed tools/install-deps.sd [--check]`
   installs or reports it.
+- API tokens: `seed tools/api-token.sd "CONNINFO" create NAME [read|read,write]
+  [TTL_DAYS] [TENANT]` prints the token once (only its digest is stored);
+  `list` and `revoke ID` manage them. Clients send
+  `Authorization: Bearer <token>` to `/api/v1/{pages,posts}`.
 - Outbound webhooks (optional): set `hook_url`, `hook_secret`, `hook_events`
   in `/admin/settings`; verify receiver signature header
   (`X-SeedPress-Signature`); no retry queue, keep receiver idempotent.

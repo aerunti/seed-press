@@ -74,7 +74,10 @@ fn platform_member_status_valid(value: string) -> bool {
 }
 
 fn platform_core_module(name: string) -> bool {
-  return name == "identity" || name == "operations" || name == "platform" || name == "content";
+  // `api` is core: bearer-token access is scoped by the token row, not by a
+  // per-tenant module switch (see docs/SPECS.md).
+  return name == "identity" || name == "operations" || name == "platform" ||
+      name == "content" || name == "api";
 }
 
 fn platform_optional_module(name: string) -> bool {

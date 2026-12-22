@@ -1839,6 +1839,12 @@ fn cms_cache_bump() {
   cms_shared_cache_bump();
 }
 
+/// Drops cached public HTML after a content change made outside the admin
+/// (the JSON API). Same effect as an admin mutation.
+pub fn cms_cache_invalidate_public() {
+  cms_cache_bump();
+}
+
 fn cms_cache_hit(request: HttpRequest, ref body: string, ref csp: string) -> bool {
   csp = cms_security_csp();
   if request.method != "GET" { return false; }
