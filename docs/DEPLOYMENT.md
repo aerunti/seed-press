@@ -62,6 +62,12 @@ and outside version control. Wrappers read:
   take the site down. Deactivating a user, revoking sessions in /admin/users or
   completing a password reset revokes the user's sessions in the active
   backend. Login rate limiting stays in PostgreSQL.
+- Optional host tool: the AVIF encoder (`avifenc`, package `libavif-bin` on
+  Debian/Ubuntu, `libavif` on Void/Arch, `libavif-tools` on Fedora). With it,
+  uploaded raster images are re-encoded to AVIF where the result is smaller
+  (CMS media, and library/LMS/content image assets); without it the originals
+  are stored and served unchanged. `seed tools/install-deps.sd [--check]`
+  installs or reports it.
 - Outbound webhooks (optional): set `hook_url`, `hook_secret`, `hook_events`
   in `/admin/settings`; verify receiver signature header
   (`X-SeedPress-Signature`); no retry queue, keep receiver idempotent.

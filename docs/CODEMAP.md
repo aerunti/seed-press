@@ -13,6 +13,9 @@
   (including tenant analytics CSP) and request analytics.
 - `src/modules/html_escape.sd` — single HTML text escaper shared by CMS,
   platform and DNS modules.
+- `src/modules/media_convert.sd` — optional AVIF re-encoding of raster
+  images through the external `avifenc` (resolved via PATH); used by CMS media
+  and the content/library/LMS asset paths.
 - `src/modules/media_storage.sd` — media storage abstraction: local
   `MEDIA_DIR` default, S3-compatible SigV4 backend via vendored `src/s3`
   (`SEEDPRESS_MEDIA_STORAGE=s3`, `SEEDPRESS_S3_*` env), object get/put/delete

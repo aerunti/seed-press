@@ -37,7 +37,11 @@ x86-64, PostgreSQL, loopback HTTP behind a TLS reverse proxy.
   validation, random stored names, `/media/:name` serving, alt text and post
   featured image. Raster uploads (PNG/JPEG/WebP) are re-encoded to AVIF when
   `avifenc` (or `SEEDPRESS_AVIF_ENCODER`) is available and the result is valid
-  and smaller; GIF (animation), PDF and AVIF uploads are stored as-is.
+  and smaller; GIF (animation), PDF and AVIF uploads are stored as-is. The same
+  re-encoding applies to library/LMS/content image assets (server-side store
+  before the upload; presigned uploads are normalized right after, bounded to
+  2 MiB, with mime/size/digest updated). Install the encoder on a host with
+  `seed tools/install-deps.sd` (or `--check` to report).
   Storage is local `data/media` by default (`MEDIA_DIR` override) or
   S3-compatible object storage with `SEEDPRESS_MEDIA_STORAGE=s3` and the
   `SEEDPRESS_S3_*` environment variables (AWS S3/MinIO; vendored pure-Seed

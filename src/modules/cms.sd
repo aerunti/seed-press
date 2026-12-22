@@ -8,6 +8,7 @@ import "../markdown/src/markdown.sd";
 import "../process/src/process.sd";
 import "html_escape.sd";
 import "media_storage.sd";
+import "media_convert.sd";
 // setenv comes from the vendored process package (imported above).
 extern fn getenv(name: ptr u8) -> int from "libc.so.6";
 
@@ -5356,72 +5357,6 @@ fn cms_admin_media(conn: int, csrf: string, error_text: string) -> CmsReply {
   return cms_reply(status, reason, "text/html; charset=utf-8", html);
 }
 
-// True when `data` starts with an AVIF signature (ftyp + avif/avis brand).
-fn cms_bytes_are_avif(data: bytes) -> bool {
-  if len(data) < 12 { return false; }
-  if data[4] != 102 || data[5] != 116 || data[6] != 121 || data[7] != 112 {
-    return false;                                 // "ftyp"
-  }
-  if data[8] != 97 || data[9] != 118 || data[10] != 105 { return false; } // "avi"
-  return data[11] == 102 || data[11] == 115;       // "f" or "s"
-}
-
-// Encodes an uploaded raster image to AVIF with SEEDPRESS_AVIF_ENCODER
-// (default `avifenc`) and returns the encoded bytes as text, or "" when the
-// encoder is missing or failed, the result is not a valid AVIF, or it is not
-// smaller than the original. The caller then keeps the original upload.
-fn cms_avif_encode(data: bytes, ext: string) -> string {
-  // The runtime's process call does not search PATH for a bare name, so the
-  // encoder is resolved first; a host without it keeps the original upload.
-  let requested = env("SEEDPRESS_AVIF_ENCODER");
-  if len(requested) == 0 { requested = "avifenc"; }
-  let tool = proc_which(requested);
-  if len(tool) == 0 { return ""; }
-  let token = "";
-  match web_auth_token_new() {
-    Result.Ok(value) => { token = value; }
-    Result.Err(error) => { return ""; }
-  }
-  let in_path = "/tmp/seedpress-avif-" + token + "." + ext;
-  let out_path = "/tmp/seedpress-avif-" + token + ".avif";
-  match try_open(in_path, "w") {
-    Result.Ok(handle) => {
-      let written = write(handle, data);
-      let _closed = try_close(handle);
-      if written != len(data) {
-        let _rm = remove(in_path);
-        return "";
-      }
-    }
-    Result.Err(error) => { return ""; }
-  }
-  let argv = List[string]();
-  push(ref argv, tool);
-  push(ref argv, "--speed"); push(ref argv, "6");
-  push(ref argv, "-q"); push(ref argv, "60");
-  push(ref argv, in_path);
-  push(ref argv, out_path);
-  let opts = proc_options_new();
-  let captured = proc_capture(argv, ref opts);
-  let status = captured.status;
-  let _rm_in = remove(in_path);
-  if status != 0 {
-    let _rm_out = remove(out_path);
-    return "";
-  }
-  let encoded = "";
-  match try_read_file(out_path) {
-    Result.Ok(text) => { encoded = text; }
-    Result.Err(error) => { encoded = ""; }
-  }
-  let _rm_out = remove(out_path);
-  if len(encoded) == 0 { return ""; }
-  let encoded_bytes = bytes(encoded);
-  if !cms_bytes_are_avif(encoded_bytes) { return ""; }
-  if len(encoded_bytes) >= len(data) { return ""; }
-  return encoded;
-}
-
 fn cms_admin_media_upload(context: WebRequestContext, conn: int,
     have_csrf: bool, csrf: string, csrf_hash: string) -> CmsReply {
   let form = context.request.body;
@@ -5491,7 +5426,7 @@ fn cms_admin_media_upload(context: WebRequestContext, conn: int,
   let payload = out;
   let payload_bytes = bytes_count;
   if mime == "image/png" || mime == "image/jpeg" || mime == "image/webp" {
-    let avif_text = cms_avif_encode(out, ext);
+    let avif_text = media_avif_encode(out, ext);
     if len(avif_text) > 0 {
       final_mime = "image/avif";
       final_ext = "avif";

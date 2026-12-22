@@ -1,0 +1,93 @@
+#!/usr/bin/env seed
+// install-deps.sd - install the optional host tools SeedPress uses at runtime.
+//
+//   seed tools/install-deps.sd           # install what is missing (needs root)
+//   seed tools/install-deps.sd --check   # report only, exit 1 when missing
+//
+// Today the only optional tool is the AVIF encoder (`avifenc`), used to
+// re-encode uploaded raster images. Without it SeedPress still runs and serves
+// the original files; nothing else changes.
+import "std.os";
+import "../src/process/src/process.sd";
+import "../src/text/src/text.sd";
+
+fn have(name: string) -> bool {
+  return len(proc_which(name)) > 0;
+}
+
+fn cmd1(name: string) -> List[string] {
+  let l = List[string]();
+  push(ref l, name);
+  return l;
+}
+
+fn cmd2(a: string, b: string) -> List[string] {
+  let l = cmd1(a);
+  push(ref l, b);
+  return l;
+}
+
+fn cmd3(a: string, b: string, c: string) -> List[string] {
+  let l = cmd1(a);
+  push(ref l, b);
+  push(ref l, c);
+  return l;
+}
+
+fn cmd4(a: string, b: string, c: string, d: string) -> List[string] {
+  let l = cmd3(a, b, c);
+  push(ref l, d);
+  return l;
+}
+
+fn uid_is_root() -> bool {
+  let out = proc_capture_stdout(cmd2("id", "-u"));
+  return text_trim(out) == "0";
+}
+
+fn main() {
+  let a = args();
+  let check_only = len(a) > 0 && get(ref a, 0) == "--check";
+  let missing = 0;
+  if have("avifenc") {
+    print("avifenc: present");
+  } else {
+    print("avifenc: missing (AVIF re-encoding of uploaded images is disabled)");
+    missing = 1;
+  }
+  if missing == 0 { return; }
+  if check_only {
+    exit(1);
+  }
+  if !uid_is_root() {
+    print("install-deps: run as root (or with sudo) to install avifenc");
+    exit(1);
+  }
+  let install = List[string]();
+  if have("apt-get") {
+    install = cmd4("apt-get", "install", "-y", "libavif-bin");
+  } else if have("xbps-install") {
+    install = cmd3("xbps-install", "-y", "libavif");
+  } else if have("pacman") {
+    install = cmd3("pacman", "-S", "--noconfirm");
+    push(ref install, "libavif");
+  } else if have("dnf") {
+    install = cmd4("dnf", "install", "-y", "libavif-tools");
+  } else if have("zypper") {
+    install = cmd4("zypper", "--non-interactive", "install", "libavif-tools");
+  } else {
+    print("install-deps: no known package manager; install an AVIF encoder " +
+          "(avifenc) manually");
+    exit(1);
+  }
+  let rc = proc_run(install);
+  if rc != 0 {
+    print("install-deps: package install failed (status " + str(rc) + ")");
+    exit(1);
+  }
+  if !have("avifenc") {
+    print("install-deps: avifenc still missing after the install");
+    exit(1);
+  }
+  print("avifenc: installed");
+}

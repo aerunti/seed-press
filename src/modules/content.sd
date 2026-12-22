@@ -515,14 +515,40 @@ pub fn content_asset_register_uploaded(conn: int, tenant_id: int,
   if !s3_head(ref cfg, s3_key, ref err) {
     err = "uploaded object not found"; return false;
   }
+  // A presigned upload bypasses the server, so this is the first point where
+  // it can see the bytes: bounded raster images are re-encoded to AVIF in
+  // place and the recorded mime/size/digest then describe the stored object.
+  let final_mime = mime;
+  let final_bytes = bytes_count;
+  let final_sha = sha256_hex;
+  if (mime == "image/png" || mime == "image/jpeg" || mime == "image/webp") &&
+     bytes_count > 0 && bytes_count <= 2097152 {
+    let got = "";
+    let get_err = "";
+    if s3_get(ref cfg, s3_key, ref got, ref get_err) {
+      let ext = "img";
+      if mime == "image/png" { ext = "png"; }
+      else if mime == "image/jpeg" { ext = "jpg"; }
+      else { ext = "webp"; }
+      let avif_text = media_avif_encode(bytes(got), ext);
+      if len(avif_text) > 0 {
+        let put_err = "";
+        if s3_put(ref cfg, s3_key, bytes(avif_text), "image/avif", ref put_err) {
+          final_mime = "image/avif";
+          final_bytes = len(avif_text);
+          final_sha = text_hex_encode_string(sha256(bytes(avif_text)));
+        }
+      }
+    }
+  }
   let now = time_now_seconds();
   let params = List[DbValue]();
   push(ref params, db_int(tenant_id));
   push(ref params, db_text(asset_key));
   push(ref params, db_text(s3_key));
-  push(ref params, db_text(mime));
-  push(ref params, db_int(bytes_count));
-  push(ref params, db_text(sha256_hex));
+  push(ref params, db_text(final_mime));
+  push(ref params, db_int(final_bytes));
+  push(ref params, db_text(final_sha));
   push(ref params, db_text(original_name));
   push(ref params, db_text(kind));
   push(ref params, db_text(language));
@@ -585,15 +611,30 @@ pub fn content_asset_store(conn: int, tenant_id: int, body: bytes, mime: string,
   if !content_s3_config(ref cfg, ref prefix, ref err) { return false; }
   let key_short = token[0..32];
   let s3_key = prefix + "content-" + key_short;
-  if !s3_put(ref cfg, s3_key, body, mime, ref err) { return false; }
-  let digest = text_hex_encode_string(sha256(body));
+  // Raster images are re-encoded before they leave the server, so the stored
+  // object, its mime, size and digest all describe the AVIF.
+  let final_mime = mime;
+  let payload = body;
+  if mime == "image/png" || mime == "image/jpeg" || mime == "image/webp" {
+    let ext = "img";
+    if mime == "image/png" { ext = "png"; }
+    else if mime == "image/jpeg" { ext = "jpg"; }
+    else { ext = "webp"; }
+    let avif_text = media_avif_encode(body, ext);
+    if len(avif_text) > 0 {
+      payload = bytes(avif_text);
+      final_mime = "image/avif";
+    }
+  }
+  if !s3_put(ref cfg, s3_key, payload, final_mime, ref err) { return false; }
+  let digest = text_hex_encode_string(sha256(payload));
   let now = time_now_seconds();
   let params = List[DbValue]();
   push(ref params, db_int(tenant_id));
   push(ref params, db_text(key_short));
   push(ref params, db_text(s3_key));
-  push(ref params, db_text(mime));
-  push(ref params, db_int(len(body)));
+  push(ref params, db_text(final_mime));
+  push(ref params, db_int(len(payload)));
   push(ref params, db_text(digest));
   push(ref params, db_text(original_name));
   push(ref params, db_text(kind));

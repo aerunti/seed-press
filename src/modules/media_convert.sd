@@ -1,0 +1,66 @@
+// media_convert.sd - optional AVIF re-encoding for uploaded raster images.
+//
+// The encoder is an external program (avifenc by default), resolved through
+// PATH; nothing is linked. Callers hand in bytes they already validated as an
+// image, and only a valid, strictly smaller AVIF is returned. Any failure
+// (encoder missing, non-zero exit, invalid output, no size win) returns ""
+// and the caller keeps the original.
+import "../process/src/process.sd";
+
+/// True when `data` starts with an AVIF signature (ftyp + avif/avis brand).
+pub fn media_bytes_are_avif(data: bytes) -> bool {
+  if len(data) < 12 { return false; }
+  if data[4] != 102 || data[5] != 116 || data[6] != 121 || data[7] != 112 {
+    return false;                                 // "ftyp"
+  }
+  if data[8] != 97 || data[9] != 118 || data[10] != 105 { return false; } // "avi"
+  return data[11] == 102 || data[11] == 115;       // "f" or "s"
+}
+
+/// Encodes `data` (a PNG/JPEG/WebP image) to AVIF and returns the encoded
+/// bytes as text, or "" when the encoder is unavailable or the result does
+/// not win. `ext` only names the temporary input file.
+pub fn media_avif_encode(data: bytes, ext: string) -> string {
+  let requested = env("SEEDPRESS_AVIF_ENCODER");
+  if len(requested) == 0 { requested = "avifenc"; }
+  let tool = proc_which(requested);
+  if len(tool) == 0 { return ""; }
+  let stem = str(pid()) + "-" + str(clock_monotonic_ms());
+  let in_path = "/tmp/seedpress-avif-" + stem + "." + ext;
+  let out_path = "/tmp/seedpress-avif-" + stem + ".avif";
+  match try_open(in_path, "w") {
+    Result.Ok(handle) => {
+      let written = write(handle, data);
+      let _closed = try_close(handle);
+      if written != len(data) {
+        let _rm = remove(in_path);
+        return "";
+      }
+    }
+    Result.Err(error) => { return ""; }
+  }
+  let argv = List[string]();
+  push(ref argv, tool);
+  push(ref argv, "--speed"); push(ref argv, "6");
+  push(ref argv, "-q"); push(ref argv, "60");
+  push(ref argv, in_path);
+  push(ref argv, out_path);
+  let opts = proc_options_new();
+  let captured = proc_capture(argv, ref opts);
+  let _rm_in = remove(in_path);
+  if captured.status != 0 {
+    let _rm_out = remove(out_path);
+    return "";
+  }
+  let encoded = "";
+  match try_read_file(out_path) {
+    Result.Ok(text) => { encoded = text; }
+    Result.Err(error) => { encoded = ""; }
+  }
+  let _rm_out = remove(out_path);
+  if len(encoded) == 0 { return ""; }
+  let encoded_bytes = bytes(encoded);
+  if !media_bytes_are_avif(encoded_bytes) { return ""; }
+  if len(encoded_bytes) >= len(data) { return ""; }
+  return encoded;
+}
