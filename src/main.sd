@@ -3,7 +3,6 @@ import "seed_web.sd";
 import "http/src/http.sd";
 import "postgres/src/postgres_ffi.sd";
 import "web_auth/src/web_auth_postgres_libpq.sd";
-import "web_auth/src/web_auth_valkey.sd";
 import "valkey/src/valkey.sd";
 import "datetime/src/datetime.sd";
 import "net/src/net.sd";

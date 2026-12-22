@@ -9,6 +9,7 @@ import "web_auth_oidc_config/src/web_auth_oidc_config.sd";
 import "postgres/src/postgres_ffi.sd";
 import "postgres/src/pg_migrations_libpq.sd";
 import "web_auth/src/web_auth_postgres_libpq.sd";
+import "web_auth/src/web_auth_valkey.sd";
 import "web_framework/src/web_modules_postgres_libpq.sd";
 
 import "analytics/src/analytics.sd";
