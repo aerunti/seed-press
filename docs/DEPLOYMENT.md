@@ -50,6 +50,18 @@ and outside version control. Wrappers read:
   `--force` re-downloads, `--no-restart` skips the restart. On the deployed
   host it runs from `/usr/local/lib/seedpress/geoip-update` through
   `seedpress-geoip-update.timer` (weekly, persistent).
+- Sessions: `SEEDPRESS_SESSION_BACKEND` selects the store (`valkey` by
+  default, `postgres` forces the database). With Valkey the session is one key
+  `seedpress:session:<sha256(token)>` holding `user_id<TAB>csrf_hash<TAB>expires_at`
+  with the 8 h TTL, plus a per-user set `seedpress:user_sessions:<id>` that makes
+  "revoke all" one operation; the raw token stays only in the HttpOnly cookie.
+  `SEEDPRESS_VALKEY_ADDR` (default `127.0.0.1:6379`, IPv4 literal),
+  `SEEDPRESS_VALKEY_PASSWORD`. Keep the password in a root-only
+  EnvironmentFile. If Valkey cannot be reached the server logs it and falls
+  back to PostgreSQL sessions for that request, so a Valkey outage does not
+  take the site down. Deactivating a user, revoking sessions in /admin/users or
+  completing a password reset revokes the user's sessions in the active
+  backend. Login rate limiting stays in PostgreSQL.
 - Outbound webhooks (optional): set `hook_url`, `hook_secret`, `hook_events`
   in `/admin/settings`; verify receiver signature header
   (`X-SeedPress-Signature`); no retry queue, keep receiver idempotent.
