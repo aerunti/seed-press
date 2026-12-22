@@ -27,7 +27,7 @@
     },
     "crypto": {
       "files": {
-        "src/argon2.sd": "7bd92ece8a7117e4e988c41c81b0e924bb6eea176fa6b861245e65387b9fd546",
+        "src/argon2.sd": "4a90d755c252f0ca21a0c23eeaec14189e1669db2af99c354bc502e8232e3162",
         "src/crypto.sd": "aad99743f8af78d5f73948062c80e81ea52a5d575e94003ea286d5658d0eedb2",
         "tests/crypto_test.sd": "cb7659056885720db0ca7bc7d0c2885138223d34ceced4bf57a2a32254c4f1d4",
         "tests/differential.sd": "6949a65deff2cc236c4d598880ce88e213f7c9371af8e07631cb7fe8d8c9f193",
