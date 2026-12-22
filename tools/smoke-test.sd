@@ -4,6 +4,7 @@
 // SEO, taxonomies/menus/search, preview/revisions/trash, users/reset, export.
 import "std.os";
 import "../src/crypto/src/crypto.sd";
+import "../src/datetime/src/datetime.sd";
 import "../src/fs/src/fs.sd";
 import "../src/process/src/process.sd";
 import "../src/testkit/src/testkit.sd";
@@ -340,6 +341,11 @@ fn reject_file(path: string, needle: string, label: string) {
 
 fn expect_body(needle: string, label: string) {
   expect_file(body_path(), needle, label);
+}
+
+fn smk_two(n: int) -> string {
+  if n < 10 { return "0" + str(n); }
+  return str(n);
 }
 
 fn reject_body(needle: string, label: string) {
@@ -933,6 +939,22 @@ fn main() {
   expect_get("200", G_BASE + "/admin", admin_jar, "GET /admin");
   expect_get("200", G_BASE + "/admin/analytics", admin_jar, "GET /admin/analytics");
   expect_body("Internal analytics", "analytics dashboard missing");
+  // The per-day list shows a localized date, not the raw epoch day.
+  let today_day = clock_epoch_ms() / 1000 / 86400;
+  let today_dt = datetime_from_unix(today_day * 86400);
+  let yesterday_dt = datetime_from_unix((today_day - 1) * 86400);
+  let today_label = smk_two(today_dt.month) + "/" + smk_two(today_dt.day) +
+      "/" + str(today_dt.year);
+  let yesterday_label = smk_two(yesterday_dt.month) + "/" +
+      smk_two(yesterday_dt.day) + "/" + str(yesterday_dt.year);
+  let analytics_body = file_text(body_path());
+  if !text_contains(analytics_body, today_label) &&
+     !text_contains(analytics_body, yesterday_label) {
+    fail("analytics day not localized (wanted " + today_label + ")");
+  }
+  if text_contains(analytics_body, "day " + str(today_day)) {
+    fail("analytics day still raw");
+  }
   if len(file_text(G_WORK + "/analytics.log")) == 0 {
     fail("analytics events not recorded");
   }

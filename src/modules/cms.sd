@@ -729,6 +729,17 @@ fn cms_two(n: int) -> string {
   return str(n);
 }
 
+// Display date for a day number (days since 1970-01-01, UTC), ordered by
+// locale: DD/MM/YYYY (pt-BR, es), MM/DD/YYYY (en), YYYY/MM/DD (zh-Hans).
+fn cms_format_day_locale(day: int, locale: string) -> string {
+  let dt = datetime_from_unix(day * 86400);
+  let d = cms_two(dt.day);
+  let m = cms_two(dt.month);
+  if locale == "en" { return m + "/" + d + "/" + str(dt.year); }
+  if locale == "zh-Hans" { return str(dt.year) + "/" + m + "/" + d; }
+  return d + "/" + m + "/" + str(dt.year);
+}
+
 fn cms_format_datetime_local(epoch: int) -> string {
   if epoch <= 0 { return ""; }
   let dt = datetime_from_unix(epoch);
@@ -7349,6 +7360,7 @@ fn cms_admin_analytics(conn: int, context: WebRequestContext, csrf: string,
   else if range == "all" { cms_set_ctx(ref keys, ref values, "range_all_active", "1"); }
   else { cms_set_ctx(ref keys, ref values, "range_30_active", "1"); }
   cms_set_ctx(ref keys, ref values, "retention_days", str(cms_analytics_retention(conn)));
+  let day_locale = cms_admin_locale(conn);
   let si = 0;
   while si < len(sources) && si < 10 {
     let prefix = "source_" + str(si);
@@ -7377,7 +7389,7 @@ fn cms_admin_analytics(conn: int, context: WebRequestContext, csrf: string,
     if day >= cutoff && day <= today {
       let prefix = "day_" + str(shown);
       push(ref keys, prefix + ".day");
-      push(ref values, str(day));
+      push(ref values, cms_format_day_locale(day, day_locale));
       push(ref keys, prefix + ".views");
       push(ref values, str(analytics_day_views_at(ref stats, i)));
       push(ref keys, prefix + ".errors");
