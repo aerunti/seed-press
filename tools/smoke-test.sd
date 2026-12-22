@@ -283,7 +283,7 @@ fn replace_line(path: string, prefix: string, replacement: string) {
 }
 
 fn settings_post(admin_jar: string, csrf: string, provider: string,
-    provider_id: string, admin_locale: string, plugins: string,
+    provider_id: string, plugins: string,
     extra: List[string]) -> string {
   let f = List[string]();
   pf(ref f, "csrf", csrf);
@@ -293,8 +293,7 @@ fn settings_post(admin_jar: string, csrf: string, provider: string,
   pf(ref f, "theme_color", "#0f766e");
   pf(ref f, "font_family", "serif");
   pf(ref f, "default_locale", "en");
-  pf(ref f, "supported_locales", "en,pt-BR,es");
-  pf(ref f, "admin_locale", admin_locale);
+  pf(ref f, "supported_locales", "en,pt-BR,es,zh-Hans");
   pf(ref f, "logo_url", "");
   pf(ref f, "favicon_url", "");
   pf(ref f, "social_image", "");
@@ -442,6 +441,29 @@ fn post_to(url: string, fields: List[string], jar: string, save_jar: string,
 
 fn expect_get(want: string, url: string, jar: string, label: string) {
   expect_status(get_code(url, jar), want, label);
+}
+
+fn lang_extra(lang: string) -> List[string] {
+  let extra = List[string]();
+  if len(lang) > 0 {
+    push(ref extra, "-H"); push(ref extra, "Accept-Language: " + lang);
+  }
+  return extra;
+}
+
+fn expect_get_lang(want: string, url: string, jar: string, lang: string,
+    label: string) {
+  let empty = List[string]();
+  let code = request("GET", url, empty, jar, "", body_path(), "",
+      lang_extra(lang));
+  expect_status(code, want, label);
+}
+
+fn expect_post_lang(want: string, url: string, fields: List[string],
+    jar: string, lang: string, label: string) {
+  let code = request("POST", url, fields, jar, "", body_path(), "",
+      lang_extra(lang));
+  expect_status(code, want, label);
 }
 
 fn expect_post(want: string, url: string, fields: List[string], jar: string,
@@ -1029,7 +1051,7 @@ fn main() {
       "http://127.0.0.1:" + str(G_HOOK_PORT) + "/moderation");
   pf(ref extra_first, "comment_moderation_secret", "mod-secret");
   let saved = settings_post(admin_jar, csrf, "plausible", "smoke.example",
-      "pt-BR", "", extra_first);
+      "", extra_first);
   expect_status(saved, "303", "save initial settings");
   expect_get("200", G_BASE + "/", "", "GET / after settings");
   body = file_text(body_path());
@@ -1119,11 +1141,11 @@ fn main() {
   }
   expect_get("200", G_BASE + "/admin/preview?type=page&id=" + eq_id, admin_jar,
       "GET preview");
-  expect_body("Pré-visualização administrativa", "preview banner missing");
+  expect_body("Administrative preview", "preview banner missing");
   expect_body("name=\"robots\" content=\"noindex", "preview noindex missing");
   expect_get("200", G_BASE + "/admin/revisions?type=page&id=" + eq_id, admin_jar,
       "GET revisions");
-  expect_body("Restaurar", "revisions missing");
+  expect_body("Restore", "revisions missing");
   let rev_id = sql("select id from seedpress_revisions where content_type='page' and content_id=" +
       eq_id + " order by id desc limit 1");
   if len(rev_id) == 0 { fail("revision not stored"); }
@@ -1220,7 +1242,7 @@ fn main() {
       "create scheduled post");
   expect_get("404", G_BASE + "/blog/agendado", "", "scheduled post hidden");
   expect_get("200", G_BASE + "/admin", admin_jar, "GET admin scheduled status");
-  expect_body("agendado", "scheduled status not shown");
+  expect_body("scheduled", "scheduled status not shown");
 
   // ---- taxonomies, post assignment, search, menu ---------------------------
   let f_cat = List[string]();
@@ -1381,7 +1403,7 @@ fn main() {
   expect_get("200", G_BASE + "/admin/users", admin_jar, "GET admin users");
   expect_body("/password-toggle.js", "admin users password toggle missing");
   expect_get("200", G_BASE + "/admin/audit", admin_jar, "GET admin audit");
-  expect_body("Registro de auditoria", "audit page missing");
+  expect_body("Audit log", "audit page missing");
   let f_audret = List[string]();
   pf(ref f_audret, "csrf", csrf);
   pf(ref f_audret, "action", "save_retention");
@@ -1437,7 +1459,7 @@ fn main() {
 
   // ---- 2FA TOTP enrollment, login challenge, wrong code, disable ------------
   expect_get("200", G_BASE + "/admin/security", new_jar, "GET security");
-  expect_body("Configurar 2FA", "security page missing 2FA setup");
+  expect_body("Set up 2FA", "security page missing 2FA setup");
   let rcsrf = csrf_of(new_jar);
   let f_begin = List[string]();
   pf(ref f_begin, "csrf", rcsrf);
@@ -1548,7 +1570,7 @@ fn main() {
 
   // ---- content import (JSON + WXR): dry-run, confirmation, validation -------
   expect_get("200", G_BASE + "/admin/import", admin_jar, "GET admin import");
-  expect_body("Importar conteúdo", "import page missing");
+  expect_body("Import content", "import page missing");
   let import_json = "{\"pages\":[{\"slug\":\"imported-page\",\"title\":\"Imported Page\",\"body\":\"## Imported\\n\\nBody text\",\"published\":1,\"meta_title\":\"\",\"meta_description\":\"\",\"og_image\":\"\"}],\"posts\":[{\"slug\":\"imported-post\",\"title\":\"Imported Post\",\"excerpt\":\"Imported excerpt\",\"body\":\"Post **body**\",\"published\":1,\"meta_title\":\"\",\"meta_description\":\"\",\"og_image\":\"\",\"categories\":[\"Imported Cat\"],\"tags\":[\"imported-tag\"]}]}";
   let f_import = List[string]();
   pf(ref f_import, "csrf", csrf);
@@ -1556,7 +1578,7 @@ fn main() {
   pf(ref f_import, "content", import_json);
   expect_post("200", G_BASE + "/admin/import", f_import, admin_jar, "",
       "import JSON dry run");
-  expect_body("Simulação (dry-run", "import dry-run report missing");
+  expect_body("Dry-run simulation (", "import dry-run report missing");
   expect_eq(sql("select count(*) from seedpress_pages where slug='imported-page'"),
       "0", "dry-run wrote to database");
   let f_import_apply = List[string]();
@@ -1566,7 +1588,7 @@ fn main() {
   pf(ref f_import_apply, "content", import_json);
   expect_post("200", G_BASE + "/admin/import", f_import_apply, admin_jar, "",
       "import JSON apply");
-  expect_body("Importação aplicada", "import apply report missing");
+  expect_body("Import applied", "import apply report missing");
   expect_get("200", G_BASE + "/pages/imported-page", "", "GET imported page");
   expect_body("<h2>Imported</h2>", "imported page not published");
   expect_get("200", G_BASE + "/blog/imported-post", "", "GET imported post");
@@ -1579,7 +1601,7 @@ fn main() {
   pf(ref f_import_bad, "content", "{broken");
   expect_post("422", G_BASE + "/admin/import", f_import_bad, admin_jar, "",
       "invalid import JSON rejected");
-  expect_body("JSON inválido", "invalid JSON not rejected");
+  expect_body("Invalid JSON", "invalid JSON not rejected");
   let wxr = "<?xml version=\"1.0\"?><rss><channel><item><title>WXR Page</title><content:encoded><![CDATA[<h2>WXR</h2><p>Hello <strong>strong</strong></p><script>alert(1)</script>]]></content:encoded><wp:post_name>wxr-page</wp:post_name><wp:status>publish</wp:status><wp:post_type>page</wp:post_type><wp:post_date>2024-05-06 07:08:09</wp:post_date></item><item><title>WXR Post</title><content:encoded><![CDATA[<p>Post from <a href=\"https://example.test/x\">link</a></p>]]></content:encoded><excerpt:encoded><![CDATA[WXR summary]]></excerpt:encoded><wp:post_name>wxr-post</wp:post_name><wp:status>publish</wp:status><wp:post_type>post</wp:post_type><category domain=\"category\" nicename=\"wxr-cat\"><![CDATA[WXR Cat]]></category><category domain=\"post_tag\" nicename=\"wxr-tag\"><![CDATA[WXR Tag]]></category></item></channel></rss>";
   let f_wxr = List[string]();
   pf(ref f_wxr, "csrf", csrf);
@@ -1588,7 +1610,7 @@ fn main() {
   pf(ref f_wxr, "content", wxr);
   expect_post("200", G_BASE + "/admin/import", f_wxr, admin_jar, "",
       "import WXR");
-  expect_body("Importação aplicada (wxr)", "WXR import report missing");
+  expect_body("Import applied", "WXR import report missing");
   expect_get("200", G_BASE + "/pages/wxr-page", "", "GET WXR page");
   expect_body("<h2>WXR</h2>", "WXR page heading missing");
   expect_body("<strong>strong</strong>", "WXR page markdown missing");
@@ -1606,7 +1628,7 @@ fn main() {
   pf(ref f_md, "content", md_note);
   expect_post("200", G_BASE + "/admin/import", f_md, admin_jar, "",
       "import markdown post");
-  expect_body("Importação aplicada (markdown)", "Markdown import report missing");
+  expect_body("Import applied", "Markdown import report missing");
   expect_get("200", G_BASE + "/blog/md-imported", "", "GET md-imported post");
   body = file_text(body_path());
   if !text_contains(body, "<h2>MD Heading</h2>") ||
@@ -1783,7 +1805,7 @@ fn main() {
   // ---- local theme package activation + template override -------------------
   expect_get("200", G_BASE + "/admin/themes", admin_jar, "GET admin themes");
   body = file_text(body_path());
-  if !text_contains(body, "Temas locais") ||
+  if !text_contains(body, "Local themes") ||
      !text_contains(body, "Tema Escuro Teste") ||
      !text_contains(body, "dark") {
     fail("theme list missing local theme");
@@ -2007,7 +2029,7 @@ fn main() {
   pf(ref f_evil, "filedata", evil_hex);
   expect_post("422", G_BASE + "/admin/themes", f_evil, admin_jar, "",
       "reject evil theme zip");
-  expect_body("Caminho ou arquivo não permitido", "theme path traversal not rejected");
+  expect_body("Path or file not allowed", "theme path traversal not rejected");
   if fs_is_dir(G_WORK + "/themes/evil-theme") {
     fail("rejected theme directory created");
   }
@@ -2018,7 +2040,7 @@ fn main() {
   pf(ref f_comp, "filedata", comp_hex);
   expect_post("422", G_BASE + "/admin/themes", f_comp, admin_jar, "",
       "reject compressed theme zip");
-  expect_body("Pacote de tema inválido", "compressed theme zip not rejected");
+  expect_body("Invalid theme package", "compressed theme zip not rejected");
   let f_dup = List[string]();
   pf(ref f_dup, "csrf", csrf);
   pf(ref f_dup, "action", "upload");
@@ -2026,7 +2048,7 @@ fn main() {
   pf(ref f_dup, "filedata", upload_hex);
   expect_post("422", G_BASE + "/admin/themes", f_dup, admin_jar, "",
       "reject duplicate theme slug");
-  expect_body("Já existe um tema", "duplicate theme slug not rejected");
+  expect_body("A theme with this slug already exists", "duplicate theme slug not rejected");
   expect_post("303", G_BASE + "/admin/themes", f_act_default, admin_jar, "",
       "activate default after upload");
 
@@ -2060,12 +2082,10 @@ fn main() {
   expect_body("Sitemap cached2", "template/i18n cache not invalidated by admin mutation");
   expect_get("200", G_BASE + "/", "", "GET / cache refill");
   if !cache_has_html() { fail("public cache did not refill after bump"); }
-  // ---- admin UI TSV translation (admin_locale=en) ---------------------------
+  // ---- admin UI TSV translation (default locale en) -------------------------
   let extra_en = List[string]();
-  expect_status(settings_post(admin_jar, csrf, "ga4", "G-SMOKE123", "en", "",
+  expect_status(settings_post(admin_jar, csrf, "ga4", "G-SMOKE123", "",
       extra_en), "303", "save en settings");
-  expect_eq(sql("select value from seedpress_settings where key='admin_locale'"),
-      "en", "admin_locale not saved");
   expect_get("200", G_BASE + "/", "", "GET / GA4");
   body = file_text(body_path());
   if !text_contains(body, "googletagmanager.com/gtag/js?id=G-SMOKE123") ||
@@ -2114,17 +2134,15 @@ fn main() {
   expect_body("Save page", "admin page form not translated");
 
   let extra_es = List[string]();
-  expect_status(settings_post(admin_jar, csrf, "ga4", "G-SMOKE123", "es", "",
+  expect_status(settings_post(admin_jar, csrf, "ga4", "G-SMOKE123", "",
       extra_es), "303", "save es settings");
-  expect_eq(sql("select value from seedpress_settings where key='admin_locale'"),
-      "es", "admin_locale es not saved");
-  expect_get("200", G_BASE + "/admin", admin_jar, "admin ES dashboard");
+  expect_get_lang("200", G_BASE + "/admin", admin_jar, "es", "admin ES dashboard");
   body = file_text(body_path());
   if !text_contains(body, "Panel de SeedPress") ||
      !text_contains(body, "Páginas") {
     fail("admin dashboard es not translated");
   }
-  expect_get("200", G_BASE + "/login", "", "GET /login ES");
+  expect_get_lang("200", G_BASE + "/login", "", "es", "GET /login ES");
   expect_body("Iniciar sesión", "login form es not translated");
   expect_get("200", G_BASE + "/pt-br/login", "", "GET /pt-br/login");
   expect_body("action=\"/pt-br/login\"", "login pt-BR form action missing");
@@ -2134,53 +2152,52 @@ fn main() {
   expect_body("action=\"/pt-br/forgot-password\"",
       "forgot pt-BR form action missing");
   expect_body("href=\"/pt-br/login\"", "forgot pt-BR back link missing");
-  expect_get("200", G_BASE + "/admin/settings", admin_jar, "admin ES settings");
+  expect_get_lang("200", G_BASE + "/admin/settings", admin_jar, "es",
+      "admin ES settings");
   expect_body("Ajustes del sitio", "admin settings es not translated");
-  expect_post("422", G_BASE + "/admin/audit", f_aud_bad0, admin_jar, "",
+  expect_post_lang("422", G_BASE + "/admin/audit", f_aud_bad0, admin_jar, "es",
       "invalid audit retention ES");
   if !text_contains(lower_ascii(file_text(body_path())), "retención no válida") {
     fail("admin validation error es not translated");
   }
 
   let extra_zh = List[string]();
-  expect_status(settings_post(admin_jar, csrf, "ga4", "G-SMOKE123", "zh-Hans",
+  expect_status(settings_post(admin_jar, csrf, "ga4", "G-SMOKE123",
       "", extra_zh), "303", "save zh-Hans settings");
-  expect_eq(sql("select value from seedpress_settings where key='admin_locale'"),
-      "zh-Hans", "admin_locale zh-Hans not saved");
-  expect_get("200", G_BASE + "/admin", admin_jar, "admin zh-Hans dashboard");
+  expect_get_lang("200", G_BASE + "/admin", admin_jar, "zh",
+      "admin zh-Hans dashboard");
   body = file_text(body_path());
   if !text_contains(body, "SeedPress 控制台") ||
      !text_contains(body, "+ 新建页面") ||
      !text_contains(body, "页面") {
     fail("admin dashboard zh-Hans not translated");
   }
-  expect_get("200", G_BASE + "/admin/settings", admin_jar,
+  expect_get_lang("200", G_BASE + "/admin/settings", admin_jar, "zh",
       "admin zh-Hans settings");
   body = file_text(body_path());
   if !text_contains(body, "站点设置") ||
-     !text_contains(body, "新评论通知邮箱") ||
-     !text_contains(body, "value=\"zh-Hans\" selected") {
-    fail("admin settings zh-Hans not translated or zh-Hans option missing");
+     !text_contains(body, "新评论通知邮箱") {
+    fail("admin settings zh-Hans not translated");
   }
-  expect_get("200", G_BASE + "/admin/analytics", admin_jar,
+  expect_get_lang("200", G_BASE + "/admin/analytics", admin_jar, "zh",
       "admin zh-Hans analytics");
   expect_body("站内分析", "admin analytics zh-Hans not translated");
-  expect_get("200", G_BASE + "/admin/themes", admin_jar,
+  expect_get_lang("200", G_BASE + "/admin/themes", admin_jar, "zh",
       "admin zh-Hans themes");
   expect_body("上传主题（未压缩 ZIP，最大 256 KB）",
       "admin themes zh-Hans upload form not translated");
-  expect_get("200", G_BASE + "/admin/pages/new", admin_jar,
+  expect_get_lang("200", G_BASE + "/admin/pages/new", admin_jar, "zh",
       "admin zh-Hans page form");
   body = file_text(body_path());
   if !text_contains(body, "新建页面") || !text_contains(body, "保存页面") {
     fail("admin page form zh-Hans not translated");
   }
-  expect_post("422", G_BASE + "/admin/audit", f_aud_bad0, admin_jar, "",
+  expect_post_lang("422", G_BASE + "/admin/audit", f_aud_bad0, admin_jar, "zh",
       "invalid audit retention zh-Hans");
   if !text_contains(file_text(body_path()), "保留期无效") {
     fail("admin validation error zh-Hans not translated");
   }
-  expect_status(settings_post(admin_jar, csrf, "ga4", "G-SMOKE123", "en",
+  expect_status(settings_post(admin_jar, csrf, "ga4", "G-SMOKE123",
       "", extra_zh), "303", "restore admin en after zh-Hans");
 
   // ---- third locale es: public UI, routes and content translation -----------
@@ -2221,13 +2238,13 @@ fn main() {
 
   // ---- in-process local plugin API (content/html/event hooks) ---------------
   let extra_none = List[string]();
-  expect_status(settings_post(admin_jar, csrf, "ga4", "G-SMOKE123", "en",
+  expect_status(settings_post(admin_jar, csrf, "ga4", "G-SMOKE123",
       "sample", extra_none), "303", "save plugin sample settings");
   expect_eq(sql("select value from seedpress_settings where key='plugins_enabled'"),
       "sample", "plugins_enabled not saved");
   expect_get("200", G_BASE + "/", "", "GET / plugin HTML");
   expect_body("name=\"seedpress-plugin-sample\"", "plugin public HTML filter missing");
-  expect_status(settings_post(admin_jar, csrf, "ga4", "G-SMOKE123", "en",
+  expect_status(settings_post(admin_jar, csrf, "ga4", "G-SMOKE123",
       "bad!name", extra_none), "422", "reject invalid plugin config");
   expect_body("Invalid plugins configuration", "invalid plugin config not rejected");
   expect_eq(sql("select value from seedpress_settings where key='plugins_enabled'"),
@@ -2257,7 +2274,7 @@ fn main() {
   }
   let audit_plugin = sql("select count(*) from seedpress_audit_log where action='page.save' and detail like '%[plugin-sample]%'");
   if parse_int(audit_plugin) < 1 { fail("plugin event hook not called"); }
-  expect_status(settings_post(admin_jar, csrf, "ga4", "G-SMOKE123", "en", "",
+  expect_status(settings_post(admin_jar, csrf, "ga4", "G-SMOKE123", "",
       extra_none), "303", "clear plugins setting");
   expect_eq(sql("select value from seedpress_settings where key='plugins_enabled'"),
       "", "plugins_enabled not cleared");
@@ -2335,7 +2352,7 @@ fn main() {
       "## Custom privacy\n\nWe **respect** privacy and use essential cookies only.");
   pf(ref extra_privacy, "cookie_notice_enabled", "1");
   pf(ref extra_privacy, "cookie_notice_text", "Custom cookie notice text");
-  expect_status(settings_post(admin_jar, csrf, "ga4", "G-SMOKE123", "en", "",
+  expect_status(settings_post(admin_jar, csrf, "ga4", "G-SMOKE123", "",
       extra_privacy), "303", "save privacy/cookie settings");
   expect_eq(sql("select value from seedpress_settings where key='cookie_notice_enabled'"),
       "1", "cookie notice not enabled");
@@ -2364,13 +2381,13 @@ fn main() {
   let registry_url = "http://127.0.0.1:" + str(G_REG_PORT) + "/registry.json";
   let extra_market = List[string]();
   pf(ref extra_market, "theme_registry_url", registry_url);
-  expect_status(settings_post(admin_jar, csrf, "ga4", "G-SMOKE123", "en", "",
+  expect_status(settings_post(admin_jar, csrf, "ga4", "G-SMOKE123", "",
       extra_market), "303", "save marketplace registry");
   expect_eq(sql("select value from seedpress_settings where key='theme_registry_url'"),
       registry_url, "theme_registry_url not saved");
   let extra_market_bad = List[string]();
   pf(ref extra_market_bad, "theme_registry_url", "http://example.com/registry.json");
-  expect_status(settings_post(admin_jar, csrf, "ga4", "G-SMOKE123", "en", "",
+  expect_status(settings_post(admin_jar, csrf, "ga4", "G-SMOKE123", "",
       extra_market_bad), "422", "reject non-loopback http registry");
   expect_body("Invalid theme registry URL", "non-loopback http registry URL not rejected");
   expect_get("200", G_BASE + "/admin/themes?marketplace=1", admin_jar,

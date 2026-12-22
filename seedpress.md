@@ -284,16 +284,18 @@ delta/earlier runs documented in `docs/LOAD_TEST.md`).
 
 ## i18n
 
-- English is the default original language (`default_locale=en`,
-  `admin_locale=en`); catalogs `i18n/en.tsv`, `i18n/pt-BR.tsv`, `i18n/es.tsv`,
-  `i18n/zh-Hans.tsv` (flat `key<TAB>text`, loaded as `t_<key>` context keys; public templates use
-  `{{t_key}}`; admin templates use `t_admin_ui_*`). Prefixed routes pin a
-  locale; unprefixed routes auto-detect from `Accept-Language` /
-  `seedpress_lang` cookie or fall back to English.
+- English is the default original language (`default_locale=en`); catalogs
+  `i18n/en.tsv`, `i18n/pt-BR.tsv`, `i18n/es.tsv`, `i18n/zh-Hans.tsv` (flat
+  `key<TAB>text`, loaded as `t_<key>` context keys; public templates use
+  `{{t_key}}`; admin templates use `t_admin_ui_*`). Public pages and `/admin`
+  share one request locale: path prefix, then `seedpress_lang` cookie, then
+  `Accept-Language`, then `default_locale`. `main.sd` stores it in the
+  `seedpress.locale` Postgres session setting so admin helpers deep in the
+  call stack (including `cms_admin_t`) resolve the same language.
 - Locale routing: default locale is unprefixed; `/en/...` and `/pt-br/...`
-  prefixes select locale and handlers also emit localized canonical/OG/sitemap
-  URLs/slug redirects. `default_locale` and `supported_locales` settings
-  allowlist `pt-BR`/`en`.
+  prefixes select locale (and set the `seedpress_lang` cookie) and handlers
+  also emit localized canonical/OG/sitemap URLs/slug redirects.
+  `default_locale` and `supported_locales` settings allowlist the locales.
 - Content translations: `seedpress_page_translations` /
   `seedpress_post_translations`; admin edit forms accept `?locale=pt-BR|en`
   and show PT-BR/EN links; saving a non-default locale upserts only the

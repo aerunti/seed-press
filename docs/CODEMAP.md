@@ -36,8 +36,10 @@
   - `cms_migrations_register`: v1..v19 (initial content through theme
     marketplace) plus `cms-tenant-rls-v20` (tenant_id columns, tenant
     composite unique indexes/settings PK, `seedpress_tenant_id()` helper and
-    FORCE RLS policies); explicit tenant predicates on CMS queries and
-    tenant-aware theme/plugin/analytics CSP/template behavior.
+    FORCE RLS policies) and `cms-unified-locale-v21` (drops the separate
+    `admin_locale` setting; one request locale in `seedpress.locale`); explicit
+    tenant predicates on CMS queries and tenant-aware
+    theme/plugin/analytics CSP/template behavior.
   - Public renderers: home/blog/page/post, taxonomy archives
     (`/category/:slug`, `/tag/:slug`), search, media, sitemap, robots, favicon,
     login, forgot-password, password reset; shared granted page
@@ -171,7 +173,7 @@
 | `GET /en`, `/en/blog`, `/en/blog/:slug`, `/en/pages/:slug`, `/en/search`, `/en/category/:slug`, `/en/tag/:slug` (and `/pt-br/...`) | same handlers with locale prefix | none |
 | `GET /media/:name`, `/style.css`, `/admin-editor.js`, `/admin-media.js`, `/admin-theme-upload.js`, `/ga4-init.js`, `/favicon.svg`, `/sitemap.xml`, `/robots.txt` | public assets | none |
 | `GET/POST /login`, `GET/POST /login/2fa`, `POST /logout` | identity (2FA challenge handled in `main.sd` + `cms_login_2fa_page`) | public / signed-in + CSRF |
-| `GET/POST /en|/pt-br|/es|/zh-hans/login`, same for `/login/2fa` | identity with path locale (auth pages render in the path locale, else `admin_locale`) | public |
+| `GET/POST /en|/pt-br|/es|/zh-hans/login`, same for `/login/2fa` | identity with path locale (auth pages render in the path locale, else the request locale) | public |
 | `GET/POST /forgot-password` (and locale prefixes) | request reset email (generic response) | public |
 | `GET/POST /contact`, `/en/contact`, `/pt-br/contact` | public contact form + CSRF/antispam (handled in `main.sd` with `cms_contact_*`) | public (CSRF cookie) |
 | `POST /blog/:slug/comments` (and `/en/...`, `/pt-br/...`) | public comment submit (handled in `main.sd` with `cms_comment_store`) | public (CSRF cookie) |

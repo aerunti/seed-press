@@ -192,23 +192,23 @@ tenant `1`.
 - Unauthenticated access to `/admin*` redirects `303` to `/login`.
 - `POST /logout` requires CSRF and ends the session; it then redirects to `/`.
 - **i18n**: English is the default original language. Settings
-  `default_locale`, `supported_locales` and `admin_locale` accept `en`,
-  `pt-BR`, `es` (defaults `en`, `en,pt-BR,es`, `en`). Prefixed
-  `/pt-br/...`/`/es/...`/`/en/...` routes pin the language; unprefixed routes
-  auto-detect from `Accept-Language` (or `seedpress_lang` cookie) and fall back
-  to English. Seeded content and settings are English with 301 redirects from
-  old Portuguese slugs; original Portuguese content is seeded as pt-BR
-  translations.
-  `admin_locale` selects the admin panel language (`pt-BR`, `en` or `es`;
-  catalog `i18n/<locale>.tsv`, all `admin_*.html` templates and admin
-  validation/error messages via `admin_err_*` keys). Public locales include
-  `es` (Spanish catalog, `/es/...` routes, ES content-translation tab,
-  language switcher when `es` is listed in `supported_locales`).
-  Public routes are also available under `/pt-br/...` and `/en/...`; the content
-  edit form exposes PT-BR/EN links to edit translations (stored in translation
-  tables) and preview them. UI catalogs live in `i18n/<locale>.tsv` and are
-  cached in process memory; any admin mutation invalidates the template/i18n
-  cache (restart also does).
+  `default_locale` and `supported_locales` accept `en`, `pt-BR`, `es`,
+  `zh-Hans` (defaults `en`, `en,pt-BR,es`). Public pages and the admin panel
+  share one request locale: prefixed `/pt-br/...`/`/es/...`/`/en/...` routes
+  pin it, then the `seedpress_lang` cookie, then `Accept-Language`, then
+  `default_locale`. There is no separate admin language: the language chosen on
+  the site also renders `/admin` (catalog `i18n/<locale>.tsv`, all
+  `admin_*.html` templates and validation/error messages via `admin_err_*`
+  keys). Seeded content and settings are English with 301 redirects from old
+  Portuguese slugs; original Portuguese content is seeded as pt-BR
+  translations. Public locales include `es` (Spanish catalog, `/es/...` routes,
+  ES content-translation tab, language switcher when `es` is listed in
+  `supported_locales`). Public routes are also available under `/pt-br/...`
+  and `/en/...`; visiting a prefixed route stores the choice in the
+  `seedpress_lang` cookie. The content edit form exposes PT-BR/EN links to edit
+  translations (stored in translation tables) and preview them. UI catalogs live
+  in `i18n/<locale>.tsv` and are cached in process memory; any admin mutation
+  invalidates the template/i18n cache (restart also does).
 - The panel (`/admin`) lists pages/posts (with scheduled/draft/published
   status and trash restore), media library, categories/tags, menu, users,
   analytics, JSON export and `/admin/import`. Content import accepts the

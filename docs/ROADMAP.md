@@ -1,9 +1,9 @@
 # SeedPress — Roadmap
 
-Status snapshot: 2026-12-18. Original/default content and UI are English
-(`default_locale=en`, `admin_locale=en`, pt-BR original seeded translations and
-es catalog available; unprefixed routes auto-detect from `Accept-Language` or
-`seedpress_lang` cookie). Implementation progress: public HTML cache +
+Status snapshot: 2026-12-22. Original/default content and UI are English
+(`default_locale=en`, pt-BR original seeded translations and es catalog
+available; unprefixed routes auto-detect from `Accept-Language` or
+`seedpress_lang` cookie, and `/admin` uses the same locale as the public site). Implementation progress: public HTML cache +
 pruning, PostgreSQL connection pooling (3822 req/s cached, 1333 req/s dynamic
 search p95 13 ms) and shared-memory template/i18n caching with generation
 invalidation; the 0.2 P0 feature set (content lifecycle, media,
@@ -226,6 +226,13 @@ tooling/documentation validated; external audit complete before stable tag.
 - [x] Content i18n: pt-BR/en public UI catalogs, locale-prefixed routes
   (`/en`, `/pt-br`), page/post translation tables + admin locale editing,
   localized lists/search/sitemap and language switcher.
+- [x] One UI locale for site and admin (`cms-unified-locale-v21`): the
+  request locale (path prefix → `seedpress_lang` cookie → `Accept-Language` →
+  `default_locale`) is stored in the `seedpress.locale` Postgres session
+  setting, so `/admin` renders the same language as the public site; the
+  `admin_locale` setting and settings selector are removed and locale-prefixed
+  pages set the `seedpress_lang` cookie. Smoke covers admin en/es/zh-Hans via
+  `Accept-Language`.
 - [x] Full admin UI template catalog translation via TSV (`admin_locale`
   setting migration `cms-admin-locale-v10`, pt-BR/en; 222 `t_admin_ui_*` keys
   across all `admin_*.html` templates, translated status/range labels and
@@ -244,7 +251,7 @@ tooling/documentation validated; external audit complete before stable tag.
 - [x] Third locale `es`: `i18n/es.tsv` full catalog (public UI + admin UI
   keys + admin_err_* validation errors), `/es` routes (home/blog/post/
   comments/page/search/category/tag/contact), language switcher,
-  `default_locale`/`supported_locales`/`admin_locale` accept `es`, admin
+  `default_locale`/`supported_locales` accept `es`, admin
   content translation ES tab; smoke verifies Spanish public UI/content and
   Spanish admin dashboard/settings/validation errors.
 - [ ] Additional locales beyond pt-BR/en/es.

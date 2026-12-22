@@ -31,7 +31,7 @@ state.
   against the session `csrf_hash`. A missing/expired login or 2FA CSRF token
   redirects `303` to `/login?error=expired` with a localized "session expired"
   message; the smoke test verifies the redirect and message. The auth pages
-  (login, 2FA, forgot/reset password) render in the `admin_locale` catalog.
+  (login, 2FA, forgot/reset password) render in the request locale catalog.
   Invalid CSRF on administrative POSTs is rejected with `403` before any
   write.
 - **Cookies/session**: `seedweb_session` is opaque, HttpOnly, SameSite=Lax,
@@ -270,8 +270,10 @@ through the same Markdown/template pipeline.
 ## Admin UI i18n note (2026-12-17)
 
 Admin catalog keys are trusted app files loaded like public catalogs; dynamic
-values remain escaped by `web_template`. Setting `admin_locale` is restricted
-to `pt-BR`/`en` and only `cms.settings` + CSRF can change it. Editor URL alert
+values remain escaped by `web_template`. There is no separate admin language:
+the locale resolved from the path/cookie/`Accept-Language`/default is stored in
+the `seedpress.locale` Postgres session setting and used for admin pages and
+validation messages too. Editor URL alert
 messages are read from `data-msg-*` attributes populated from the catalog, not
 injected into JS source. Admin handler validation/error strings are resolved
 from `admin_err_*` catalog keys via `cms_admin_t` and remain escaped as before.

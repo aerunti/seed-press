@@ -60,9 +60,12 @@ Read this file before working on SeedPress.
   locales in catalogs, route registration, locale helpers and content tabs.
 - Admin UI strings live in `i18n/*.tsv` as `admin_ui_*` keys used via
   `t_admin_ui_*` in `admin_*.html`; handler validation messages use
-  `admin_err_*` keys via `cms_admin_t`. `admin_locale` is restricted to
-  pt-BR/en and loaded only through `cms_base_admin_context`. Keep error text
-  escaped.
+  `admin_err_*` keys via `cms_admin_t`. There is one UI locale per request:
+  `main.sd` resolves it (path prefix, `seedpress_lang` cookie,
+  `Accept-Language`, `default_locale`) and stores it as the
+  `seedpress.locale` Postgres session setting, so the public site and `/admin`
+  always render the same language. Do not add a separate admin language
+  setting. Keep error text escaped.
 - Contact/comment notification e-mails share `cms_send_mail` (implicit TLS +
   CA env); keep recipients validated, escape HTML, log failures without
   blocking storage, and keep SMTP secrets/CA out of templates/SQL.

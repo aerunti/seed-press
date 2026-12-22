@@ -636,9 +636,18 @@ pub fn cms_migrations_register(ref module_names: List[string],
         tenant_pred + ") WITH CHECK (" + tenant_pred + ")");
     ti = ti + 1;
   }
+  if !web_modules_postgres_libpq_migration_register(ref module_names,
+      ref versions, ref migration_keys, ref statement_starts,
+      ref statement_counts, ref statements, "cms", 20, "cms-tenant-rls-v20", v20) {
+    return false;
+  }
+  // v21: one UI locale comes from the request (seedpress.locale); the separate
+  // admin panel language setting is gone.
+  let v21 = List[string]();
+  push(ref v21, "DELETE FROM seedpress_settings WHERE key = 'admin_locale'");
   return web_modules_postgres_libpq_migration_register(ref module_names,
       ref versions, ref migration_keys, ref statement_starts,
-      ref statement_counts, ref statements, "cms", 20, "cms-tenant-rls-v20", v20);
+      ref statement_counts, ref statements, "cms", 21, "cms-unified-locale-v21", v21);
 }
 
 // ---- validation and persistence -------------------------------------------
@@ -780,11 +789,6 @@ fn cms_locale_valid(locale: string) -> bool {
       locale == "zh-Hans";
 }
 
-fn cms_admin_locale_valid(locale: string) -> bool {
-  return locale == "pt-BR" || locale == "en" || locale == "es" ||
-      locale == "zh-Hans";
-}
-
 fn cms_setting_get(conn: int, key: string, fallback: string) -> string {
   let p = List[DbValue]();
   push(ref p, db_text(key));
@@ -802,16 +806,25 @@ fn cms_default_locale(conn: int) -> string {
 }
 
 fn cms_admin_locale(conn: int) -> string {
-  let loc = cms_setting_get(conn, "admin_locale", "en");
-  if !cms_admin_locale_valid(loc) { loc = "en"; }
-  return loc;
+  // One locale per request: main.sd stores the visitor's resolved locale in
+  // the Postgres session (like seedpress.tenant_id) so every admin helper sees
+  // the same language as the public site.
+  let params = List[DbValue]();
+  let result = pgf_run(conn,
+      "SELECT current_setting('seedpress.locale', true)", params);
+  if db_result_ok(ref result) && db_result_row_count(ref result) == 1 {
+    let loc = db_as_text(db_result_value(ref result, 0, 0));
+    if cms_locale_valid(loc) { return loc; }
+  }
+  return cms_default_locale(conn);
 }
 
 fn cms_base_admin_context(conn: int, ref keys: List[string],
     ref values: List[string]) -> bool {
-  if !cms_base_context(conn, ref keys, ref values) { return false; }
   let loc = cms_admin_locale(conn);
-  let _ui = cms_ui_load(loc, ref keys, ref values);
+  if !cms_base_context_locale(conn, loc, "/", ref keys, ref values) {
+    return false;
+  }
   cms_set_ctx(ref keys, ref values, "cookie_notice_flag", "0");
   return true;
 }
@@ -1275,7 +1288,7 @@ fn cms_theme_ui_load(conn: int, locale: string, ref keys: List[string],
   return true;
 }
 
-fn cms_path_locale(path: string) -> string {
+pub fn cms_path_locale(path: string) -> string {
   if path == "/en" || cms_starts_with(path, "/en/") { return "en"; }
   if path == "/pt-br" || cms_starts_with(path, "/pt-br/") { return "pt-BR"; }
   if path == "/es" || cms_starts_with(path, "/es/") { return "es"; }
@@ -1354,6 +1367,24 @@ fn cms_context_locale(conn: int, context: WebRequestContext) -> string {
   let auto = cms_accept_language_locale(header, supported);
   if len(auto) > 0 { return auto; }
   return default_locale;
+}
+
+// The one UI locale for a request: path prefix, then seedpress_lang cookie,
+// then Accept-Language, then default_locale. Public pages and /admin share it.
+pub fn cms_request_locale(conn: int, context: WebRequestContext) -> string {
+  return cms_context_locale(conn, context);
+}
+
+// Stores the request locale on the Postgres session (the same pattern as
+// seedpress.tenant_id) so helpers without the request context, such as
+// cms_admin_t, resolve the same language without threading it everywhere.
+pub fn cms_set_session_locale(conn: int, locale: string) -> bool {
+  if conn == 0 || !cms_locale_valid(locale) { return false; }
+  let params = List[DbValue]();
+  push(ref params, db_text(locale));
+  let result = pgf_run(conn,
+      "SELECT set_config('seedpress.locale', $1, false)", params);
+  return db_result_ok(ref result);
 }
 
 fn cms_cache_language_tag(request: HttpRequest) -> string {
@@ -1464,7 +1495,6 @@ fn cms_base_context_locale(conn: int, locale: string, path: string,
   cms_ensure(ref keys, ref values, "audit_retention_days", "90");
   cms_ensure(ref keys, ref values, "analytics_provider", "off");
   cms_ensure(ref keys, ref values, "analytics_provider_id", "");
-  cms_ensure(ref keys, ref values, "admin_locale", "en");
   cms_ensure(ref keys, ref values, "comments_enabled", "0");
   cms_ensure(ref keys, ref values, "plugins_enabled", "");
   cms_ensure(ref keys, ref values, "privacy_text", "");
@@ -4139,15 +4169,6 @@ fn cms_admin_settings(conn: int, csrf: string, error_text: string) -> CmsReply {
   cms_set_ctx(ref keys, ref values, "cookie_notice_on_selected", "0");
   if cne == "1" { cms_set_ctx(ref keys, ref values, "cookie_notice_on_selected", "1"); }
   else { cms_set_ctx(ref keys, ref values, "cookie_notice_off_selected", "1"); }
-  let aloc = cms_get_value(keys, values, "admin_locale");
-  cms_set_ctx(ref keys, ref values, "admin_locale_pt_selected", "0");
-  cms_set_ctx(ref keys, ref values, "admin_locale_en_selected", "0");
-  cms_set_ctx(ref keys, ref values, "admin_locale_es_selected", "0");
-  cms_set_ctx(ref keys, ref values, "admin_locale_zh_selected", "0");
-  if aloc == "en" { cms_set_ctx(ref keys, ref values, "admin_locale_en_selected", "1"); }
-  else if aloc == "es" { cms_set_ctx(ref keys, ref values, "admin_locale_es_selected", "1"); }
-  else if aloc == "zh-Hans" { cms_set_ctx(ref keys, ref values, "admin_locale_zh_selected", "1"); }
-  else { cms_set_ctx(ref keys, ref values, "admin_locale_pt_selected", "1"); }
   let dloc = cms_get_value(keys, values, "default_locale");
   cms_set_ctx(ref keys, ref values, "locale_pt_selected", "0");
   cms_set_ctx(ref keys, ref values, "locale_en_selected", "0");
@@ -4549,7 +4570,7 @@ fn cms_admin_settings_save(context: WebRequestContext, conn: int,
   let site_url = ""; let logo_url = ""; let favicon_url = "";
   let social_image = ""; let font_family = "";
   let default_locale = ""; let supported_locales = "";
-  let provider_raw = ""; let provider_id_raw = ""; let admin_locale_raw = "";
+  let provider_raw = ""; let provider_id_raw = "";
   let comments_enabled_raw = ""; let notify_email_raw = "";
   let hook_url_raw = ""; let hook_secret_raw = ""; let hook_events_raw = "";
   let plugins_enabled_raw = "";
@@ -4573,7 +4594,6 @@ fn cms_admin_settings_save(context: WebRequestContext, conn: int,
      !cms_required_field(form, "supported_locales", ref supported_locales) ||
      !cms_optional_field(form, "analytics_provider", ref provider_raw) ||
      !cms_optional_field(form, "analytics_provider_id", ref provider_id_raw) ||
-     !cms_optional_field(form, "admin_locale", ref admin_locale_raw) ||
      !cms_optional_field(form, "comments_enabled", ref comments_enabled_raw) ||
      !cms_optional_field(form, "comment_notify_email", ref notify_email_raw) ||
      !cms_optional_field(form, "hook_url", ref hook_url_raw) ||
@@ -4744,13 +4764,6 @@ fn cms_admin_settings_save(context: WebRequestContext, conn: int,
     }
     theme_registry_url = candidate_reg;
   }
-  let admin_locale = cms_admin_locale(conn);
-  if len(admin_locale_raw) > 0 {
-    if !cms_admin_locale_valid(admin_locale_raw) {
-      return cms_admin_settings(conn, csrf, cms_admin_t(conn, "admin_err_027"));
-    }
-    admin_locale = admin_locale_raw;
-  }
   if !cms_setting_set(conn, "site_name", site_name) ||
      !cms_setting_set(conn, "tagline", tagline) ||
      !cms_setting_set(conn, "theme_color", theme_color) ||
@@ -4767,7 +4780,6 @@ fn cms_admin_settings_save(context: WebRequestContext, conn: int,
      !cms_setting_set(conn, "supported_locales", supported_joined) ||
      !cms_setting_set(conn, "analytics_provider", analytics_provider) ||
      !cms_setting_set(conn, "analytics_provider_id", analytics_provider_id) ||
-     !cms_setting_set(conn, "admin_locale", admin_locale) ||
      !cms_setting_set(conn, "comments_enabled", comments_enabled) ||
      !cms_setting_set(conn, "comment_notify_email", comment_notify_email) ||
      !cms_setting_set(conn, "hook_url", hook_url) ||

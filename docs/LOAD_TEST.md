@@ -232,6 +232,16 @@ enabled (init/settings save sync process env so cached hits use the same CSP).
 Smoke covers default-off, Plausible script/CSP, UTM/referrer aggregation and
 JSON export. Public cached/dynamic load numbers are unaffected.
 
+## Note — unified UI locale (2026-12-22)
+
+The separate `admin_locale` setting was removed: `main.sd` resolves one locale
+per request (path prefix → `seedpress_lang` cookie → `Accept-Language` →
+`default_locale`) and stores it in the `seedpress.locale` Postgres session
+setting. Admin and public pages render the same language, and locale-prefixed
+pages set the `seedpress_lang` cookie. Earlier notes mentioning `admin_locale`
+describe the state before this change. Admin/dynamic rendering only; public
+cached/dynamic load figures are unchanged (not re-measured here).
+
 ## Note — admin UI translation (2026-12-17)
 
 Admin pages now load `i18n/<admin_locale>.tsv` (`admin_locale` setting, default

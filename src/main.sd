@@ -579,6 +579,15 @@ fn handle(db: int, secure: bool, trusted_proxy: string,
       // denied requests get no tenant context at all.
       let _reset = pgf_exec(db, "RESET seedpress.tenant_id");
     }
+    // One UI locale per request, shared by the public site and /admin. Only
+    // pages that render UI chrome need it; assets skip the extra queries.
+    let ui_path = cms_starts_with(request_path, "/admin") ||
+        request_path == "/login" || request_path == "/login/2fa" ||
+        request_path == "/forgot-password" || request_path == "/reset-password";
+    if db != 0 && !tenant_denied && ui_path {
+      let request_locale = cms_request_locale(db, context);
+      let _locale = cms_set_session_locale(db, request_locale);
+    }
     let rate_limited = false;
     if db != 0 && !tenant_denied && request_path != "/health/live" &&
        request_path != "/health/ready" {
@@ -1042,6 +1051,15 @@ fn handle(db: int, secure: bool, trusted_proxy: string,
               auth_server_nav_html(registry, grants, db, tenant_id) + logout_form + "</html>";
         } else { body = "<html lang=pt-BR><h1>SeedWeb</h1><a href=/login>Entrar</a></html>"; }
       }
+    }
+  }
+  if (request.method == "GET" || request.method == "HEAD") && status == 200 &&
+     cms_starts_with(content_type, "text/html") {
+    // A locale-prefixed URL is the user's language choice; remember it so
+    // /admin (which has no prefix) follows the same locale.
+    let path_locale = cms_path_locale(request_path);
+    if len(path_locale) > 0 {
+      set_cookie(ref headers, "seedpress_lang", path_locale, 31536000, secure);
     }
   }
   if db != 0 && status == 200 && cms_starts_with(content_type, "text/html") {

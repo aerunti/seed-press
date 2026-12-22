@@ -367,15 +367,14 @@ Implemented deviations/details from the target above:
   unprefixed paths includes the sanitized `Accept-Language` tag; cookie/query
   requests bypass cache. Smoke verifies English default, pt-BR/es content+UI,
   Accept-Language detection and cache/prune.
-- Default locale/admin selects support `en`/`pt-BR`/`es` (later `zh-Hans`);
-  admin UI catalog `es.tsv` covers all keys and `admin_locale=es` is
-  selectable (settings render + validation); comment/contact form minimum fill
-  time raised to 2 s.
+- Default locale select supports `en`/`pt-BR`/`es`/`zh-Hans`; the admin UI
+  catalog covers all keys. There is one UI locale per request (see
+  `cms-unified-locale-v21` below); comment/contact form minimum fill time
+  raised to 2 s.
 
 ### Third locale `es` (implemented 2026-12-17)
 
-- `cms_locale_valid` allows `pt-BR`, `en`, `es`; `cms_admin_locale_valid`
-  allows `pt-BR`, `en`, `es` (admin panel selectable in settings);
+- `cms_locale_valid` allows `pt-BR`, `en`, `es`, `zh-Hans`;
   `default_locale` and `supported_locales` accept `es`. `cms_path_locale`/`strip_locale`/
   `locale_prefix`/cache eligibility handle `/es`; language links add
   `lang_es_url`/`has_es`/`lang_es_active` and layout renders ES switcher when
@@ -586,6 +585,22 @@ Implemented deviations/details from the target above:
   `cms_admin_t(conn,key)` inside admin functions with a connection (validation,
   2FA, taxonomy, settings, media, import errors); smoke checks `Invalid
   retention (use 1..3650 days)`. Later milestones added `es` and `zh-Hans`.
+
+### Unified UI locale (v21, implemented 2026-12-22)
+
+- `main.sd` resolves one locale per request with `cms_context_locale`
+  (path prefix → `seedpress_lang` cookie → `Accept-Language` →
+  `default_locale`) and stores it on the Postgres session with
+  `set_config('seedpress.locale', ...)`, the same request-scoped pattern as
+  `seedpress.tenant_id`.
+- `cms_admin_locale` reads that session value, so `cms_base_admin_context` and
+  `cms_admin_t` render the admin panel in the same language as the public site
+  (header active language included). Migration `cms-unified-locale-v21`
+  deletes the `admin_locale` setting and `/admin/settings` no longer shows an
+  admin-language selector.
+- Locale-prefixed public HTML responses set the `seedpress_lang` cookie
+  (`Path=/; HttpOnly; SameSite=Lax; Max-Age=1 year`) so the chosen language
+  survives into `/admin`, which has no locale prefix.
 
 ### UTM/referrer + external snippet addition (v9, implemented 2026-12-17)
 
