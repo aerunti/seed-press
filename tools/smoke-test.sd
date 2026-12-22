@@ -555,27 +555,6 @@ fn base32_decode(text: string, ref out: bytes, ref count: int) -> bool {
   return count > 0;
 }
 
-fn hmac_sha1(key: bytes, msg: bytes) -> bytes {
-  let k = key;
-  if len(k) > 64 { k = sha1(k); }
-  let inner = buffer(64 + len(msg));
-  let outer = buffer(64 + 20);
-  let i = 0;
-  while i < 64 {
-    let kb = 0;
-    if i < len(k) { kb = int(k[i]); }
-    inner[i] = u8(kb ^ 54);
-    outer[i] = u8(kb ^ 92);
-    i = i + 1;
-  }
-  i = 0;
-  while i < len(msg) { inner[64 + i] = msg[i]; i = i + 1; }
-  let inner_hash = sha1(inner);
-  i = 0;
-  while i < 20 { outer[64 + i] = inner_hash[i]; i = i + 1; }
-  return sha1(outer);
-}
-
 fn totp_code(secret: string) -> string {
   let key = buffer(20);
   let key_len = 0;
