@@ -356,8 +356,18 @@ Fixed in the same change:
   request and used for both lookup and store, so a request overlapping an
   admin mutation cannot store pre-mutation HTML under the new generation.
 
-Open (recorded, not fixed): **A3** forgot-password rate limit/CSRF/timing,
-**B4** OIDC `state` not bound to the initiating browser. The rest of the report (vendorized package
+- **A3 (medium, partial)** `/forgot-password` now requires
+  `application/x-www-form-urlencoded` and a double-submit CSRF token (cookie
+  set by the GET, hidden field in the form), and keeps at most one pending
+  reset link per user with a 60 s cooldown, so a repeat cannot flood the
+  mailbox or the token table. Still open: a per-IP rate limit and the SMTP
+  timing oracle (mail is sent synchronously).
+- **B4 (low)** the OIDC `state` is bound to the initiating browser through an
+  HttpOnly `seedweb_oidc_state` cookie that the callback must match (login
+  CSRF is refused with 400); the cookie is cleared on every callback. No
+  automated OIDC test exists yet.
+
+Open (recorded, not fixed): the per-IP limit and timing mitigation of **A3**. The rest of the report (vendorized package
 internals, dynamic pentest) was out of the reviewer's scope.
 
 ## Theme upload security note (2026-12-17)

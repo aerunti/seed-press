@@ -3045,6 +3045,14 @@ fn cms_public_forgot(conn: int, context: WebRequestContext) -> CmsReply {
   cms_set_ctx(ref keys, ref values, "sent", "0");
   cms_set_ctx(ref keys, ref values, "meta_title", cms_get_value(keys, values, "t_forgot_title") + " — " + cms_get_value(keys, values, "site_name"));
   cms_set_ctx(ref keys, ref values, "og_title", cms_get_value(keys, values, "meta_title"));
+  // Double-submit CSRF: the token goes in a cookie and in the form, so a
+  // cross-site POST cannot present both.
+  let csrf = "";
+  match web_auth_token_new() {
+    Result.Ok(value) => { csrf = value; }
+    Result.Err(error) => { }
+  }
+  cms_set_ctx(ref keys, ref values, "csrf", csrf);
   let content = "";
   if !cms_render_template(conn, "forgot_password.html", keys, values, ref content) {
     return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_page"));
@@ -3053,15 +3061,33 @@ fn cms_public_forgot(conn: int, context: WebRequestContext) -> CmsReply {
   if !cms_layout_render(conn, content, keys, values, ref html) {
     return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", cms_admin_t(conn, "admin_err_render_layout"));
   }
-  return cms_reply(200, "OK", "text/html; charset=utf-8", html);
+  let reply = cms_reply(200, "OK", "text/html; charset=utf-8", html);
+  reply.cookie_name = "seedweb_forgot_csrf";
+  reply.cookie_value = csrf;
+  reply.cookie_ttl = 1800;
+  return reply;
 }
 
 fn cms_public_forgot_submit(conn: int, context: WebRequestContext) -> CmsReply {
   let form = context.request.body;
   let email = "";
+  let submitted = "";
   let _e = cms_optional_field(form, "email", ref email);
+  let _c = cms_optional_field(form, "csrf", ref submitted);
   email = cms_trim_ws(email);
-  if len(email) > 0 && len(email) <= 320 && web_auth_postgres_libpq_email_valid(email) {
+  let cookie_csrf = "";
+  let have_cookie = web_auth_cookie_token(
+      http_header_value(context.request.headers, "cookie"), "seedweb_forgot_csrf",
+      ref cookie_csrf);
+  let csrf_ok = false;
+  if have_cookie && len(submitted) > 0 && submitted == cookie_csrf {
+    csrf_ok = true;
+  }
+  if !web_framework_content_type_is(context.request.headers,
+      "application/x-www-form-urlencoded") {
+    csrf_ok = false;
+  }
+  if csrf_ok && len(email) > 0 && len(email) <= 320 && web_auth_postgres_libpq_email_valid(email) {
     let p = List[DbValue](); push(ref p, db_text(email));
     let user = pgf_run(conn,
         "SELECT id FROM seedweb_users WHERE lower(email) = lower($1) AND is_active = 1 LIMIT 1", p);
@@ -3075,20 +3101,33 @@ fn cms_public_forgot_submit(conn: int, context: WebRequestContext) -> CmsReply {
       }
       if tok_ok {
         let now = time_now_seconds();
+        // One pending link per user and a cooldown: a repeated request cannot
+        // flood the mailbox or the token table, and the newest link wins.
+        let recent = List[DbValue]();
+        push(ref recent, db_int(uid)); push(ref recent, db_int(now - 60));
+        let probe = pgf_run(conn,
+            "SELECT id FROM seedpress_password_resets WHERE user_id = $1 AND used_at IS NULL AND created_at > $2 LIMIT 1", recent);
+        let cooled = db_result_ok(ref probe) && db_result_row_count(ref probe) == 0;
+        let drop = List[DbValue]();
+        push(ref drop, db_int(now)); push(ref drop, db_int(uid));
+        let _old = pgf_run(conn,
+            "UPDATE seedpress_password_resets SET used_at = $1 WHERE user_id = $2 AND used_at IS NULL", drop);
         let rp = List[DbValue]();
         push(ref rp, db_int(uid)); push(ref rp, db_text(cms_sha256_hex(token)));
         push(ref rp, db_int(now + 1800)); push(ref rp, db_int(now));
-        let ins = pgf_run(conn,
+        if cooled {
+          let ins = pgf_run(conn,
             "INSERT INTO seedpress_password_resets (user_id, token_hash, expires_at, created_at) VALUES ($1, $2, $3, $4)", rp);
-        if db_result_ok(ref ins) {
-          let keys = List[string](); let values = List[string]();
-          let _ok = cms_settings_load(conn, ref keys, ref values);
-          let link = cms_base_url(keys, values) + "/reset-password?token=" + token;
-          let send_err = cms_send_reset_email(email, link);
-          if len(send_err) > 0 && send_err != "smtp disabled" {
-            print("password reset email failed: " + send_err);
+          if db_result_ok(ref ins) {
+            let keys = List[string](); let values = List[string]();
+            let _ok = cms_settings_load(conn, ref keys, ref values);
+            let link = cms_base_url(keys, values) + "/reset-password?token=" + token;
+            let send_err = cms_send_reset_email(email, link);
+            if len(send_err) > 0 && send_err != "smtp disabled" {
+              print("password reset email failed: " + send_err);
+            }
+            let _a = cms_audit(conn, uid, "password_reset.request", "user", uid, "");
           }
-          let _a = cms_audit(conn, uid, "password_reset.request", "user", uid, "");
         }
       }
     }
@@ -3099,6 +3138,7 @@ fn cms_public_forgot_submit(conn: int, context: WebRequestContext) -> CmsReply {
   }
   cms_auth_paths(conn, context.path, ref keys, ref values);
   cms_set_ctx(ref keys, ref values, "sent", "1");
+  cms_set_ctx(ref keys, ref values, "csrf", cookie_csrf);
   cms_set_ctx(ref keys, ref values, "meta_title", cms_get_value(keys, values, "t_forgot_title") + " — " + cms_get_value(keys, values, "site_name"));
   cms_set_ctx(ref keys, ref values, "og_title", cms_get_value(keys, values, "meta_title"));
   let content = "";

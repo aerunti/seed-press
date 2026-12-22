@@ -929,15 +929,24 @@ fn main() {
     fail("expired login message missing");
   }
   expect_get("200", G_BASE + "/search?q=SeedPress", "", "GET search");
-  expect_get("200", G_BASE + "/forgot-password", "", "GET forgot-password");
+  let forgot_jar = G_WORK + "/forgot.jar";
+  let _rmf = fs_remove(forgot_jar);
+  let forgot_empty = List[string]();
+  let forgot_get = request("GET", G_BASE + "/forgot-password", forgot_empty,
+      "", forgot_jar, body_path(), "", forgot_empty);
+  expect_status(forgot_get, "200", "GET forgot-password");
   let body = file_text(body_path());
   if !text_contains(body, "forgot") && !text_contains(body, "Esqueceu") &&
      !text_contains(body, "Forgot") {
     fail("forgot password page missing");
   }
+  // The form is double-submit CSRF: the hidden field must match the cookie.
+  let forgot_csrf = field_in_file(body_path(), "csrf");
+  if len(forgot_csrf) != 64 { fail("forgot password csrf missing"); }
   let f_forgot = List[string]();
+  pf(ref f_forgot, "csrf", forgot_csrf);
   pf(ref f_forgot, "email", "admin@example.test");
-  expect_post("200", G_BASE + "/forgot-password", f_forgot, "", "",
+  expect_post("200", G_BASE + "/forgot-password", f_forgot, forgot_jar, "",
       "POST forgot-password");
   body = file_text(body_path());
   if !text_contains(body, "Se o e-mail existir") &&
@@ -948,9 +957,21 @@ fn main() {
   let reset_tokens = sql("select count(*) from seedpress_password_resets");
   if parse_int(reset_tokens) < 1 { fail("forgot password did not create reset token"); }
   let f_forgot2 = List[string]();
+  pf(ref f_forgot2, "csrf", forgot_csrf);
   pf(ref f_forgot2, "email", "naoexiste@example.test");
-  expect_post("200", G_BASE + "/forgot-password", f_forgot2, "", "",
+  expect_post("200", G_BASE + "/forgot-password", f_forgot2, forgot_jar, "",
       "POST forgot-password unknown");
+  // A POST without the matching cookie creates no token.
+  let tokens_before = sql("select count(*) from seedpress_password_resets");
+  let f_forgot3 = List[string]();
+  pf(ref f_forgot3, "csrf", forgot_csrf);
+  pf(ref f_forgot3, "email", "admin@example.test");
+  expect_post("200", G_BASE + "/forgot-password", f_forgot3, "", "",
+      "POST forgot-password without cookie");
+  let tokens_after = sql("select count(*) from seedpress_password_resets");
+  if parse_int(tokens_after) != parse_int(tokens_before) {
+    fail("forgot password accepted a cross-site post");
+  }
 
   // ---- admin login + settings/theme ---------------------------------------
   login(admin_jar, "admin@example.test", "seedpress-smoke-pass");

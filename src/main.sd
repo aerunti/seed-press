@@ -372,7 +372,8 @@ fn auth_client_key(ref socket: file, request: HttpRequest,
   return true;
 }
 fn oidc_start(db: int, config: WebAuthOidcConfig, ref status: int,
-    ref reason: string, ref headers: List[string], ref body: string) {
+    ref reason: string, ref headers: List[string], ref body: string,
+    secure: bool) {
   let now = time_now_seconds();
   let state = "";
   let transaction = WebAuthOidcLoginTransaction {
@@ -412,6 +413,10 @@ fn oidc_start(db: int, config: WebAuthOidcConfig, ref status: int,
       body = "Could not start external login"; return;
     }
   }
+  // Bind the state to this browser: the callback must present the same value
+  // from an HttpOnly cookie, or a callback URL captured elsewhere (login CSRF)
+  // would be accepted in someone else's browser.
+  set_cookie(ref headers, "seedweb_oidc_state", state, 300, secure);
   status = 302; reason = "Found";
   http_header_add(ref headers, "Location", target);
   body = "";
@@ -467,6 +472,15 @@ fn oidc_callback(db: int, request: HttpRequest, secure: bool,
   let now = time_now_seconds();
   let state_hash = ""; let nonce = ""; let verifier = "";
   let redirect_uri = ""; let expiry = 0;
+  let bound_state = "";
+  let have_bound = web_auth_cookie_token(
+      http_header_value(request.headers, "cookie"), "seedweb_oidc_state",
+      ref bound_state);
+  clear_cookie(ref headers, "seedweb_oidc_state", secure);
+  if !have_bound || bound_state != state {
+    status = 400; reason = "Bad Request"; body = "External login failed";
+    return;
+  }
   match web_auth_postgres_libpq_oidc_transaction_consume(db, state, now,
       ref state_hash, ref nonce, ref verifier, ref redirect_uri, ref expiry) {
     Result.Ok(consumed) => {
@@ -1020,7 +1034,8 @@ fn handle(db: int, secure: bool, trusted_proxy: string,
         }
       } else if handler == "oidc.start" {
         if oidc.enabled {
-          oidc_start(db, oidc, ref status, ref reason, ref headers, ref body);
+          oidc_start(db, oidc, ref status, ref reason, ref headers, ref body,
+              secure);
         } else {
           status = 404; reason = "Not Found"; body = "Not found";
         }
