@@ -372,6 +372,7 @@ seed tools/s3-endpoint-test.sd
 seed tools/load-test.sd 32 250 /     # 32 clients x 250 requests against /
 seed tools/backup-drill.sd           # disposable PostgreSQL backup/restore
 seed tools/backup.sd [OUT_DIR]       # database dump + media archive + checksums
+seed tools/backup-offsite.sd         # copy the newest backup to another host (SSH)
 seed tools/restore.sd BACKUP_DIR [CONNINFO]
 ```
 

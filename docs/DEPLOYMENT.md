@@ -271,6 +271,11 @@ directly; overwrite forwarding headers at the edge.
   after replacing it.
 - Public cache: `SEEDPRESS_CACHE_DIR` (default `data/cache`); `.html` entries
   pruned on admin mutations; keep the directory writable by the service user.
+- Off-site backups: `tools/backup-offsite.sd [--local DIR] [--remote
+  HOST:DIR] [--keep N] [--check]` copies the newest backup to another host
+  over SSH (default `mail.aerun.ai:/var/backups/seedpress`, 14 copies kept),
+  verifies `db.dump` there and prunes older copies. The destination host
+  needs the source host's SSH key; `--check` only prints the plan.
 - Backups: run `tools/backup.sd /secure/backups/seedpress-$(date +%Y%m%d-%H%M%S)`
   daily, keep 7 daily/4 weekly/3 monthly copies encrypted off-host, verify
   checksums with `sha256sum -c checksums.sha256`, and run
