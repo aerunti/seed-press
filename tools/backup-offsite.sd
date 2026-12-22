@@ -1,0 +1,165 @@
+#!/usr/bin/env seed
+// backup-offsite.sd - push the newest local SeedPress backup to another host.
+//
+//   backup-offsite.sd [--local DIR] [--remote HOST:DIR] [--keep N] [--check]
+//
+// The newest timestamped backup directory under DIR (default
+// SEEDPRESS_BACKUP_DIR or /var/backups/seedpress) is copied over SSH to
+// HOST:DIR (default SEEDPRESS_OFFSITE or mail.aerun.ai:/var/backups/seedpress),
+// verified there, and older remote copies beyond N (default 14) are removed.
+// Only argv-structured programs run (tar, scp, ssh); no shell string is built.
+// The caller must have a working SSH key for HOST (root's on the backup host).
+import "std.os";
+import "../src/process/src/process.sd";
+import "../src/fs/src/fs.sd";
+import "../src/text/src/text.sd";
+
+fn fail(msg: string) {
+  print("backup-offsite: " + msg);
+  exit(1);
+}
+
+fn run(args: List[string]) -> int {
+  return proc_run(args);
+}
+
+fn ssh_cmd(host: string, a: string, b: string, c: string) -> List[string] {
+  let l = List[string]();
+  push(ref l, "ssh");
+  push(ref l, "-o"); push(ref l, "BatchMode=yes");
+  push(ref l, host);
+  push(ref l, a);
+  if len(b) > 0 { push(ref l, b); }
+  if len(c) > 0 { push(ref l, c); }
+  return l;
+}
+
+fn split_remote(remote: string, ref host: string, ref dir: string) -> bool {
+  let colon = text_find(remote, ":");
+  if colon <= 0 || colon + 1 >= len(remote) { return false; }
+  host = remote[0..colon];
+  dir = remote[colon + 1..len(remote)];
+  return len(dir) > 1;
+}
+
+fn newest_entry(entries: List[string], ref name: string) -> bool {
+  name = "";
+  let i = 0;
+  while i < len(entries) {
+    let e = get(ref entries, i);
+    i = i + 1;
+    if len(e) == 0 || e == "." || e == ".." { continue; }
+    if len(e) > 0 && byte_at(e, 0) == 46 { continue; }   // hidden/sentinel
+    if e > name { name = e; }
+  }
+  return len(name) > 0;
+}
+
+fn main() {
+  let a = args();
+  let local = env("SEEDPRESS_BACKUP_DIR");
+  if len(local) == 0 { local = "/var/backups/seedpress"; }
+  let remote = env("SEEDPRESS_OFFSITE");
+  if len(remote) == 0 { remote = "mail.aerun.ai:/var/backups/seedpress"; }
+  let keep = 14;
+  let check_only = 0;
+  let i = 0;
+  while i < len(a) {
+    let arg = get(ref a, i);
+    if arg == "--local" && i + 1 < len(a) { i = i + 1; local = get(ref a, i); }
+    else if arg == "--remote" && i + 1 < len(a) { i = i + 1; remote = get(ref a, i); }
+    else if arg == "--keep" && i + 1 < len(a) {
+      i = i + 1;
+      match text_to_int(get(ref a, i)) {
+        Option.Some(v) => {
+          if v < 1 || v > 1000 { fail("--keep must be 1..1000"); }
+          keep = v;
+        }
+        Option.None => { fail("--keep must be an integer"); }
+      }
+    }
+    else if arg == "--check" { check_only = 1; }
+    else { fail("unknown argument: " + arg); }
+    i = i + 1;
+  }
+  let host = "";
+  let rdir = "";
+  if !split_remote(remote, ref host, ref rdir) {
+    fail("--remote must be HOST:DIR");
+  }
+  match fs_list(local) {
+    Result.Ok(entries) => {
+      let name = "";
+      if !newest_entry(entries, ref name) { fail("no backup under " + local); }
+      let source = local + "/" + name;
+      if !fs_is_dir(source) { fail("newest entry is not a directory: " + source); }
+      print("backup-offsite: " + source + " -> " + host + ":" + rdir);
+      if check_only == 1 { return; }
+      if run(ssh_cmd(host, "mkdir", "-p", rdir)) != 0 {
+        fail("cannot create " + rdir + " on " + host);
+      }
+      let probe = run(ssh_cmd(host, "test", "-d", rdir + "/" + name));
+      if probe == 0 {
+        print("backup-offsite: already present on " + host);
+      } else {
+        let tarball = "/tmp/seedpress-offsite-" + name + ".tgz";
+        let tar_args = List[string]();
+        push(ref tar_args, "tar"); push(ref tar_args, "-czf");
+        push(ref tar_args, tarball); push(ref tar_args, "-C");
+        push(ref tar_args, local); push(ref tar_args, name);
+        if run(tar_args) != 0 {
+          fail("local tar failed");
+        }
+        let scp_args = List[string]();
+        push(ref scp_args, "scp"); push(ref scp_args, tarball);
+        push(ref scp_args, host + ":" + rdir + "/" + name + ".tgz");
+        if run(scp_args) != 0 {
+          let _rm = fs_remove(tarball);
+          fail("scp failed");
+        }
+        let _rm = fs_remove(tarball);
+        if run(ssh_cmd(host, "tar", "-xzf", rdir + "/" + name + ".tgz -C " + rdir)) != 0 {
+          fail("remote tar failed");
+        }
+        if run(ssh_cmd(host, "rm", "-f", rdir + "/" + name + ".tgz")) != 0 {
+          fail("remote cleanup failed");
+        }
+        if run(ssh_cmd(host, "test", "-f", rdir + "/" + name + "/db.dump")) != 0 {
+          fail("remote copy did not verify");
+        }
+        print("backup-offsite: copied " + name);
+      }
+      // Retention: names are timestamps, so a descending sort keeps the newest.
+      let listing = proc_capture_stdout(ssh_cmd(host, "ls", "-1", rdir));
+      let lines = text_lines(listing);
+      let sorted = List[string]();
+      let j = 0;
+      while j < len(lines) {
+        let e = text_trim(get(ref lines, j));
+        if len(e) > 0 && byte_at(e, 0) != 46 { push(ref sorted, e); }
+        j = j + 1;
+      }
+      // insertion sort, newest first
+      let k = 1;
+      while k < len(sorted) {
+        let cur = get(ref sorted, k);
+        let m = k - 1;
+        while m >= 0 && get(ref sorted, m) < cur {
+          set(ref sorted, m + 1, get(ref sorted, m));
+          m = m - 1;
+        }
+        set(ref sorted, m + 1, cur);
+        k = k + 1;
+      }
+      let p = keep;
+      while p < len(sorted) {
+        let old = get(ref sorted, p);
+        let rc = run(ssh_cmd(host, "rm", "-rf", rdir + "/" + old));
+        if rc == 0 { print("backup-offsite: pruned " + old); }
+        p = p + 1;
+      }
+      print("backup-offsite: ok (" + str(len(sorted)) + " remote copies)");
+    }
+    Result.Err(error) => { fail("cannot list " + local + ": " + error); }
+  }
+}
