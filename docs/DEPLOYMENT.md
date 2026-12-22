@@ -31,6 +31,15 @@ and outside version control. Wrappers read:
   `... analytics-compact 30 2` for tenant 2; daily summaries stay in the
   `.days` files and are never dropped by compaction. Back up the whole
   `analytics.log*` set.
+- GeoIP locations (optional): `SEEDPRESS_GEOIP_DB` points at a MaxMind DB
+  file. GeoLite2-City is the recommended source (MaxMind account + license
+  key; it carries city names in many languages, including pt-BR; CC BY-SA 4.0
+  attribution required). DB-IP City Lite or IP2Location also work but are
+  mostly English-only. Unset disables the feature. Only country/region/city
+  are written to the `.refs` lines (the English city name plus the pt-BR name
+  when the database carries one); the client address is resolved in memory and
+  never stored. The file is loaded at startup, so replace it (MaxMind
+  publishes weekly) and restart the service to pick up a new database.
 - Outbound webhooks (optional): set `hook_url`, `hook_secret`, `hook_events`
   in `/admin/settings`; verify receiver signature header
   (`X-SeedPress-Signature`); no retry queue, keep receiver idempotent.
@@ -222,7 +231,9 @@ directly; overwrite forwarding headers at the edge.
 - Admin audit log: `/admin/audit` (DB rows, configurable retention/prune).
 - Analytics raw/summary files: `SEEDPRESS_ANALYTICS_LOG` (default
   `data/analytics.log`, plus `.days`, `.paths`, `.refs`); compact with
-  `build/seedpress analytics-compact 30` from cron/systemd timer.
+  `build/seedpress analytics-compact 30` from cron/systemd timer. Optional
+  `SEEDPRESS_GEOIP_DB` (MaxMind DB) adds coarse locations to `.refs`; restart
+  after replacing it.
 - Public cache: `SEEDPRESS_CACHE_DIR` (default `data/cache`); `.html` entries
   pruned on admin mutations; keep the directory writable by the service user.
 - Backups: run `tools/backup.sd /secure/backups/seedpress-$(date +%Y%m%d-%H%M%S)`

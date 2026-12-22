@@ -76,6 +76,9 @@
 - `src/analytics/` — vendored `seed-libs/analytics` package (raw log format,
   `analytics_append_event`, `analytics_rollup` retention compaction,
   `analytics_day_errors*`).
+- `src/geoip/` — vendored `seed-libs/geoip` package: bounded MaxMind DB
+  reader used for optional analytics locations (`SEEDPRESS_GEOIP_DB`);
+  returns country/region/city/postal, never the address.
 - `templates/` — customizable application source:
   - `i18n/pt-BR.tsv`, `i18n/en.tsv`, `i18n/es.tsv`, `i18n/zh-Hans.tsv` — UI message catalogs
     loaded as `t_*` keys (public/admin/library/LMS).
@@ -90,6 +93,10 @@
     `admin_import.html`, `admin_messages.html`, `admin_comments.html`,
     `admin_security.html`, `admin_themes.html`, `admin_editor.js`,
     `admin_media.js`.
+  - `world-map.svg` — analytics world map (equirectangular, one path per
+    country class), generated from Natural Earth by `tools/world-map-svg.sd`;
+    `/admin/analytics/map.svg` fills `<style id="geo-fills">` and
+    `<g id="geo-points">` (city dots) per range.
 - `src/smtp/`, `src/tls/`, `src/x509/`, `src/mlkem/`, `src/mem/`, `src/ecdsa/`
   — vendored `seed-libs` TLS/SMTP dependencies used for reset email delivery.
 - `src/sync/` — vendored `seed-libs/sync` shared memory/atomics used by the
@@ -112,9 +119,9 @@
   `content-review.sd` (list/packet/record review queue helper),
   `s3-media-test.sd`, `s3-endpoint-test.sd`, `smtp-test.sd`, `load-test.sd`, `load_client.sd`,
   `hook_test_server.sd`, `smtp_test_server.sd`, `static_test_server.sd`,
-  `backup.sd`, `restore.sd`, `backup-drill.sd`, `support/identity_config.sd`,
-  `support/backup_lib.sd`); `analytics-compact` is a `build/seedpress`
-  subcommand. `tests/platform_test.sd` covers the tenant/authz matrix;
+  `backup.sd`, `restore.sd`, `backup-drill.sd`, `world-map-svg.sd`,
+  `support/identity_config.sd`, `support/backup_lib.sd`); `analytics-compact`
+  is a `build/seedpress` subcommand. `tests/platform_test.sd` covers the tenant/authz matrix;
   `tests/content_test.sd` + `tools/content-test.sd` cover content assets/
   review gate/library/LMS + certificate/RLS + presigned uploads with a loopback
   fake S3, content-review tool, and HTTP public routes on a real server;

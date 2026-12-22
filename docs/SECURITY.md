@@ -100,9 +100,15 @@ Implemented and reviewed together with the 0.2 P0 features:
 - **Analytics privacy**: server-side `cms_analytics_record` only for public GET
   content routes; excludes admin/login/health/assets and common bot UAs;
   visitor key is a truncated SHA-256 of day + user-agent (no raw IP/UA stored);
-  log at `data/analytics.log` (`SEEDPRESS_ANALYTICS_LOG` override). Public log
-  file contains no query strings or credentials. Dashboard `/admin/analytics`
-  requires `cms.read`.
+  log at `data/analytics.log` (`SEEDPRESS_ANALYTICS_LOG` override). Optional
+  GeoIP (`SEEDPRESS_GEOIP_DB`, MaxMind DB) resolves the transient client
+  address to country/region/city only (English plus pt-BR city name when the
+  database carries it); the address itself is never written. City coordinates
+  are stored in tenths of a degree (about 11 km) for the map dots. The
+  analytics world map is server-rendered SVG from a local Natural Earth asset:
+  no external tiles, fonts or scripts, and country classes are sanitized.
+  Public log file contains no query strings or credentials. Dashboard
+  `/admin/analytics` requires `cms.read`.
 - **Theme settings**: `site_url`, `theme_color` (`#RRGGBB`), logo/favicon/
   social image URLs validated (only http/https or single-slash relative paths,
   no quotes/angle/space) and escaped in templates; font limited to three
@@ -289,8 +295,10 @@ third-party scripts may set cookies/collect data. Provider/ID are allowlisted/va
 `cms.settings` + CSRF can change them. Internal analytics records only the
 Referer **host** (not full URL) and sanitized UTM source/medium/campaign
 components in `.refs`; query strings/paths still are not stored in the raw
-events, and no raw IP or full user-agent is stored. `.refs` is covered by the
-same retention compaction as the raw log.
+events, and no raw IP or full user-agent is stored. With GeoIP enabled, the
+same `.refs` line carries only the coarse country/region/city derived from the
+transient address (no address, coordinates or timezone). `.refs` is covered by
+the same retention compaction as the raw log.
 
 ## Theme upload security note (2026-12-17)
 

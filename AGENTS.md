@@ -181,6 +181,11 @@ portability and exercises Seed in more real scenarios.
 - Analytics logs are per tenant (`<base>` for tenant 1, `<base>.t<id>` for
   others) and theme packages live under `themes/tenant-<id>/` for tenant != 1;
   keep both tenant-scoped and pass the active tenant explicitly.
+- GeoIP locations are optional (`SEEDPRESS_GEOIP_DB`, MaxMind DB through
+  vendored `src/geoip`): the `.refs` line stores only country/region/city
+  (English plus the pt-BR name when available), never the client address, and
+  the database file is caller-provided (never committed). The handle is loaded
+  once at startup and shared with workers; do not re-read the file per request.
 - Global `/admin/users` (seedweb users/roles/2FA/reset links) requires
   platform authority over tenant 1 in addition to `cms.users`; tenant member
   management belongs to `/admin/platform`.

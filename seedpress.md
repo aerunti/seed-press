@@ -76,6 +76,13 @@ and `docs/REVIEWER-AGENT-PROMPT.md`.
     settings/theme, analytics, export.
 - `src/analytics/` — vendored `seed-libs/analytics` package (raw log format and
   stateless `analytics_append_event` helper).
+- `src/geoip/` — vendored `seed-libs/geoip` package (bounded MaxMind DB reader
+  for optional analytics locations via `SEEDPRESS_GEOIP_DB`; localized city
+  names when the database carries them).
+- `templates/world-map.svg` + `tools/world-map-svg.sd` — the analytics world
+  map asset (Natural Earth public domain) and the Seed generator that rebuilds
+  it; `/admin/analytics/map.svg` fills countries and city dots with no JS or
+  external tiles.
 - `src/modules/identity.sd` — `/login`, `/logout`, optional OIDC routes.
 - `src/modules/operations.sd` — `/health/live`, `/health/ready`.
 - Platform tables (migrations `platform-tenancy-membership` v1,
