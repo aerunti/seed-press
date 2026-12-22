@@ -1,6 +1,7 @@
 // Published vectors: FIPS 180-4 SHA-256/384/512, RFC 2104 HMAC, RFC 5869 HKDF,
-// gcm-spec Appendix B AES-128/192/256-GCM, RFC 7748 X25519. A primitive that passes only
-// its own round-trip is not a primitive; these are the numbers the wire expects.
+// gcm-spec Appendix B AES-128/192/256-GCM, RFC 7748 X25519 and RFC 9106 Argon2id.
+// A primitive that passes only its own round-trip is not a primitive; these are
+// the numbers the wire expects.
 import "../src/crypto.sd";
 
 fn hex(b: bytes) -> string {
@@ -94,6 +95,14 @@ fn main() {
   check(hex(hmac_sha256(bytes("key"),
                          bytes("The quick brown fox jumps over the lazy dog"))) ==
         "f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8", "hmac");
+  check(hex(sha224(bytes("abc"))) ==
+        "23097d223405d8228642a477bda255b32aadbce4bda0b3f7e36c9da7", "sha224 abc");
+  check(hex(hmac_sha224(bytes("key"),
+                        bytes("The quick brown fox jumps over the lazy dog"))) ==
+        "88ff8b54675d39b8f72322e65ff945c52d96379988ada25639747e69", "hmac sha224");
+  check(hex(hmac_sha1(bytes("key"),
+                      bytes("The quick brown fox jumps over the lazy dog"))) ==
+        "de7c9b85b8b78aa6bc8a7a36f70a90701c9db4d9", "hmac sha1");
   // RFC 2104: a key longer than the 64-byte block is hashed before use.
   let long_key = buffer(100);
   i = 0;
@@ -371,6 +380,15 @@ fn main() {
         "mgf1 of an empty seed");
   check(len(mgf1_sha256(mgf_seed, 0)) == 0, "mgf1 of nothing is nothing");
   check(len(mgf1_sha256(mgf_seed, 31)) == 31, "mgf1 truncates to the length asked for");
+
+  // RFC 9106 section 5.3: P=32x01, S=16x02, K=8x03, X=12x04, t=3, m=32 KiB, p=4.
+  let a2_pwd = buffer(32); i = 0; while i < 32 { a2_pwd[i] = 1; i = i + 1; }
+  let a2_salt = buffer(16); i = 0; while i < 16 { a2_salt[i] = 2; i = i + 1; }
+  let a2_secret = buffer(8); i = 0; while i < 8 { a2_secret[i] = 3; i = i + 1; }
+  let a2_ad = buffer(12); i = 0; while i < 12 { a2_ad[i] = 4; i = i + 1; }
+  check(hex(argon2id_raw(a2_pwd, a2_salt, a2_secret, a2_ad, 3, 32, 4, 32)) ==
+        "0d640df58d78766c08c037a34a8b53c9d01ef0452d75b65eb52520e96b01e659",
+        "argon2id rfc 9106 vector");
 
   check(const_eq(bytes("abc"), bytes("abc")), "const_eq");
   check(!const_eq(bytes("abc"), bytes("abd")), "const_eq differs");

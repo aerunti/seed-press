@@ -27,8 +27,9 @@
     },
     "crypto": {
       "files": {
-        "src/crypto.sd": "797f57442503b5ac842aeacf19f092b238193041ac22fd80caa4ef9d3472eada",
-        "tests/crypto_test.sd": "faef4fcd3c3ff0b55769f0bcc52daee093e4dadad17135aa5e2ac03cab7bd4ef",
+        "src/argon2.sd": "7bd92ece8a7117e4e988c41c81b0e924bb6eea176fa6b861245e65387b9fd546",
+        "src/crypto.sd": "aad99743f8af78d5f73948062c80e81ea52a5d575e94003ea286d5658d0eedb2",
+        "tests/crypto_test.sd": "cb7659056885720db0ca7bc7d0c2885138223d34ceced4bf57a2a32254c4f1d4",
         "tests/differential.sd": "6949a65deff2cc236c4d598880ce88e213f7c9371af8e07631cb7fe8d8c9f193",
         "tests/gcm_probe.sd": "26964d254a70ed8e85eb1c7d6484e1709b84bee5defa3d36960651548740d036",
         "tests/ghash_clmul.sd": "1c1c4d57a1d9ae4a9e48ec9b519747f637973a60772d491e20b2415b9db9024d",
@@ -208,9 +209,9 @@
     },
     "password": {
       "files": {
-        "src/password.sd": "de24f4e516649a9a8e7611f9a0d62dcc3832f3d33accfe293f24c0f039e60bbf",
-        "tests/password_test.sd": "8fc5f9dc6b2371fab7f69d1eada56331b34d68d45afcb0483de8676fdb1a2a0e",
-        "tests/secure_random_test.sd": "db12ac34a21b5508bdcb8d42a487a43e4016140b2400460b0106e616b8dcbb06"
+        "src/password.sd": "786019374483c468a8a6d6e5bd0233e5396658343beaa92ad18d82b353e70e79",
+        "tests/password_test.sd": "1350bcceb7c4fb45d448f72a196d3a8c3dd2b7549bb9e676720c90e27b85c0b4",
+        "tests/secure_random_test.sd": "82f6b994a645f084ca5b316f875c72d3c73ff15a82d731ee9ed1c24870774d90"
       },
       "path": "src/password",
       "version": "0.1.0"
