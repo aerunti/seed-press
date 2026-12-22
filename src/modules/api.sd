@@ -121,9 +121,20 @@ struct ApiAuth {
   scopes: string;
 }
 
+fn api_scope_has(scopes: string, wanted: string) -> bool {
+  let parts = text_split_all(scopes, ",");
+  let i = 0;
+  while i < len(parts) {
+    if text_trim(get(ref parts, i)) == wanted { return true; }
+    i = i + 1;
+  }
+  return false;
+}
+
+// Exact scope tokens, never substrings: `overwrite` is not a write scope.
 fn api_scopes_allow(scopes: string, need_write: bool) -> bool {
-  if !need_write { return true; }
-  return text_contains(scopes, "write");
+  if need_write { return api_scope_has(scopes, "write"); }
+  return api_scope_has(scopes, "read") || api_scope_has(scopes, "write");
 }
 
 // Parses the bearer token and loads its row, then switches the session tenant
@@ -441,6 +452,10 @@ fn api_parse_record(kind: string, body_text: string, ref slug: string,
   if len(meta_title) > API_META_MAX || len(meta_description) > API_META_MAX {
     return Result.Err("meta field is too long");
   }
+  if len(excerpt) > API_META_MAX || len(og_image) > API_META_MAX {
+    return Result.Err("excerpt/og_image is too long");
+  }
+  if published_at < 0 { return Result.Err("published_at must be positive"); }
   if published != 0 && published != 1 {
     return Result.Err("published must be 0 or 1");
   }

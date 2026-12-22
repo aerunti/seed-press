@@ -6,8 +6,15 @@
 // (encoder missing, non-zero exit, invalid output, no size win) returns ""
 // and the caller keeps the original.
 import "../process/src/process.sd";
+import "../fs/src/fs.sd";
 
 /// True when `data` starts with an AVIF signature (ftyp + avif/avis brand).
+pub fn media_remove_tree(path: string) {
+  let l = List[string]();
+  push(ref l, "rm"); push(ref l, "-rf"); push(ref l, path);
+  let _rc = proc_run(l);
+}
+
 pub fn media_bytes_are_avif(data: bytes) -> bool {
   if len(data) < 12 { return false; }
   if data[4] != 102 || data[5] != 116 || data[6] != 121 || data[7] != 112 {
@@ -25,19 +32,25 @@ pub fn media_avif_encode(data: bytes, ext: string) -> string {
   if len(requested) == 0 { requested = "avifenc"; }
   let tool = proc_which(requested);
   if len(tool) == 0 { return ""; }
-  let stem = str(pid()) + "-" + str(clock_monotonic_ms());
-  let in_path = "/tmp/seedpress-avif-" + stem + "." + ext;
-  let out_path = "/tmp/seedpress-avif-" + stem + ".avif";
+  // A private unique directory: no predictable /tmp name to collide with or
+  // pre-create, and removal takes the whole thing.
+  let work = "";
+  match fs_temp_dir("seedpress-avif-") {
+    Result.Ok(path) => { work = path; }
+    Result.Err(error) => { return ""; }
+  }
+  let in_path = work + "/input." + ext;
+  let out_path = work + "/output.avif";
   match try_open(in_path, "w") {
     Result.Ok(handle) => {
       let written = write(handle, data);
       let _closed = try_close(handle);
       if written != len(data) {
-        let _rm = remove(in_path);
+        media_remove_tree(work);
         return "";
       }
     }
-    Result.Err(error) => { return ""; }
+    Result.Err(error) => { media_remove_tree(work); return ""; }
   }
   let argv = List[string]();
   push(ref argv, tool);
@@ -45,11 +58,11 @@ pub fn media_avif_encode(data: bytes, ext: string) -> string {
   push(ref argv, "-q"); push(ref argv, "60");
   push(ref argv, in_path);
   push(ref argv, out_path);
-  let opts = proc_options_new();
-  let captured = proc_capture(argv, ref opts);
-  let _rm_in = remove(in_path);
-  if captured.status != 0 {
-    let _rm_out = remove(out_path);
+  // A bounded wait: the encoder parses an untrusted image and must not pin a
+  // request worker forever.
+  let status = proc_run_timeout(argv, 30000);
+  if status != 0 {
+    media_remove_tree(work);
     return "";
   }
   let encoded = "";
@@ -57,7 +70,7 @@ pub fn media_avif_encode(data: bytes, ext: string) -> string {
     Result.Ok(text) => { encoded = text; }
     Result.Err(error) => { encoded = ""; }
   }
-  let _rm_out = remove(out_path);
+  media_remove_tree(work);
   if len(encoded) == 0 { return ""; }
   let encoded_bytes = bytes(encoded);
   if !media_bytes_are_avif(encoded_bytes) { return ""; }

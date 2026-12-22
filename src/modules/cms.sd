@@ -6945,7 +6945,9 @@ fn cms_admin_export(conn: int) -> CmsReply {
     i = i + 1;
   }
   json = json + "],\"settings\":{";
-  let settings = pgf_run(conn, "SELECT key, value FROM seedpress_settings WHERE tenant_id = seedpress_tenant_id() ORDER BY key", params);
+  // Secrets (webhook/moderator HMAC keys, SMTP or provider credentials) stay
+  // out of the export: cms.read is enough for this route, cms.settings is not.
+  let settings = pgf_run(conn, "SELECT key, value FROM seedpress_settings WHERE tenant_id = seedpress_tenant_id() AND key NOT LIKE '%secret%' AND key NOT LIKE '%password%' AND key NOT LIKE '%token%' AND key NOT LIKE '%key%' ORDER BY key", params);
   i = 0;
   while db_result_ok(ref settings) && i < db_result_row_count(ref settings) {
     if i > 0 { json = json + ","; }
@@ -8393,9 +8395,18 @@ pub fn cms_2fa_challenge_verify(conn: int, token: string, code_raw: string,
       p);
   if !db_result_ok(ref r) || db_result_row_count(ref r) != 1 { return 1; }
   let uid = db_as_int(db_result_value(ref r, 0, 0));
-  let attempts = db_as_int(db_result_value(ref r, 0, 1));
   let secret = db_as_text(db_result_value(ref r, 0, 2));
-  if attempts >= 5 { return 1; }
+  // Claim one attempt atomically before checking the code: concurrent
+  // requests on the same challenge can no longer exceed the five tries.
+  let np = List[DbValue](); push(ref np, db_text(token_hash));
+  let claim = pgf_run(conn,
+      "UPDATE seedpress_login_challenges SET attempts = attempts + 1 WHERE token_hash = $1 AND attempts < 5 RETURNING attempts", np);
+  if !db_result_ok(ref claim) || db_result_row_count(ref claim) != 1 {
+    let dp0 = List[DbValue](); push(ref dp0, db_text(token_hash));
+    let _d0 = pgf_run(conn, "DELETE FROM seedpress_login_challenges WHERE token_hash = $1", dp0);
+    return 1;
+  }
+  let attempts = db_as_int(db_result_value(ref claim, 0, 0));
   let valid_totp = cms_totp_verify(secret, code_raw, now);
   if !valid_totp && cms_recovery_consume(conn, uid, code_raw) {
     let dp = List[DbValue](); push(ref dp, db_text(token_hash));
@@ -8404,10 +8415,7 @@ pub fn cms_2fa_challenge_verify(conn: int, token: string, code_raw: string,
     return 0;
   }
   if !valid_totp {
-    let np = List[DbValue](); push(ref np, db_text(token_hash));
-    let _u = pgf_run(conn,
-        "UPDATE seedpress_login_challenges SET attempts = attempts + 1 WHERE token_hash = $1", np);
-    if attempts + 1 >= 5 {
+    if attempts >= 5 {
       let dp = List[DbValue](); push(ref dp, db_text(token_hash));
       let _d = pgf_run(conn, "DELETE FROM seedpress_login_challenges WHERE token_hash = $1", dp);
     }

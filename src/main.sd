@@ -1082,6 +1082,21 @@ fn handle(db: int, secure: bool, trusted_proxy: string,
                   body = "Login service unavailable";
                 }
               }
+            } else if cms_2fa_confirmed(db, id) {
+              // The password-stage attempt row is kept until the second factor
+              // succeeds, so one client cannot mint a fresh 5-try challenge by
+              // logging in again with the known password.
+              let challenge = "";
+              if !make_token(ref challenge) {
+                status = 500; reason = "Internal Server Error"; body = "Auth error";
+              } else if !cms_2fa_challenge_create(db, id, challenge) {
+                status = 503; reason = "Service Unavailable"; body = "Two-factor service unavailable";
+              } else {
+                set_cookie(ref headers, "seedweb_2fa", challenge, 300, secure);
+                status = 303; reason = "See Other";
+                http_header_add(ref headers, "Location", "/login/2fa");
+                body = "";
+              }
             } else {
               let limit_reset = false;
               match web_auth_postgres_libpq_login_reset(db, client_key) {
@@ -1091,18 +1106,6 @@ fn handle(db: int, secure: bool, trusted_proxy: string,
               if !limit_reset {
                 status = 503; reason = "Service Unavailable";
                 body = "Login service unavailable";
-              } else if cms_2fa_confirmed(db, id) {
-                let challenge = "";
-                if !make_token(ref challenge) {
-                  status = 500; reason = "Internal Server Error"; body = "Auth error";
-                } else if !cms_2fa_challenge_create(db, id, challenge) {
-                  status = 503; reason = "Service Unavailable"; body = "Two-factor service unavailable";
-                } else {
-                  set_cookie(ref headers, "seedweb_2fa", challenge, 300, secure);
-                  status = 303; reason = "See Other";
-                  http_header_add(ref headers, "Location", "/login/2fa");
-                  body = "";
-                }
               } else {
                 auth_server_start_session(db, id, secure, ref headers,
                     ref status, ref reason, ref content_type, ref body, ref vk,
@@ -1148,6 +1151,10 @@ fn handle(db: int, secure: bool, trusted_proxy: string,
               ref verified_user);
           if rc == 0 {
             clear_cookie(ref headers, "seedweb_2fa", secure);
+            let second_key = "";
+            let _have_peer = auth_client_key(ref socket, request,
+                trusted_proxy, ref second_key);
+            let _cleared = web_auth_postgres_libpq_login_reset(db, second_key);
             auth_server_start_session(db, verified_user, secure, ref headers,
                 ref status, ref reason, ref content_type, ref body, ref vk,
                 vk_on);
@@ -1283,6 +1290,8 @@ fn auth_server_reply_unavailable(socket: file, request: HttpRequest,
   http_header_add(ref headers, "X-Content-Type-Options", "nosniff");
   http_header_add(ref headers, "X-Frame-Options", "DENY");
   http_header_add(ref headers, "Referrer-Policy", "strict-origin-when-cross-origin");
+  http_header_add(ref headers, "Content-Security-Policy",
+      cms_security_csp_for(0));
   let response = http_response_headers(503, "Service Unavailable",
       "application/json; charset=utf-8", headers,
       "{\"status\":\"unavailable\"}", false);

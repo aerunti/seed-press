@@ -1728,6 +1728,8 @@ fn main() {
   expect_post("422", G_BASE + "/admin/users", f_status, admin_jar, "",
       "admin self deactivate rejected");
   expect_get("200", G_BASE + "/admin/export", admin_jar, "GET admin export");
+  // The export is readable with cms.read, so HMAC secrets must never be in it.
+  reject_file(body_path(), "smoke-secret", "export leaked the webhook secret");
   expect_body("\"pages\"", "export missing pages");
   expect_body("post-tax", "export missing content");
 

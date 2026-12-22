@@ -324,6 +324,37 @@ same `.refs` line carries only the coarse country/region/city derived from the
 transient address (no address, coordinates or timezone). `.refs` is covered by
 the same retention compaction as the raw log.
 
+## LLM-as-judge review (2026-12-22)
+
+An independent reviewer model (DeepSeek V4.1 Flash 1214) read the code read-only
+and produced 0 critical / 2 high / 3 medium / 5 low findings. It is an extra
+review, **not** the external human audit that remains an owner gate.
+
+Fixed in the same change:
+- **A1 (high)** `/admin/export` required only `cms.read` but exported every
+  setting, including `hook_secret` and `comment_moderation_secret`. The export
+  now filters secret/password/token/key settings; the smoke asserts the webhook
+  secret never appears.
+- **A2 (high)** TOTP attempts: the login limiter was reset after the password,
+  letting each new challenge have five fresh tries, and the challenge counter
+  was not atomic. The limiter row now survives until the second factor
+  succeeds, and `cms_2fa_challenge_verify` claims an attempt atomically before
+  checking the code.
+- **B1 (low)** AVIF conversion now runs in a private temporary directory (no
+  predictable `/tmp` name), with a 30 s encoder timeout and full cleanup.
+- **B2 (low)** `geoip-update.sd` validates credential characters, fails when the
+  curl config cannot be restricted to 0600, and extracts with
+  `--no-same-owner --no-same-permissions`.
+- **B3 (low)** the database-unavailable 503 now carries the CSP header.
+- **B5 (low)** API scopes are matched as exact comma-separated tokens (never
+  substrings), and excerpt/og_image/published_at are bounded.
+
+Open (recorded, not fixed): **A3** forgot-password rate limit/CSRF/timing,
+**A4** reset-token atomic single use and session-revocation error handling,
+**A5** public-cache version race between render and store, **B4** OIDC `state`
+not bound to the initiating browser. The rest of the report (vendorized package
+internals, dynamic pentest) was out of the reviewer's scope.
+
 ## Theme upload security note (2026-12-17)
 
 Only `cms.settings` + CSRF can upload/activate; uploads are parsed in memory

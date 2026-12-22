@@ -82,6 +82,19 @@ fn geo_fail(msg: string) {
   exit(1);
 }
 
+fn geo_credential_valid(s: string) -> bool {
+  if len(s) == 0 || len(s) > 256 { return false; }
+  let i = 0;
+  while i < len(s) {
+    let c = byte_at(s, i);
+    let ok = (c >= 48 && c <= 57) || (c >= 65 && c <= 90) ||
+        (c >= 97 && c <= 122) || c == 95 || c == 45;
+    if !ok { return false; }
+    i = i + 1;
+  }
+  return true;
+}
+
 fn geo_trim(s: string) -> string {
   return text_trim(s);
 }
@@ -152,7 +165,9 @@ fn geo_curl_conf(work: string, user: string, url: string) -> string {
     Result.Ok(n) => { }
     Result.Err(e) => { geo_fail("cannot write curl config: " + e); }
   }
-  let _c = proc_run(geo_cmd3("chmod", "600", path));
+  if proc_run(geo_cmd3("chmod", "600", path)) != 0 {
+    geo_fail("cannot restrict permissions on " + path);
+  }
   return path;
 }
 
@@ -198,6 +213,11 @@ fn main() {
   if len(account) == 0 || len(license) == 0 {
     geo_fail("MAXMIND_ACCOUNT_ID and MAXMIND_LICENSE_KEY are required (" +
              conf + " or the environment)");
+  }
+  // The values go inside a curl config file quoted string: allow only the
+  // characters MaxMind credentials use.
+  if !geo_credential_valid(account) || !geo_credential_valid(license) {
+    geo_fail("credentials contain unsupported characters");
   }
   if len(db) == 0 { db = geo_setting("SEEDPRESS_GEOIP_DB", geo_default_db()); }
   let service = geo_setting("SEEDPRESS_SERVICE", geo_default_service());
@@ -259,6 +279,8 @@ fn main() {
   let tar_args = List[string]();
   push(ref tar_args, "tar");
   push(ref tar_args, "-xzf");
+  push(ref tar_args, "--no-same-owner");
+  push(ref tar_args, "--no-same-permissions");
   push(ref tar_args, tarball);
   push(ref tar_args, "-C");
   push(ref tar_args, extract);
