@@ -2,8 +2,8 @@
   "dependencies": {
     "analytics": {
       "files": {
-        "src/analytics.sd": "124253d8b69b9bbfecde2c26fc3f036aa15c3c94fd8d2d0e28b27122765e7f35",
-        "tests/analytics_test.sd": "e6a477e5e8e082c19fdbbf3932dd300fb17d2189a6de61b4b329442293fdf9ab"
+        "src/analytics.sd": "561e8dfd0ede33433eee5fa4dc4213c7518f39a9ae6b127a9837cb4334ea5da3",
+        "tests/analytics_test.sd": "2a5c04de4694bc8287dd8edb8287c01ee3a26d491ab20346f3ef4092d6f3ebfd"
       },
       "path": "src/analytics",
       "version": "0.1.0"
