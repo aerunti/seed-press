@@ -60,6 +60,13 @@
         {{#each campaign}}<li><div><code>{{campaign.name}}</code></div><span class="badge">{{campaign.views}} {{t_admin_ui_views}}</span></li>{{/each}}
       </ul>
     </div>
+    <div class="surface panel">
+      <div class="section-head"><h2>{{t_admin_ui_locations}} · {{range_label}}</h2></div>
+      <img src="/admin/analytics/map.svg?range={{range_value}}" alt="{{t_admin_ui_locations}}" style="width:100%;height:auto;display:block;margin-bottom:.6rem">
+      <ul class="admin-list">
+        {{#each location}}<li><div><code>{{location.name}}</code></div><span class="badge">{{location.views}} {{t_admin_ui_views}}</span></li>{{/each}}
+      </ul>
+    </div>
   </div>
   <div class="surface form-card" style="margin-top:1.2rem">
     <h2>{{t_admin_ui_016}}</h2>

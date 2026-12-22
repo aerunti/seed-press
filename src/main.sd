@@ -517,7 +517,7 @@ fn auth_server_start_session(db: int, user_id: int, secure: bool,
 fn handle(db: int, secure: bool, trusted_proxy: string,
     socket: file, request: HttpRequest,
     registry: WebModuleRegistry, oidc: WebAuthOidcConfig,
-    write_timeout_ms: int) {
+    write_timeout_ms: int, geo: GeoIp) {
   let request_id = "";
   match web_auth_token_new() {
     Result.Ok(value) => { request_id = value; }
@@ -1071,7 +1071,10 @@ fn handle(db: int, secure: bool, trusted_proxy: string,
     Result.Err(error) => { }
   }
   cms_public_cache_store(db, request, status, content_type, body);
-  cms_analytics_record(tenant_id, request, status);
+  let client_key = "";
+  let _have_client = auth_client_key(ref socket, request, trusted_proxy,
+      ref client_key);
+  cms_analytics_record(tenant_id, request, status, client_key, ref geo);
   print(web_framework_request_log_json(request_id, request.method,
       log_route, status));
   close(socket);
@@ -1153,7 +1156,7 @@ fn auth_server_reply_unavailable(socket: file, request: HttpRequest,
 }
 
 fn auth_server_request_child(socket: file, db: int, worker_config: string,
-    conninfo: string) -> int {
+    conninfo: string, geo_data: string) -> int {
   let secure = false; let trusted_proxy = ""; let oidc_wire = "";
   let max_header_bytes = 0; let max_body_bytes = 0;
   let request_timeout_ms = 0; let write_timeout_ms = 0;
@@ -1166,6 +1169,7 @@ fn auth_server_request_child(socket: file, db: int, worker_config: string,
   if !auth_server_oidc_from_wire(oidc_wire, ref oidc) {
     close(socket); return db;
   }
+  let geo = geoip_from_data(geo_data);
   let registry = web_framework_module_registry();
   let startup_order = List[string]();
   if !auth_server_routes_init(ref registry, oidc, ref startup_order) {
@@ -1177,7 +1181,7 @@ fn auth_server_request_child(socket: file, db: int, worker_config: string,
   if !http_request_ok(request) ||
      (request.method == "GET" && request_path == "/health/live") {
     handle(0, secure, trusted_proxy, socket, request, registry, oidc,
-        write_timeout_ms);
+        write_timeout_ms, geo);
     return db;
   }
   if (request.method == "GET" &&
@@ -1200,7 +1204,7 @@ fn auth_server_request_child(socket: file, db: int, worker_config: string,
     auth_server_reply_unavailable(socket, request, write_timeout_ms);
   } else {
     handle(active_db, secure, trusted_proxy, socket, request, registry, oidc,
-        write_timeout_ms);
+        write_timeout_ms, geo);
   }
   return active_db;
 }
@@ -1308,7 +1312,8 @@ fn auth_server_wait_socket(ref l4: file, ref l6: file, ref shutdown: file,
 fn auth_server_serve(ref l4: file, ref l6: file, use_v4: bool,
     use_v6: bool, http_port: int, conninfo: string, secure: bool,
     trusted_proxy: string, oidc: WebAuthOidcConfig, max_header_bytes: int,
-    max_body_bytes: int, request_timeout_ms: int, write_timeout_ms: int) {
+    max_body_bytes: int, request_timeout_ms: int, write_timeout_ms: int,
+    geo_data: string) {
   let previous_mask = buffer(8);
   let signal_fd = http_signal_control_open(ref previous_mask);
   if signal_fd < 0 {
@@ -1361,7 +1366,7 @@ fn auth_server_serve(ref l4: file, ref l6: file, use_v4: bool,
             let conn = 0;
             if len(idle) > 0 { conn = pop(ref idle); }
             spawn auth_server_request_child(socket, conn, worker_config,
-                conninfo);
+                conninfo, geo_data);
           }
         }
       }
@@ -1473,6 +1478,18 @@ fn main() {
   }
   let secure = secure_setting == "true";
   let _shared_cache = cms_shared_cache_init();
+  // Optional MaxMind DB for analytics locations. An explicit path that cannot
+  // be read is a startup error; an unset path simply disables the feature.
+  let geo_data = "";
+  let geo_path = env("SEEDPRESS_GEOIP_DB");
+  if len(geo_path) > 0 {
+    let geo = geoip_new();
+    let geo_rc = geoip_open(ref geo, geo_path);
+    if geo_rc != GEOIP_OK {
+      die("geoip database: " + geoip_error_text(geo_rc) + ": " + geo_path);
+    }
+    geo_data = geoip_data(ref geo);
+  }
   // A new binary can render pages differently; drop anonymous HTML cached by
   // the previous one so a restart after a deploy never keeps serving it.
   cms_cache_invalidate();
@@ -1485,7 +1502,7 @@ fn main() {
           Result.Ok(l6) => {
             auth_server_serve(ref l4, ref l6, true, true, http_port,
                 conninfo, secure, trusted_proxy, oidc, max_header_bytes,
-                max_body_bytes, request_timeout_ms, write_timeout_ms);
+                max_body_bytes, request_timeout_ms, write_timeout_ms, geo_data);
             close(l4);
             close(l6);
           }
@@ -1499,7 +1516,7 @@ fn main() {
         let unused6 = open("/dev/null", "r");
         auth_server_serve(ref l4, ref unused6, true, false, http_port,
             conninfo, secure, trusted_proxy, oidc, max_header_bytes,
-            max_body_bytes, request_timeout_ms, write_timeout_ms);
+            max_body_bytes, request_timeout_ms, write_timeout_ms, geo_data);
         close(l4);
         close(unused6);
       }
@@ -1511,7 +1528,7 @@ fn main() {
         let unused4 = open("/dev/null", "r");
         auth_server_serve(ref unused4, ref l6, false, true, http_port,
             conninfo, secure, trusted_proxy, oidc, max_header_bytes,
-            max_body_bytes, request_timeout_ms, write_timeout_ms);
+            max_body_bytes, request_timeout_ms, write_timeout_ms, geo_data);
         close(unused4);
         close(l6);
       }

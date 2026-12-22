@@ -461,6 +461,7 @@ admin_ui_analytics_nav	Analytics
 admin_ui_articles_unit	articles
 admin_ui_bytes_unit	bytes
 admin_ui_campaigns	Campaigns (UTM campaign)
+admin_ui_locations	Locations (city / region / country, via GeoIP)
 admin_ui_comment_moderation_secret	Comment moderation secret (optional; HMAC-SHA256)
 admin_ui_comment_moderation_url	Comment moderation URL (optional; returns JSON {"action":"approve|spam|pending"})
 admin_ui_comment_notify_email	Email to notify new comments (optional)

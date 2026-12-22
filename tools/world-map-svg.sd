@@ -1,0 +1,156 @@
+#!/usr/bin/env seed
+// world-map-svg.sd - build the analytics world map asset from Natural Earth.
+//
+//   world-map-svg.sd <ne_110m_admin_0_countries.geojson> <out.svg>
+//
+// The source is Natural Earth's public-domain 1:110m countries GeoJSON:
+//   https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_110m_admin_0_countries.geojson
+// The output is an equirectangular SVG (viewBox 7200x3600, one unit = 0.1
+// degree) with one <path class="<iso2>"> per country and an empty
+// <style id="geo-fills"> the server fills with per-country colors.
+
+import "../src/json/src/json.sd";
+
+const WIDTH = 7200;
+const HEIGHT = 3600;
+const MAX_JSON = 67108864;
+
+// JSON number text ("-46.86") to tenths of a degree, rounded.
+fn deg10(raw: string) -> int {
+  let i = 0;
+  let neg = false;
+  if i < len(raw) && byte_at(raw, i) == 45 { neg = true; i = i + 1; }
+  let v = 0;
+  while i < len(raw) && byte_at(raw, i) >= 48 && byte_at(raw, i) <= 57 {
+    v = v * 10 + (byte_at(raw, i) - 48);
+    i = i + 1;
+  }
+  v = v * 10;
+  if i < len(raw) && byte_at(raw, i) == 46 {
+    i = i + 1;
+    if i < len(raw) && byte_at(raw, i) >= 48 && byte_at(raw, i) <= 57 {
+      v = v + (byte_at(raw, i) - 48);
+      i = i + 1;
+      if i < len(raw) && byte_at(raw, i) >= 53 { v = v + 1; }
+    }
+  }
+  if neg { return 0 - v; }
+  return v;
+}
+
+fn project_x(lon10: int) -> int {
+  if lon10 < -1800 { lon10 = -1800; }
+  if lon10 > 1800 { lon10 = 1800; }
+  return (lon10 + 1800) * 2;
+}
+
+fn project_y(lat10: int) -> int {
+  if lat10 < -900 { lat10 = -900; }
+  if lat10 > 900 { lat10 = 900; }
+  return (900 - lat10) * 2;
+}
+
+fn ring_path(ref d: JsonDoc, ring: int, ref out: string) {
+  let n = json_array_len(ref d, ring);
+  let i = 0;
+  while i < n {
+    let pt = json_array_at(ref d, ring, i);
+    let lon = deg10(json_number_text(ref d, json_array_at(ref d, pt, 0)));
+    let lat = deg10(json_number_text(ref d, json_array_at(ref d, pt, 1)));
+    let x = project_x(lon);
+    let y = project_y(lat);
+    if i == 0 { out = out + "M" + str(x) + "," + str(y); }
+    else { out = out + "L" + str(x) + "," + str(y); }
+    i = i + 1;
+  }
+  if n > 0 { out = out + "Z"; }
+}
+
+fn polygon_path(ref d: JsonDoc, rings: int, ref out: string) {
+  let n = json_array_len(ref d, rings);
+  let i = 0;
+  while i < n {
+    ring_path(ref d, json_array_at(ref d, rings, i), ref out);
+    i = i + 1;
+  }
+}
+
+fn geometry_path(ref d: JsonDoc, geom: int, ref out: string) {
+  if geom < 0 || json_kind(ref d, geom) != 6 { return; }
+  let kind_at = json_object_get(ref d, geom, "type");
+  if kind_at < 0 || json_kind(ref d, kind_at) != 4 { return; }
+  let kind = json_string(ref d, kind_at);
+  let coords = json_object_get(ref d, geom, "coordinates");
+  if coords < 0 || json_kind(ref d, coords) != 5 { return; }
+  if kind == "Polygon" {
+    polygon_path(ref d, coords, ref out);
+  } else if kind == "MultiPolygon" {
+    let n = json_array_len(ref d, coords);
+    let i = 0;
+    while i < n {
+      polygon_path(ref d, json_array_at(ref d, coords, i), ref out);
+      i = i + 1;
+    }
+  }
+}
+
+fn feature_iso(ref d: JsonDoc, props: int) -> string {
+  if props < 0 || json_kind(ref d, props) != 6 { return "xx"; }
+  let raw = "";
+  let v = json_object_get(ref d, props, "ISO_A2");
+  if v >= 0 && json_kind(ref d, v) == 4 { raw = json_string(ref d, v); }
+  if len(raw) != 2 || raw == "-9" { raw = "xx"; }
+  let out = "";
+  let i = 0;
+  while i < len(raw) {
+    let c = byte_at(raw, i);
+    if c >= 65 && c <= 90 { c = c + 32; }
+    if !((c >= 97 && c <= 122) || (c >= 48 && c <= 57)) { c = 120; }
+    out = out + str(rune(c));
+    i = i + 1;
+  }
+  return out;
+}
+
+fn main() {
+  let a = args();
+  if len(a) < 2 {
+    print("usage: world-map-svg.sd <countries.geojson> <out.svg>");
+    exit(2);
+  }
+  let text = read_file(a[0]);
+  let doc = json_new();
+  match json_try_parse(ref doc, text, MAX_JSON, 64) {
+    Result.Ok(parsed) => { }
+    Result.Err(error) => { die("world-map-svg: invalid GeoJSON: " + error); }
+  }
+  let features = json_object_get(ref doc, 0, "features");
+  if features < 0 || json_kind(ref doc, features) != 5 {
+    die("world-map-svg: GeoJSON has no features array");
+  }
+  let svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 " +
+      str(WIDTH) + " " + str(HEIGHT) + "\" role=\"img\">" +
+      "<style>path{fill:#e5e7eb;stroke:#ffffff;stroke-width:3}" +
+      "circle.city{fill:#1d4ed8;fill-opacity:0.45;stroke:#ffffff;stroke-width:2}" +
+      "</style><style id=\"geo-fills\"></style><g fill-rule=\"evenodd\">";
+  let n = json_array_len(ref doc, features);
+  let i = 0;
+  let drawn = 0;
+  while i < n {
+    let feature = json_array_at(ref doc, features, i);
+    let props = json_object_get(ref doc, feature, "properties");
+    let geom = json_object_get(ref doc, feature, "geometry");
+    let iso = feature_iso(ref doc, props);
+    let path = "";
+    geometry_path(ref doc, geom, ref path);
+    if len(path) > 0 {
+      svg = svg + "<path class=\"" + iso + "\" d=\"" + path + "\"/>";
+      drawn = drawn + 1;
+    }
+    i = i + 1;
+  }
+  svg = svg + "</g><g id=\"geo-points\"></g></svg>";
+  write_file(a[1], svg);
+  print("world-map-svg: " + str(drawn) + " countries, " + str(len(svg)) +
+      " bytes -> " + a[1]);
+}

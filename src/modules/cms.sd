@@ -307,6 +307,8 @@ pub fn cms_module_register(ref registry: WebModuleRegistry) -> bool {
      !web_framework_registry_route_add(ref registry, "cms", "GET",
       "/admin/analytics/export", "cms.admin.analytics.export", "cms.read") ||
      !web_framework_registry_route_add(ref registry, "cms", "GET",
+      "/admin/analytics/map.svg", "cms.admin.analytics.map", "cms.read") ||
+     !web_framework_registry_route_add(ref registry, "cms", "GET",
       "/admin/audit", "cms.admin.audit", "cms.users") ||
      !web_framework_registry_route_add(ref registry, "cms", "POST",
       "/admin/audit", "cms.admin.audit.save", "cms.users") ||
@@ -1867,7 +1869,8 @@ pub fn cms_public_cache_serve(ref socket: file, request: HttpRequest,
     Result.Ok(sent) => { }
     Result.Err(error) => { }
   }
-  cms_analytics_record(1, request, 200);
+  let no_geo = geoip_new();
+  cms_analytics_record(1, request, 200, "", ref no_geo);
   print(web_framework_request_log_json(request_id, request.method, "cached", 200));
   return true;
 }
@@ -7077,6 +7080,18 @@ fn cms_analytics_refs_path_for(tenant_id: int) -> string {
   return cms_analytics_path_for(tenant_id) + ".refs";
 }
 
+// TSV-safe text that keeps UTF-8: tabs and line breaks fold to spaces and the
+// byte cap never splits a rune.
+fn cms_geo_clean(raw: string, max_len: int) -> string {
+  let out = "";
+  for r in raw {
+    if len(out) >= max_len { break; }
+    if r == '\t' || r == '\n' || r == '\r' { out = out + " "; }
+    else { out = out + str(r); }
+  }
+  return out;
+}
+
 fn cms_ref_clean(raw: string, max_len: int) -> string {
   let out = "";
   let i = 0;
@@ -7175,6 +7190,34 @@ fn cms_count_add(ref names: List[string], ref counts: List[int],
   push(ref counts, 1);
 }
 
+fn cms_refs_fields(line: string, ref fields: List[string]) {
+  let start = 0;
+  let k = 0;
+  while k < len(line) {
+    if byte_at(line, k) == 9 {
+      push(ref fields, line[start..k]);
+      start = k + 1;
+    }
+    k = k + 1;
+  }
+  push(ref fields, line[start..len(line)]);
+}
+
+fn cms_refs_day(ref fields: List[string], ref day: int) -> bool {
+  day = 0;
+  if len(fields) == 0 { return false; }
+  let text = get(ref fields, 0);
+  if len(text) == 0 { return false; }
+  let i = 0;
+  while i < len(text) {
+    let c = byte_at(text, i);
+    if c < 48 || c > 57 { return false; }
+    i = i + 1;
+  }
+  day = int(text);
+  return true;
+}
+
 fn cms_count_sort(ref names: List[string], ref counts: List[int]) {
   let n = len(names);
   let i = 0;
@@ -7195,11 +7238,12 @@ fn cms_count_sort(ref names: List[string], ref counts: List[int]) {
   }
 }
 
-fn cms_refs_aggregate(cutoff: int, today: int, tenant_id: int,
+fn cms_refs_aggregate(cutoff: int, today: int, tenant_id: int, locale: string,
     ref sources: List[string],
     ref source_counts: List[int], ref referrers: List[string],
     ref referrer_counts: List[int], ref campaigns: List[string],
-    ref campaign_counts: List[int]) {
+    ref campaign_counts: List[int], ref locations: List[string],
+    ref location_counts: List[int]) {
   let raw = "";
   match try_read_file(cms_analytics_refs_path_for(tenant_id)) {
     Result.Ok(value) => { raw = value; }
@@ -7210,28 +7254,33 @@ fn cms_refs_aggregate(cutoff: int, today: int, tenant_id: int,
   while i < len(lines) {
     let line = get(ref lines, i);
     let fields = List[string]();
-    let start = 0; let k = 0;
-    while k < len(line) {
-      if byte_at(line, k) == 9 {
-        push(ref fields, line[start..k]); start = k + 1;
-      }
-      k = k + 1;
-    }
-    push(ref fields, line[start..len(line)]);
+    cms_refs_fields(line, ref fields);
     if len(fields) >= 6 {
       let day = 0;
-      let day_ok = len(get(ref fields, 0)) > 0;
-      let j = 0;
-      while j < len(get(ref fields, 0)) {
-        let c = byte_at(get(ref fields, 0), j);
-        if c < 48 || c > 57 { day_ok = false; }
-        j = j + 1;
-      }
-      if day_ok { day = int(get(ref fields, 0)); }
+      let day_ok = cms_refs_day(ref fields, ref day);
       if day_ok && day >= cutoff && day <= today {
         cms_count_add(ref sources, ref source_counts, get(ref fields, 2));
         cms_count_add(ref referrers, ref referrer_counts, get(ref fields, 5));
         cms_count_add(ref campaigns, ref campaign_counts, get(ref fields, 4));
+        if len(fields) >= 9 {
+          let country = get(ref fields, 6);
+          let region = get(ref fields, 7);
+          let city = get(ref fields, 8);
+          if locale == "pt-BR" && len(fields) >= 10 {
+            let city_pt = get(ref fields, 9);
+            if len(city_pt) > 0 { city = city_pt; }
+          }
+          let label = city;
+          if len(region) > 0 {
+            if len(label) > 0 { label = label + ", "; }
+            label = label + region;
+          }
+          if len(country) > 0 {
+            if len(label) > 0 { label = label + ", "; }
+            label = label + country;
+          }
+          cms_count_add(ref locations, ref location_counts, label);
+        }
       }
     }
     i = i + 1;
@@ -7242,7 +7291,7 @@ fn cms_refs_aggregate(cutoff: int, today: int, tenant_id: int,
 }
 
 pub fn cms_analytics_record(tenant_id: int, request: HttpRequest,
-    status: int) {
+    status: int, client_ip: string, ref geo: GeoIp) {
   if tenant_id <= 0 { tenant_id = 1; }
   if request.method != "GET" || status < 200 || status >= 500 { return; }
   let path = web_framework_request_path(request.target);
@@ -7272,8 +7321,36 @@ pub fn cms_analytics_record(tenant_id: int, request: HttpRequest,
   let ref_host = cms_referrer_host(http_header_value(request.headers, "referer"));
   if len(ref_host) == 0 { ref_host = "direct"; }
   if len(source) == 0 { source = ref_host; }
+  // Location is resolved from the transient client address and only the
+  // coarse fields are written; the address itself is never stored.
+  let geo_country = "";
+  let geo_region = "";
+  let geo_city = "";
+  let geo_city_pt = "";
+  let geo_lat = "";
+  let geo_lon = "";
+  if geoip_available(ref geo) && len(client_ip) > 0 {
+    let loc = geoip_lookup(ref geo, client_ip);
+    if loc.found {
+      geo_country = cms_geo_clean(loc.country, 8);
+      geo_region = cms_geo_clean(loc.region, 32);
+      geo_city = cms_geo_clean(loc.city, 80);
+      // The admin panel is pt-BR/en: keep the pt-BR name beside the English
+      // one so each admin sees the dashboard in their own locale.
+      let loc_pt = geoip_lookup_locale(ref geo, client_ip, "pt-BR");
+      geo_city_pt = cms_geo_clean(loc_pt.city, 80);
+      // Tenths of a degree: enough for a city dot, coarse enough not to be an
+      // address. The raw address is never stored.
+      if loc.has_coords {
+        geo_lat = str(loc.lat_tenths);
+        geo_lon = str(loc.lon_tenths);
+      }
+    }
+  }
   let refs_line = str(day) + "\t" + str(status) + "\t" + source + "\t" +
-      medium + "\t" + campaign + "\t" + ref_host + "\n";
+      medium + "\t" + campaign + "\t" + ref_host + "\t" + geo_country + "\t" +
+      geo_region + "\t" + geo_city + "\t" + geo_city_pt + "\t" + geo_lat +
+      "\t" + geo_lon + "\n";
   let rp = cms_analytics_refs_path_for(tenant_id);
   let rslash = -1; let ri = 0;
   while ri < len(rp) { if byte_at(rp, ri) == 47 { rslash = ri; } ri = ri + 1; }
@@ -7339,8 +7416,11 @@ fn cms_admin_analytics(conn: int, context: WebRequestContext, csrf: string,
   let sources = List[string](); let source_counts = List[int]();
   let referrers = List[string](); let referrer_counts = List[int]();
   let campaigns = List[string](); let campaign_counts = List[int]();
-  cms_refs_aggregate(cutoff, today, tenant_id, ref sources, ref source_counts,
-      ref referrers, ref referrer_counts, ref campaigns, ref campaign_counts);
+  let locations = List[string](); let location_counts = List[int]();
+  let admin_locale = cms_admin_locale(conn);
+  cms_refs_aggregate(cutoff, today, tenant_id, admin_locale, ref sources,
+      ref source_counts, ref referrers, ref referrer_counts,
+      ref campaigns, ref campaign_counts, ref locations, ref location_counts);
   cms_set_ctx(ref keys, ref values, "metric_total", str(analytics_total(ref stats)));
   cms_set_ctx(ref keys, ref values, "metric_errors", str(analytics_errors(ref stats)));
   cms_set_ctx(ref keys, ref values, "metric_today_views", str(analytics_day_views(ref stats, today)));
@@ -7381,6 +7461,13 @@ fn cms_admin_analytics(conn: int, context: WebRequestContext, csrf: string,
     push(ref keys, prefix + ".name"); push(ref values, get(ref campaigns, cai));
     push(ref keys, prefix + ".views"); push(ref values, str(get(ref campaign_counts, cai)));
     cai = cai + 1;
+  }
+  let loi = 0;
+  while loi < len(locations) && loi < 10 {
+    let prefix = "location_" + str(loi);
+    push(ref keys, prefix + ".name"); push(ref values, get(ref locations, loi));
+    push(ref keys, prefix + ".views"); push(ref values, str(get(ref location_counts, loi)));
+    loi = loi + 1;
   }
   let i = 0;
   let shown = 0;
@@ -7486,8 +7573,10 @@ fn cms_admin_analytics_export(conn: int, context: WebRequestContext,
   let sources = List[string](); let source_counts = List[int]();
   let referrers = List[string](); let referrer_counts = List[int]();
   let campaigns = List[string](); let campaign_counts = List[int]();
-  cms_refs_aggregate(cutoff, today, tenant_id, ref sources, ref source_counts,
-      ref referrers, ref referrer_counts, ref campaigns, ref campaign_counts);
+  let locations = List[string](); let location_counts = List[int]();
+  cms_refs_aggregate(cutoff, today, tenant_id, cms_admin_locale(conn),
+      ref sources, ref source_counts, ref referrers, ref referrer_counts,
+      ref campaigns, ref campaign_counts, ref locations, ref location_counts);
   if format == "csv" {
     let csv = "day,views,errors,visitors\n";
     let i = 0;
@@ -7557,8 +7646,203 @@ fn cms_admin_analytics_export(conn: int, context: WebRequestContext,
         ",\"views\":" + str(get(ref campaign_counts, i)) + "}";
     i = i + 1;
   }
+  json = json + "],\"locations\":[";
+  i = 0;
+  while i < len(locations) {
+    if i > 0 { json = json + ","; }
+    json = json + "{\"name\":" + cms_json_str(get(ref locations, i)) +
+        ",\"views\":" + str(get(ref location_counts, i)) + "}";
+    i = i + 1;
+  }
   json = json + "]}";
   return cms_reply(200, "OK", "application/json; charset=utf-8", json);
+}
+
+// ---- analytics world map ---------------------------------------------------
+
+fn cms_parse_int(text: string, ref out: int) -> bool {
+  out = 0;
+  if len(text) == 0 { return false; }
+  let i = 0;
+  let neg = false;
+  if byte_at(text, 0) == 45 { neg = true; i = 1; }
+  if i >= len(text) { return false; }
+  let v = 0;
+  while i < len(text) {
+    let c = byte_at(text, i);
+    if c < 48 || c > 57 { return false; }
+    v = v * 10 + (c - 48);
+    i = i + 1;
+  }
+  if neg { v = 0 - v; }
+  out = v;
+  return true;
+}
+
+fn cms_city_add(ref names: List[string], ref counts: List[int],
+    ref lats: List[int], ref lons: List[int], name: string, lat: int,
+    lon: int) {
+  if len(name) == 0 || len(names) >= 256 { return; }
+  let i = 0;
+  while i < len(names) {
+    if get(ref names, i) == name {
+      set(ref counts, i, get(ref counts, i) + 1);
+      return;
+    }
+    i = i + 1;
+  }
+  push(ref names, name);
+  push(ref counts, 1);
+  push(ref lats, lat);
+  push(ref lons, lon);
+}
+
+fn cms_refs_geo(cutoff: int, today: int, tenant_id: int,
+    ref countries: List[string], ref country_counts: List[int],
+    ref cities: List[string], ref city_counts: List[int],
+    ref city_lats: List[int], ref city_lons: List[int]) {
+  let raw = "";
+  match try_read_file(cms_analytics_refs_path_for(tenant_id)) {
+    Result.Ok(value) => { raw = value; }
+    Result.Err(error) => { return; }
+  }
+  let lines = text_lines(raw);
+  let i = 0;
+  while i < len(lines) {
+    let fields = List[string]();
+    cms_refs_fields(get(ref lines, i), ref fields);
+    let day = 0;
+    if len(fields) >= 7 && cms_refs_day(ref fields, ref day) &&
+       day >= cutoff && day <= today {
+      let country = get(ref fields, 6);
+      if len(country) > 0 {
+        cms_count_add(ref countries, ref country_counts, country);
+      }
+      // A dot needs the city name and both coordinate fields (12 columns).
+      if len(fields) >= 12 {
+        let city = get(ref fields, 8);
+        let lat = 0;
+        let lon = 0;
+        if len(city) > 0 && cms_parse_int(get(ref fields, 10), ref lat) &&
+           cms_parse_int(get(ref fields, 11), ref lon) &&
+           lat >= 0 - 900 && lat <= 900 && lon >= 0 - 1800 && lon <= 1800 {
+          let label = city;
+          let region = get(ref fields, 7);
+          if len(region) > 0 { label = label + ", " + region; }
+          if len(country) > 0 { label = label + ", " + country; }
+          cms_city_add(ref cities, ref city_counts, ref city_lats,
+              ref city_lons, label, lat, lon);
+        }
+      }
+    }
+    i = i + 1;
+  }
+}
+
+// The asset uses lower-case two-letter classes; anything else is dropped so a
+// corrupt log line cannot inject CSS.
+fn cms_iso_lower(raw: string) -> string {
+  if len(raw) != 2 { return ""; }
+  let out = "";
+  let i = 0;
+  while i < 2 {
+    let c = byte_at(raw, i);
+    if c >= 65 && c <= 90 { c = c + 32; }
+    if !((c >= 97 && c <= 122) || (c >= 48 && c <= 57)) { return ""; }
+    out = out + str(rune(c));
+    i = i + 1;
+  }
+  return out;
+}
+
+fn cms_map_color(level: int) -> string {
+  if level >= 4 { return "#1d4ed8"; }
+  if level == 3 { return "#3b82f6"; }
+  if level == 2 { return "#93c5fd"; }
+  return "#dbeafe";
+}
+
+fn cms_map_style(ref names: List[string], ref counts: List[int]) -> string {
+  let max = 0;
+  let i = 0;
+  while i < len(counts) {
+    if get(ref counts, i) > max { max = get(ref counts, i); }
+    i = i + 1;
+  }
+  let style = "";
+  i = 0;
+  while i < len(names) {
+    let iso = cms_iso_lower(get(ref names, i));
+    if len(iso) == 2 {
+      let level = 1;
+      if max > 0 { level = (get(ref counts, i) * 4 + max - 1) / max; }
+      style = style + "." + iso + "{fill:" + cms_map_color(level) + "}";
+    }
+    i = i + 1;
+  }
+  return style;
+}
+
+fn cms_map_dots(ref cities: List[string], ref counts: List[int],
+    ref lats: List[int], ref lons: List[int]) -> string {
+  let max = 0;
+  let i = 0;
+  while i < len(counts) {
+    if get(ref counts, i) > max { max = get(ref counts, i); }
+    i = i + 1;
+  }
+  let out = "";
+  i = 0;
+  while i < len(cities) && i < 200 {
+    let x = (get(ref lons, i) + 1800) * 2;
+    let y = (900 - get(ref lats, i)) * 2;
+    let level = 1;
+    if max > 0 { level = (get(ref counts, i) * 4 + max - 1) / max; }
+    let r = 8 + level * 7;
+    out = out + "<circle class=\"city\" cx=\"" + str(x) + "\" cy=\"" +
+        str(y) + "\" r=\"" + str(r) + "\"><title>" +
+        html_escape(get(ref cities, i)) + "</title></circle>";
+    i = i + 1;
+  }
+  return out;
+}
+
+fn cms_admin_analytics_map(context: WebRequestContext,
+    tenant_id: int) -> CmsReply {
+  let range = cms_analytics_range(context);
+  let today = time_now_seconds() / 86400;
+  let cutoff = cms_analytics_cutoff(range, today);
+  let countries = List[string]();
+  let country_counts = List[int]();
+  let cities = List[string]();
+  let city_counts = List[int]();
+  let city_lats = List[int]();
+  let city_lons = List[int]();
+  cms_refs_geo(cutoff, today, tenant_id, ref countries, ref country_counts,
+      ref cities, ref city_counts, ref city_lats, ref city_lons);
+  let style = cms_map_style(ref countries, ref country_counts);
+  let dots = cms_map_dots(ref cities, ref city_counts, ref city_lats,
+      ref city_lons);
+  let svg = "";
+  match try_read_file("templates/world-map.svg") {
+    Result.Ok(body) => { svg = body; }
+    Result.Err(error) => {
+      return cms_reply(500, "Internal Server Error", "text/plain; charset=utf-8", "world map asset missing");
+    }
+  }
+  let marker = "<style id=\"geo-fills\"></style>";
+  let at = cms_find_sub(svg, marker, 0);
+  if at >= 0 {
+    svg = svg[0..at] + "<style id=\"geo-fills\">" + style + "</style>" +
+        svg[at + len(marker)..len(svg)];
+  }
+  let points = "<g id=\"geo-points\"></g>";
+  let pat = cms_find_sub(svg, points, 0);
+  if pat >= 0 {
+    svg = svg[0..pat] + "<g id=\"geo-points\">" + dots + "</g>" +
+        svg[pat + len(points)..len(svg)];
+  }
+  return cms_reply(200, "OK", "image/svg+xml", svg);
 }
 
 pub fn cms_analytics_compact_cli(days: int, tenant_id: int) -> bool {
@@ -8464,6 +8748,7 @@ pub fn cms_handler_known(handler: string) -> bool {
       handler == "cms.admin.analytics" ||
       handler == "cms.admin.analytics.save" ||
       handler == "cms.admin.analytics.export" ||
+      handler == "cms.admin.analytics.map" ||
       handler == "cms.admin.audit" ||
       handler == "cms.admin.audit.save" ||
       handler == "cms.admin.security" ||
@@ -8750,6 +9035,9 @@ pub fn cms_handle(handler: string, context: WebRequestContext, conn: int,
   }
   if handler == "cms.admin.analytics.export" {
     return cms_admin_analytics_export(conn, context, active_tenant_id);
+  }
+  if handler == "cms.admin.analytics.map" {
+    return cms_admin_analytics_map(context, active_tenant_id);
   }
   if handler == "cms.admin.audit" { return cms_admin_audit(conn, csrf, ""); }
   if handler == "cms.admin.audit.save" {

@@ -86,6 +86,14 @@
       "path": "src/fs",
       "version": "0.2.0"
     },
+    "geoip": {
+      "files": {
+        "src/geoip.sd": "271f4e15a2e45edca7858754efb0d39561d299328844b76055ca74e9d2bc0193",
+        "tests/geoip_test.sd": "8293ad18537c8583e7d981a4bc943d16081ea86ad799d351ff005bffefa8de0b"
+      },
+      "path": "src/geoip",
+      "version": "0.1.0"
+    },
     "http": {
       "files": {
         "examples/response_framing.sd": "fbfb11e0f7c1df68573c92555167a53468e30cf17ace380c61222089cea1ea2a",
