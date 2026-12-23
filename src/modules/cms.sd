@@ -1895,8 +1895,12 @@ pub fn cms_public_cache_version() -> string {
   return cms_cache_version();
 }
 
+// client_key is the request's origin address (already resolved through the
+// trusted proxy), so a cache hit still records where the visitor came from;
+// `geo` resolves it when GeoIP is configured.
 pub fn cms_public_cache_serve(ref socket: file, request: HttpRequest,
-    write_timeout_ms: int, version: string) -> bool {
+    write_timeout_ms: int, version: string, client_key: string,
+    ref geo: GeoIp) -> bool {
   let body = "";
   let csp = cms_security_csp();
   if !cms_cache_hit(request, version, ref body, ref csp) { return false; }
@@ -1918,8 +1922,7 @@ pub fn cms_public_cache_serve(ref socket: file, request: HttpRequest,
     Result.Ok(sent) => { }
     Result.Err(error) => { }
   }
-  let no_geo = geoip_new();
-  cms_analytics_record(1, request, 200, "", ref no_geo);
+  cms_analytics_record(1, request, 200, client_key, ref geo);
   print(web_framework_request_log_json(request_id, request.method, "cached", 200));
   return true;
 }

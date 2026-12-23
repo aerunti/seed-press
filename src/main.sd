@@ -1353,9 +1353,14 @@ fn auth_server_request_child(socket: file, db: int, worker_config: string,
         write_timeout_ms, geo, ref health_vk, false, cache_version);
     return db;
   }
+  // The origin address is resolved once here: the cache path records the
+  // same visitor location as the dynamic one.
+  let origin_key = "";
+  let _origin_ok = auth_client_key(ref socket, request, trusted_proxy,
+      ref origin_key);
   if (request.method == "GET" &&
       cms_public_cache_serve(ref socket, request, write_timeout_ms,
-          cache_version)) {
+          cache_version, origin_key, ref geo)) {
     close(socket);
     return db;
   }
