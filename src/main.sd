@@ -698,7 +698,63 @@ fn handle(db: int, secure: bool, trusted_proxy: string,
     let grants = List[string]();
     let tenant_id = PLATFORM_DEFAULT_TENANT_ID;
     let tenant_denied = false;
-    if signed_in {
+    // Host-based tenant resolution (when a host is explicitly mapped).
+    let trusted_host_proxy = false;
+    let peer_text = "";
+    if trusted_proxy != "" {
+      match net_linux_peer_ipv4(ref socket) {
+        Result.Ok(address) => { peer_text = net_linux_ipv4_format(address); }
+        Result.Err(error) => {
+          match net_linux_peer_ipv6(ref socket) {
+            Result.Ok(text) => { peer_text = text; }
+            Result.Err(error2) => { peer_text = ""; }
+          }
+        }
+      }
+      if len(peer_text) > 0 && trusted_proxy_contains(trusted_proxy, peer_text) {
+        trusted_host_proxy = true;
+      }
+    }
+    let forwarded_host = "";
+    if trusted_host_proxy {
+      forwarded_host = http_header_value(request.headers, "x-forwarded-host");
+    }
+    let direct_host = http_header_value(request.headers, "host");
+    let effective_host = direct_host;
+    if trusted_host_proxy && len(forwarded_host) > 0 {
+      let stop = 0;
+      while stop < len(forwarded_host) && byte_at(forwarded_host, stop) != 44 {
+        stop = stop + 1;
+      }
+      let candidate = forwarded_host[0..stop];
+      let i = 0;
+      while i < len(candidate) && (byte_at(candidate, i) == 32 ||
+            byte_at(candidate, i) == 9) {
+        i = i + 1;
+      }
+      let j = len(candidate);
+      while j > i && (byte_at(candidate, j - 1) == 32 ||
+            byte_at(candidate, j - 1) == 9) {
+        j = j - 1;
+      }
+      candidate = candidate[i..j];
+      if http_valid_host_header(candidate) { effective_host = candidate; }
+    }
+    effective_host = web_tenancy_host_normalize(effective_host);
+    let host_tenant = 0;
+    let host_mapped = false;
+    if db != 0 {
+      host_mapped = platform_resolve_host_tenant(db, effective_host, ref host_tenant);
+    }
+    if host_mapped {
+      tenant_id = host_tenant;
+      if signed_in {
+        match platform_user_permissions(db, user_id, tenant_id, ref grants) {
+          Result.Ok(loaded) => { }
+          Result.Err(error) => { signed_in = false; }
+        }
+      }
+    } else if signed_in {
       if !platform_resolve_request_tenant(db, true, user_id, cookies,
           ref tenant_id) {
         tenant_denied = true;

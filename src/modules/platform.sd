@@ -4,6 +4,7 @@
 // platform) are always active; optional modules are enabled per tenant.
 
 import "html_escape.sd";
+import "../web_tenancy/src/web_tenancy.sd";
 
 const PLATFORM_DEFAULT_TENANT_ID = 1;
 const PLATFORM_MAX_TENANT_SLUG = 80;
@@ -245,10 +246,24 @@ pub fn platform_migrations_register(ref module_names: List[string],
       "CREATE TABLE IF NOT EXISTS seedpress_platform_limits (key TEXT PRIMARY KEY, value BIGINT NOT NULL CHECK (value >= 0))");
   push(ref v3,
       "INSERT INTO seedpress_platform_limits (key, value) VALUES ('max_tenants', 100) ON CONFLICT (key) DO NOTHING");
-  return web_modules_postgres_libpq_migration_register(ref module_names,
+  let v3_ok = web_modules_postgres_libpq_migration_register(ref module_names,
       ref versions, ref migration_keys, ref statement_starts,
       ref statement_counts, ref statements, "platform", 3,
       "platform-quotas-invitations", v3);
+  if !v3_ok { return false; }
+  let v4 = List[string]();
+  push(ref v4,
+      "CREATE TABLE IF NOT EXISTS seedpress_tenant_hosts (host TEXT PRIMARY KEY, tenant_id BIGINT NOT NULL REFERENCES seedpress_tenants(id) ON DELETE CASCADE, is_primary SMALLINT NOT NULL DEFAULT 0 CHECK (is_primary IN (0,1)), created_at BIGINT NOT NULL)");
+  push(ref v4,
+      "CREATE INDEX IF NOT EXISTS seedpress_tenant_hosts_tenant_idx ON seedpress_tenant_hosts (tenant_id)");
+  push(ref v4,
+      "INSERT INTO seedpress_tenant_hosts (host, tenant_id, is_primary, created_at) VALUES ('localhost', 1, 1, 0) ON CONFLICT (host) DO NOTHING");
+  push(ref v4,
+      "INSERT INTO seedpress_tenant_hosts (host, tenant_id, is_primary, created_at) VALUES ('127.0.0.1', 1, 0, 0) ON CONFLICT (host) DO NOTHING");
+  return web_modules_postgres_libpq_migration_register(ref module_names,
+      ref versions, ref migration_keys, ref statement_starts,
+      ref statement_counts, ref statements, "platform", 4,
+      "platform-tenant-hosts", v4);
 }
 
 /// Sets the PostgreSQL session tenant used by tenant-scoped RLS policies.
@@ -1182,4 +1197,19 @@ pub fn platform_role_exists(conn: int, role_key: string) -> bool {
   let result = pgf_run(conn,
       "SELECT 1 FROM seedweb_roles WHERE role_key = $1 LIMIT 1", params);
   return db_result_ok(ref result) && db_result_row_count(ref result) == 1;
+}
+pub fn platform_resolve_host_tenant(conn: int, host: string,
+    ref tenant_id: int) -> bool {
+  let normalized = web_tenancy_host_normalize(host);
+  if !web_tenancy_host_valid(normalized) { return false; }
+  let params = List[DbValue]();
+  push(ref params, db_text(normalized));
+  let result = pgf_run(conn,
+      "SELECT tenant_id FROM seedpress_tenant_hosts WHERE host = $1 LIMIT 1",
+      params);
+  if !db_result_ok(ref result) || db_result_row_count(ref result) != 1 {
+    return false;
+  }
+  tenant_id = db_as_int(db_result_value(ref result, 0, 0));
+  return tenant_id > 0;
 }
