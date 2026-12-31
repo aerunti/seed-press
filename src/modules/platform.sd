@@ -4,7 +4,7 @@
 // platform) are always active; optional modules are enabled per tenant.
 
 import "html_escape.sd";
-import "../web_tenancy/src/web_tenancy.sd";
+import "../deps/seedlibs/web_tenancy/src/web_tenancy.sd";
 
 const PLATFORM_DEFAULT_TENANT_ID = 1;
 const PLATFORM_MAX_TENANT_SLUG = 80;

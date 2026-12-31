@@ -4,3 +4,7 @@
 /config/oidc.env
 
 /data/
+src/deps/
+.seed/
+src/deps/
+.seed/

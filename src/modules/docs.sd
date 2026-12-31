@@ -5,8 +5,8 @@
 
 import "std.os";
 import "../seed_web.sd";
-import "../text/src/text.sd";
-import "../fs/src/fs.sd";
+import "../deps/seedlibs/text/src/text.sd";
+import "../deps/seedlibs/fs/src/fs.sd";
 import "content.sd";
 import "platform.sd";
 import "cms.sd";

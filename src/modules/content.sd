@@ -4,11 +4,11 @@
 
 import "std.os";
 import "../seed_web.sd";
-import "../s3/src/s3.sd";
-import "../crypto/src/crypto.sd";
-import "../text/src/text.sd";
-import "../fs/src/fs.sd";
-import "../datetime/src/datetime.sd";
+import "../deps/seedlibs/s3/src/s3.sd";
+import "../deps/seedlibs/crypto/src/crypto.sd";
+import "../deps/seedlibs/text/src/text.sd";
+import "../deps/seedlibs/fs/src/fs.sd";
+import "../deps/seedlibs/datetime/src/datetime.sd";
 import "media_storage.sd";
 import "html_escape.sd";
 

@@ -4,7 +4,7 @@
 import "std.os";
 import "../src/seed_web.sd";
 import "../src/modules/platform.sd";
-import "../src/web_auth/src/web_auth_postgres_libpq.sd";
+import "../src/deps/seedlibs/web_auth/src/web_auth_postgres_libpq.sd";
 
 fn check(ok: bool, message: string) {
   if !ok {

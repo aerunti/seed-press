@@ -1,6 +1,6 @@
-import "../../src/postgres/src/postgres_ffi.sd";
-import "../../src/web_auth/src/web_auth_postgres_libpq.sd";
-import "../../src/datetime/src/datetime.sd";
+import "../../src/deps/seedlibs/postgres/src/postgres_ffi.sd";
+import "../../src/deps/seedlibs/web_auth/src/web_auth_postgres_libpq.sd";
+import "../../src/deps/seedlibs/datetime/src/datetime.sd";
 
 fn auth_link_identity_uuid_valid(value: string) -> bool {
   if len(value) != 36 { return false; }

@@ -5,8 +5,8 @@
 // image, and only a valid, strictly smaller AVIF is returned. Any failure
 // (encoder missing, non-zero exit, invalid output, no size win) returns ""
 // and the caller keeps the original.
-import "../process/src/process.sd";
-import "../fs/src/fs.sd";
+import "../deps/seedlibs/process/src/process.sd";
+import "../deps/seedlibs/fs/src/fs.sd";
 
 /// True when `data` starts with an AVIF signature (ftyp + avif/avis brand).
 pub fn media_remove_tree(path: string) {

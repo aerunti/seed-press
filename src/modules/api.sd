@@ -21,9 +21,9 @@
 // consumer needs them.
 import "std.os";
 import "../seed_web.sd";
-import "../json/src/json.sd";
-import "../text/src/text.sd";
-import "../crypto/src/crypto.sd";
+import "../deps/seedlibs/json/src/json.sd";
+import "../deps/seedlibs/text/src/text.sd";
+import "../deps/seedlibs/crypto/src/crypto.sd";
 import "platform.sd";
 
 pub struct ApiReply {

@@ -3,15 +3,15 @@
 // Run against disposable PostgreSQL in S3 mode with a loopback fake S3.
 import "std.os";
 import "../src/seed_web.sd";
-import "../src/net/src/net.sd";
-import "../src/http/src/http.sd";
-import "../src/fs/src/fs.sd";
-import "../src/text/src/text.sd";
-import "../src/crypto/src/crypto.sd";
-import "../src/s3/src/s3.sd";
-import "../src/postgres/src/postgres_ffi.sd";
-import "../src/web_auth/src/web_auth.sd";
-import "../src/web_auth/src/web_auth_postgres_libpq.sd";
+import "../src/deps/seedlibs/net/src/net.sd";
+import "../src/deps/seedlibs/http/src/http.sd";
+import "../src/deps/seedlibs/fs/src/fs.sd";
+import "../src/deps/seedlibs/text/src/text.sd";
+import "../src/deps/seedlibs/crypto/src/crypto.sd";
+import "../src/deps/seedlibs/s3/src/s3.sd";
+import "../src/deps/seedlibs/postgres/src/postgres_ffi.sd";
+import "../src/deps/seedlibs/web_auth/src/web_auth.sd";
+import "../src/deps/seedlibs/web_auth/src/web_auth_postgres_libpq.sd";
 import "../src/modules/platform.sd";
 import "../src/modules/cms.sd";
 import "../src/modules/content.sd";

@@ -3,9 +3,9 @@
 // PostgreSQL; layout/markup templates live under templates/ and can be adapted
 // without changing this module.
 
-import "../sync/src/sync.sd";
-import "../markdown/src/markdown.sd";
-import "../process/src/process.sd";
+import "../deps/seedlibs/sync/src/sync.sd";
+import "../deps/seedlibs/markdown/src/markdown.sd";
+import "../deps/seedlibs/process/src/process.sd";
 import "html_escape.sd";
 import "media_storage.sd";
 import "media_convert.sd";

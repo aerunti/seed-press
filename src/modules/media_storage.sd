@@ -4,10 +4,10 @@
 // the database or admin UI.
 
 import "std.os";
-import "../s3/src/s3.sd";
-import "../fs/src/fs.sd";
-import "../text/src/text.sd";
-import "../net/src/net.sd";
+import "../deps/seedlibs/s3/src/s3.sd";
+import "../deps/seedlibs/fs/src/fs.sd";
+import "../deps/seedlibs/text/src/text.sd";
+import "../deps/seedlibs/net/src/net.sd";
 
 fn media_storage_lower(s: string) -> string {
   let out = Buf();

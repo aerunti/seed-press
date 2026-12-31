@@ -1,8 +1,0 @@
-[package]
-name = "process"
-version = "0.2.0"
-kind = "lib"
-
-[dependencies]
-fs = "../fs"
-text = "../text"
