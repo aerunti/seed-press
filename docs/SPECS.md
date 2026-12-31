@@ -35,10 +35,10 @@ HTML is never accepted from editors. All migration changes are forward-only
   migrated in validated dependency order. Core modules (`identity`,
   `operations`, `platform`, `content`) are always enabled; optional modules are
   enabled per tenant via `seedpress_tenant_modules`.
-- Reusable primitives live in `seed-libs` (with independent consumer/tests),
-  then are vendored through SeedWeb (`seed-web/tools/vendor.sd`, `VENDORED`,
-  `seed.lock`) and into SeedPress. Application code must not edit vendored
-  `src/<package>/` files.
+- Reusable primitives live in `seed-libs` (with independent consumer/tests)
+  and are consumed through the pinned git dependency in `seed.toml`
+  (`v0.1.1`, locked in `seed.lock`, fetched into `src/deps/seedlibs/`).
+  Application code must not edit `src/deps/seedlibs/` files.
 - New packages required for this spec: extension of `analytics` package (P1),
   consolidation of safe Markdown rendering and media/cache/backup primitives
   in `seed-libs`.

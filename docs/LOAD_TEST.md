@@ -128,7 +128,7 @@ Public cached path (32 workers x 250 requests to `/`):
 
 ## Update — shared-memory template/i18n cache (2026-12-17)
 
-Implementation: `seed-libs/sync` vendored as `src/sync`; `cms_shared_cache_init`
+Implementation: `seed-libs/sync` (pinned dependency, `src/deps/seedlibs/sync`); `cms_shared_cache_init`
 allocates a 2 MiB shared page at startup and publishes its address to request
 tasks. Fixed slots (32 × 48 KiB) cache template files and the i18n TSV
 catalogs keyed by a generation counter in shared memory. `cms_cache_bump()`

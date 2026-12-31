@@ -57,8 +57,8 @@ x86-64, PostgreSQL, loopback HTTP behind a TLS reverse proxy.
   `seed tools/install-deps.sd` (or `--check` to report).
   Storage is local `data/media` by default (`MEDIA_DIR` override) or
   S3-compatible object storage with `SEEDPRESS_MEDIA_STORAGE=s3` and the
-  `SEEDPRESS_S3_*` environment variables (AWS S3/MinIO; vendored pure-Seed
-  SigV4 client; HTTPS with CA file from `SEEDPRESS_S3_CA_FILE`, plain HTTP
+  `SEEDPRESS_S3_*` environment variables (AWS S3/MinIO; pure-Seed SigV4
+  client from `seed-libs/s3`; HTTPS with CA file from `SEEDPRESS_S3_CA_FILE`, plain HTTP
   only for loopback tests; access/secret keys can be env values or `_FILE`
   paths). The admin UI/validation is unchanged; objects are written/read/
   deleted under `SEEDPRESS_S3_PREFIX` (default `media/`).
@@ -287,6 +287,7 @@ Build, migrate, bootstrap an account, and start the server:
 ```sh
 # optional: point to your Seed checkout if not at ../../seed-lang
 # export SEED_LANG=/path/to/seed-lang
+seed pkg resolve && seed pkg install   # fetch pinned seed-libs v0.1.1 once
 seed tools/build.sd
 seed tools/migrate.sd
 
@@ -345,8 +346,8 @@ trusted proxy, body/header limits and OIDC. The default body limit is 1 MiB.
 - `src/modules/platform.sd` — kernel platform module: tenants/memberships,
   module activation, scoped resource grants, `platform_authz_can`, tenant
   resolution/audit and `/admin/platform` control UI.
-- `src/analytics/` — vendored `seed-libs/analytics` package (raw log append +
-  aggregation used by the analytics dashboard).
+- `src/deps/seedlibs/analytics/` — `seed-libs/analytics` package from the
+  pinned dependency (raw log append + aggregation used by the analytics dashboard).
 - `src/modules/identity.sd` — local login/logout routes (optional OIDC routes).
 - `src/modules/operations.sd` — `/health/live` and `/health/ready`.
 - `src/main.sd` — server loop, session/permission loading, route registry,
@@ -355,8 +356,9 @@ trusted proxy, body/header limits and OIDC. The default body limit is 1 MiB.
 - `examples/auth_server/bootstrap.sd` — account bootstrap helper (`admin`/
   `editor`/`viewer`, password 12..1024 bytes); `tools/` — build, migrate,
   bootstrap, server, smoke/platform/load/smtp tests and backup/restore scripts.
-- `src/<package>/` — vendored SeedWeb/seed-libs packages recorded in `VENDORED`
-  and `seed.lock` (including `analytics`).
+- `src/deps/seedlibs/` — pinned `seed-libs v0.1.1` git dependency fetched by
+  `seed pkg resolve` and recorded in `seed.lock` (ignored by git; `seed.lock` is
+  committed). Do not edit application logic there.
 
 ## Tests, load and operations
 
@@ -395,7 +397,7 @@ while running need an admin action or restart).
 
 ## Limitations (current)
 
-- SMTP uses implicit TLS only (default port 465, via vendored `smtp`/`tls`
+- SMTP uses implicit TLS only (default port 465, via `seed-libs` `smtp`/`tls`
   packages; STARTTLS is not supported). No invite e-mail yet; if SMTP is not
   configured, reset links are still generated and shown once to an admin.
 - Markdown subset has no raw HTML, footnotes or server-side image
@@ -450,5 +452,5 @@ while running need an admin action or restart).
 
 ## License
 
-MIT (`LICENSE`). Vendored SeedWeb/seed-libs packages retain their upstream
+MIT (`LICENSE`). External SeedWeb/seed-libs packages retain their upstream
 notices.

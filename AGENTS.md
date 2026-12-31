@@ -36,9 +36,9 @@ Read this file before working on SeedPress.
   validation, CSRF on every POST and the security headers in `src/main.sd`.
 - Use parameterized SQL through `pgf_run`; never interpolate request input
   into SQL. Applied migrations are immutable: add a new version.
-- Do not edit vendored packages under `src/<package>/`; reusable changes go to
-  `seed-libs`/`seed-web` and are re-vendored. `seed.lock`/`VENDORED` record the
-  snapshot.
+- Do not edit packages under `src/deps/seedlibs/`; reusable changes go to
+  `seed-libs`/`seed-web`, then update the pinned tag/rev and re-resolve.
+  `seed.toml` and `seed.lock` record the dependency; `src/deps/` is ignored.
 - Do not commit real `config/identity.env`, `.pgpass`, passwords or `build/`
   artifacts. Do not use the demo credentials in production.
 - Before finishing a change, run `seed tools/smoke-test.sd`, and `seed
@@ -115,15 +115,15 @@ Read this file before working on SeedPress.
   stored-ZIP allowlist validation and `theme.install_remote` audit. Keep
   registry/package fetches admin-only and bounded; never skip ZIP validation.
 - Tooling: no new `.sh`/`.py` scripts (except `seed-lang/tools/install.sh`
-  bootstrap); write Seed `.sd` tools under `tools/` using vendored
-  `src/testkit`/`src/process`/`src/fs` helpers, invoked with `seed tools/<name>.sd`.
+  bootstrap); write Seed `.sd` tools under `tools/` using `seed-libs`
+  `testkit`/`process`/`fs` helpers, invoked with `seed tools/<name>.sd`.
 
 ## Scripting standard: Seed, not `.sh`/`.py`
 
 The workspace standard (`../../AGENTS.md`, `../../COLLABORATING.md`) applies
 here: no new `.sh`/`.py` scripts; convert existing ones when touched and
-update docs/callers. Use Seed `.sd` tools under `tools/` with vendored
-`src/testkit`/`src/process`/`src/fs`/`src/text` helpers and argv-structured
+update docs/callers. Use Seed `.sd` tools under `tools/` with `seed-libs`
+`testkit`/`process`/`fs`/`text` helpers and argv-structured
 process APIs; no `/bin/sh -c` or `python3 -c` wrappers. Only
 `seed-lang/tools/install.sh` is a bootstrap exception. This improves
 portability and exercises Seed in more real scenarios.
@@ -164,7 +164,7 @@ portability and exercises Seed in more real scenarios.
 ## S3 media storage (2026-12-18)
 
 - Media storage abstraction lives in `src/modules/media_storage.sd` (local
-  default, S3-compatible when `SEEDPRESS_MEDIA_STORAGE=s3`, vendored `src/s3`
+  default, S3-compatible when `SEEDPRESS_MEDIA_STORAGE=s3`, `seed-libs/s3`
   SigV4 client). Never bypass it with direct `MEDIA_DIR` reads/writes/deletes
   in app code; keep `tools/backup.sd`/`restore.sd` S3 mode in sync.
 - S3 config is env-only (`SEEDPRESS_S3_ENDPOINT`, `REGION`, `BUCKET`,
@@ -173,7 +173,8 @@ portability and exercises Seed in more real scenarios.
   HTTPS default; HTTP only for loopback tests. Keep bucket private, existing
   magic-byte/500 KB validation and `/media/:name` DB/tenant lookup intact.
 - Gate: `seed tools/s3-media-test.sd` (real MinIO) plus smoke/backup-drill;
-  upstream reusable fixes go to `seed-libs`/`seed-web` then re-vendor.
+  upstream reusable fixes go to `seed-libs`/`seed-web`, then update the pinned
+  dependency tag/rev and re-resolve.
 
 
 ## Tenancy isolation round (2026-12-18)
@@ -182,7 +183,7 @@ portability and exercises Seed in more real scenarios.
   others) and theme packages live under `themes/tenant-<id>/` for tenant != 1;
   keep both tenant-scoped and pass the active tenant explicitly.
 - GeoIP locations are optional (`SEEDPRESS_GEOIP_DB`, MaxMind DB through
-  vendored `src/geoip`): the `.refs` line stores only country/region/city
+  `seed-libs/geoip`): the `.refs` line stores only country/region/city
   (English plus the pt-BR name when available), never the client address, and
   the database file is caller-provided (never committed). The handle is loaded
   once at startup and shared with workers; do not re-read the file per request.

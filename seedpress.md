@@ -29,7 +29,7 @@ and `docs/REVIEWER-AGENT-PROMPT.md`.
 - `src/modules/html_escape.sd` — single HTML escaper used by CMS/platform/DNS
   UI code; do not add another copy.
 - `src/modules/media_storage.sd` — media storage backend abstraction: local
-  `MEDIA_DIR` default or S3-compatible `SEEDPRESS_S3_*` (`src/s3` vendored
+  `MEDIA_DIR` default or S3-compatible `SEEDPRESS_S3_*` (`seed-libs/s3`
   SigV4 client); used by CMS media upload/serve/delete and backup/restore.
 - `src/modules/dns.sd` — optional DNS module (tenant activation `dns`):
   loopback JSON control client for `dns-auth`, `seedpress_dns_zones`
@@ -74,9 +74,9 @@ and `docs/REVIEWER-AGENT-PROMPT.md`.
   - Admin: content CRUD, preview, trash/restore, revisions/restore, media
     upload/alt/delete, taxonomies, menus, users/roles/sessions/reset links,
     settings/theme, analytics, export.
-- `src/analytics/` — vendored `seed-libs/analytics` package (raw log format and
+- `src/deps/seedlibs/analytics/` — `seed-libs/analytics` package (raw log format and
   stateless `analytics_append_event` helper).
-- `src/geoip/` — vendored `seed-libs/geoip` package (bounded MaxMind DB reader
+- `src/deps/seedlibs/geoip/` — `seed-libs/geoip` package (bounded MaxMind DB reader
   for optional analytics locations via `SEEDPRESS_GEOIP_DB`; localized city
   names when the database carries them).
 - `templates/world-map.svg` + `tools/world-map-svg.sd` — the analytics world
@@ -107,9 +107,9 @@ and `docs/REVIEWER-AGENT-PROMPT.md`.
 - `examples/auth_server/bootstrap.sd` — creates users/roles
   (`admin`/`editor`/`viewer`), enforces password length 12..1024 bytes from
   stdin.
-- `src/<package>/` — vendored SeedWeb/seed-libs packages (`seed.lock`,
-  `VENDORED`, including `analytics`). Do not make application changes there;
-  put reusable changes in seed-libs/seed-web first and re-vendor.
+- `src/deps/seedlibs/` — pinned `seed-libs v0.1.1` git dependency (`seed.lock`;
+  fetched by `seed pkg resolve`, ignored by git). Do not edit it in place; put
+  reusable changes in seed-libs/seed-web first, then update the pinned tag/rev.
 
 ## Data model
 
@@ -167,7 +167,7 @@ tokens secret/short-lived. Login has persistent per-IP throttling.
    (B, I, H2, H3, paragraph, lists, quote, link, image, clear) that converts
    edited HTML to Markdown in hidden `textarea#body-input[name=body]`.
 2. Server stores Markdown in `body`/`excerpt`. Public pages call
-   `cms_markdown_html(body)` (the vendored `markdown` package from seed-libs,
+   `cms_markdown_html(body)` (the `markdown` package from seed-libs,
    hard-break mode), which escapes literal text/labels and allows only
    `http://`, `https://`, `mailto:`, `/`, `#` URLs (no quotes/angle/space) and
    outputs headings, bold/italic, inline code, links/images, lists, quotes,
@@ -203,7 +203,7 @@ tokens secret/short-lived. Login has persistent per-IP throttling.
    path. The accept loop pools up to 32 PostgreSQL connections across request
    tasks (liveness probe/reconnect, closed on shutdown); dynamic search improved
    497→1338 req/s. Templates and `i18n/*.tsv` are cached in a 2 MiB shared
-   memory page (`src/sync`, fixed 32×48 KiB slots, generation bumped by
+   memory page (`seed-libs/sync`, fixed 32×48 KiB slots, generation bumped by
    `cms_cache_bump()`, overflow falls back to disk; `SEEDPRESS_TEMPLATE_DIR`/
    `SEEDPRESS_I18N_DIR` override sources). `/admin/import` also accepts
    Markdown with optional front matter; `tools/smtp-test.sd` verifies SMTP reset

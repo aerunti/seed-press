@@ -255,8 +255,8 @@ reviewer prompt/SLA: `docs/REVIEWER-AGENT-PROMPT.md`.
 ## 8. Reuse policy (seed-libs first)
 
 Rule: a generic capability starts in `seed-libs` with an API, independent
-consumer and tests; then it is vendored into `seed-web`/SeedPress through the
-vendor flow (`seed-web/tools/vendor.sd`, `VENDORED`, `seed.lock`). SeedPress keeps only
+consumer and tests; then it is consumed by `seed-web`/SeedPress through the
+pinned `seed-libs` git dependency (`seed.toml`, `seed.lock`, `src/deps/seedlibs/`). SeedPress keeps only
 CMS-specific logic (content model, `admin`/`editor` roles, routes, admin
 screens/templates, business rules).
 

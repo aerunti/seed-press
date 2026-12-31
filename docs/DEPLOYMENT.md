@@ -45,7 +45,7 @@ and outside version control. Wrappers read:
   `SEEDPRESS_SERVICE`) from a root-only `/etc/seedpress/geoip.env`, sends an
   authenticated HEAD request and compares `Last-Modified` (a HEAD does not
   count against the daily download limit), downloads the tarball only when it
-  changed, validates the `.mmdb` with the vendored reader, swaps it atomically
+  changed, validates the `.mmdb` with the `seed-libs/geoip` reader, swaps it atomically
   and restarts SeedPress. `--check` reports without changing anything,
   `--force` re-downloads, `--no-restart` skips the restart. On the deployed
   host it runs from `/usr/local/lib/seedpress/geoip-update` through

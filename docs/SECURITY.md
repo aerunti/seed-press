@@ -3,9 +3,9 @@
 Date: 2026-12-16 (updated 2026-12-17 after P0 features and analytics). Scope: manual review of `src/main.sd`,
 `src/modules/cms.sd`, `src/modules/identity.sd`, `src/modules/operations.sd`,
 `templates/`, `templates/admin_editor.js`, `tools/` and
-`examples/auth_server/bootstrap.sd`. Vendored packages under `src/<package>/`
-(SeedWeb/seed-libs) were not re-audited line by line; they inherit SeedWeb's
-state.
+`examples/auth_server/bootstrap.sd`. External packages under
+`src/deps/seedlibs/` (pinned `seed-libs v0.1.1`) were not re-audited line by
+line; they inherit SeedWeb's state.
 
 ## Fixes applied in this review
 
@@ -107,7 +107,7 @@ Implemented and reviewed together with the 0.2 P0 features:
 - **SMTP reset delivery**: `/forgot-password` always returns a generic response
   (no account enumeration), creates a hashed single-use token, and sends the
   link only when `SEEDPRESS_SMTP_*` is fully configured with a readable PEM
-  root CA. The vendored `smtp`/`tls` packages verify the server chain against
+  root CA. The `seed-libs` `smtp`/`tls` packages verify the server chain against
   that CA (implicit TLS, default 465; STARTTLS unsupported) and fail closed on
   config/CA errors; credentials come from env, never templates/SQL/logs.
 - **Content import**: `/admin/import` requires `cms.write` + CSRF, caps input
@@ -167,7 +167,7 @@ Implemented and reviewed together with the 0.2 P0 features:
    instance; in production use TLS/reverse proxy, `COOKIE_SECURE=true`,
    explicit `TRUSTED_PROXIES`, and remove the demo accounts.
 2. **External audit**: there has been no independent security audit or
-   dependency/network scan; the vendored SeedWeb/seed-libs packages (auth,
+   dependency/network scan; the external SeedWeb/seed-libs packages (auth,
    OIDC, crypto) were not reviewed line by line in this review.
 3. **CSP with inline style**: the layout uses an inline `<style>` for the
    theme variable; the CSP allows `style-src 'unsafe-inline'` for styles only.
@@ -593,7 +593,7 @@ and updating this document.
 
 ## S3 media storage security (2026-12-18)
 
-- S3 access uses the vendored pure-Seed SigV4 client (`src/s3`); HTTPS is the
+- S3 access uses the pure-Seed SigV4 client from `seed-libs/s3`; HTTPS is the
   default and requires a configured PEM trust anchor (`SEEDPRESS_S3_CA_FILE`,
   default `data/s3-ca.pem`). Plain HTTP (`SEEDPRESS_S3_TLS=0`/`http://`) is
   refused unless the endpoint is loopback, preventing credential/object

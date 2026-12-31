@@ -17,8 +17,8 @@
   images through the external `avifenc` (resolved via PATH); used by CMS media
   and the content/library/LMS asset paths.
 - `src/modules/media_storage.sd` — media storage abstraction: local
-  `MEDIA_DIR` default, S3-compatible SigV4 backend via vendored `src/s3`
-  (`SEEDPRESS_MEDIA_STORAGE=s3`, `SEEDPRESS_S3_*` env), object get/put/delete
+  `MEDIA_DIR` default, S3-compatible SigV4 backend via `seed-libs/s3`
+  (`src/deps/seedlibs/s3`; `SEEDPRESS_MEDIA_STORAGE=s3`, `SEEDPRESS_S3_*` env), object get/put/delete
   and backup/restore helpers. CMS upload/serve/delete use this instead of
   direct filesystem paths. `cms.sd` also sniffs AVIF and re-encodes raster
   uploads through the optional `avifenc` subprocess before storing them.
@@ -48,10 +48,10 @@
     (`/category/:slug`, `/tag/:slug`), search, media, sitemap, robots, favicon,
     login, forgot-password, password reset; shared granted page
     (`cms_shared_page` for `/shared/cms/page/:id`).
-  - Password reset email transport: `cms_send_reset_email` via vendored
+  - Password reset email transport: `cms_send_reset_email` via seed-libs
     `smtp`/`tls`/`x509` (env `SEEDPRESS_SMTP_*`, PEM CA file).
   - Safe Markdown subset renderer (`cms_markdown_html`, delegating to the
-    vendored seed-libs `markdown` package), JSON-LD helpers,
+    seed-libs `markdown` package), JSON-LD helpers,
     analytics event append/dashboard, JSON export, JSON/WXR/Markdown import
     (`cms_import_json`, `cms_import_wxr`, `cms_import_markdown`,
     `cms_admin_import*`).
@@ -77,10 +77,10 @@
   auth pages (`/en|/pt-br|/es|/zh-hans/login`), optional OIDC routes when
   configured.
 - `src/modules/operations.sd` — `/health/live`, `/health/ready`.
-- `src/analytics/` — vendored `seed-libs/analytics` package (raw log format,
+- `src/deps/seedlibs/analytics/` — `seed-libs/analytics` package (raw log format,
   `analytics_append_event`, `analytics_rollup` retention compaction,
   `analytics_day_errors*`).
-- `src/geoip/` — vendored `seed-libs/geoip` package: bounded MaxMind DB
+- `src/deps/seedlibs/geoip/` — `seed-libs/geoip` package: bounded MaxMind DB
   reader used for optional analytics locations (`SEEDPRESS_GEOIP_DB`);
   returns country/region/city/postal, never the address.
 - `templates/` — customizable application source:
@@ -102,9 +102,9 @@
     country class), generated from Natural Earth by `tools/world-map-svg.sd`;
     `/admin/analytics/map.svg` fills `<style id="geo-fills">` and
     `<g id="geo-points">` (city dots) per range.
-- `src/smtp/`, `src/tls/`, `src/x509/`, `src/mlkem/`, `src/mem/`, `src/ecdsa/`
-  — vendored `seed-libs` TLS/SMTP dependencies used for reset email delivery.
-- `src/sync/` — vendored `seed-libs/sync` shared memory/atomics used by the
+- `src/deps/seedlibs/{smtp,tls,x509,mlkem,mem,ecdsa}/` — `seed-libs` TLS/SMTP
+  dependencies used for reset email delivery.
+- `src/deps/seedlibs/sync/` — `seed-libs/sync` shared memory/atomics used by the
   template/i18n shared cache and connection pool primitives.
 - `examples/auth_server/bootstrap.sd` — account bootstrap and role setup
   (`admin`: CMS read/write/settings/users + platform/DNS/library/LMS
@@ -135,8 +135,8 @@
   The seed-lang.com portal MVP consumes this app from
   `../seed-lang.com/` (theme package, `tools/seed-lang-import.sd` and
   `tools/portal-test.sd`).
-- `src/<package>/` — vendored SeedWeb/seed-libs snapshot (`seed.lock`,
-  `VENDORED`; includes `s3` SigV4 client); do not edit application logic there.
+- `src/deps/seedlibs/` — pinned `seed-libs v0.1.1` git dependency (seed.lock;
+  includes `s3` SigV4 client); src/deps/ is ignored and never edited in place.
 
 ## Data
 
